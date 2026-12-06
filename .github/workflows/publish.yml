@@ -1,6 +1,6 @@
 name: Publish
 
-# Publishes package.json's version to GitHub Packages as @dev-forge-group/flowmat-editor. Either push the matching tag
+# Publishes package.json's version to npm as @dev-forge-regime/flowmat-editor, with provenance. Either push the matching tag
 # (vX.Y.Z), or run this workflow on main: it then publishes and tags the commit itself.
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 permissions:
   contents: write
-  packages: write
+  id-token: write
 
 jobs:
   publish:
@@ -20,8 +20,7 @@ jobs:
         with:
           node-version: '22.x'
           cache: npm
-          registry-url: https://npm.pkg.github.com
-          scope: '@dev-forge-group'
+          registry-url: https://registry.npmjs.org
       - run: npm ci
       - name: Version to publish
         id: version
@@ -38,9 +37,9 @@ jobs:
           fi
       - run: npm run typecheck
       - run: npm test
-      - run: npm publish
+      - run: npm publish --access public --provenance
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Tag the published commit
         if: github.ref_type != 'tag'
         run: |
