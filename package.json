@@ -1,6 +1,6 @@
 {
-  "name": "@dev-forge-group/flowmat-editor",
-  "version": "0.1.0",
+  "name": "@dev-forge-regime/flowmat-editor",
+  "version": "0.1.1",
   "description": "FlowMat's vector editor core and its React binding",
   "type": "module",
   "sideEffects": false,
@@ -19,10 +19,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/Dev-Forge-Group/flowmat-editor.git"
+    "url": "https://github.com/Dev-Forge-Regime/flowmat-editor.git"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/add-js-extensions.mjs dist",
