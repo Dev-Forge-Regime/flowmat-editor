@@ -39,7 +39,8 @@ jobs:
           fi
       - run: npm run typecheck
       - run: npm test
-      - run: npm publish --access public --provenance
+      # verbose: npm says only there why it did not accept this workflow as a trusted publisher.
+      - run: npm publish --access public --provenance --loglevel verbose
         env:
           # Used only while no trusted publisher is set up: npm tries that first.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
