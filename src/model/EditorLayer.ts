@@ -57,6 +57,44 @@ export function setElementLayer(doc: EditorDocument, ids: readonly ElementId[], 
   }
 }
 
+/**
+ * Elements as their layers show them: hidden or locked with their layer, and with the layer's colour, line type and line
+ * width where `byLayer` asks for it. Drawing, hit testing and selection work on this list; documents keep their own values.
+ */
+export function applyLayers(
+  elements: readonly EditorElement[],
+  layers: readonly EditorLayer[] | undefined,
+): readonly EditorElement[] {
+  if (!layers || layers.length === 0) return elements
+  const byId = new Map(layers.map((layer) => [layer.id, layer]))
+  return elements.map((element) => {
+    const layer = element.layerId == null ? undefined : byId.get(element.layerId)
+    return layer ? applyLayer(element, layer) : element
+  })
+}
+
+/** CSS pixels in a millimetre. */
+const PIXELS_PER_MILLIMETRE = 96 / 25.4
+
+function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
+  const state = { hidden: element.hidden || !layer.visible, locked: element.locked || layer.locked }
+  const color = element.byLayer?.color ? layer.color : undefined
+
+  if (element.type === 'group') return { ...element, ...state }
+  if (element.type === 'text') {
+    return { ...element, ...state, style: color === undefined ? element.style : { ...element.style, color } }
+  }
+
+  const stroke = {
+    ...(color === undefined ? null : { stroke: color }),
+    ...(element.byLayer?.lineType && layer.lineType !== undefined ? { strokeStyle: layer.lineType } : null),
+    ...(element.byLayer?.lineWeight && layer.lineWeight !== undefined
+      ? { strokeWidth: layer.lineWeight * PIXELS_PER_MILLIMETRE }
+      : null),
+  }
+  return { ...element, ...state, style: { ...element.style, ...stroke } } as EditorElement
+}
+
 function requireLayer(doc: EditorDocument, id: string): void {
   if (!getLayerById(doc, id)) {
     throw new Error(`Layer does not exist: ${id}`)

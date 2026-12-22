@@ -1,3 +1,4 @@
+import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
 import type { Vec2 } from '../../geometry/Vec2'
 import type { EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
 
@@ -7,8 +8,11 @@ export interface SvgElementRenderNode {
   transform: string
 }
 
-export function toSvgRenderNodes(elements: readonly EditorElement[]): SvgElementRenderNode[] {
-  return elements
+export function toSvgRenderNodes(
+  elements: readonly EditorElement[],
+  layers?: readonly EditorLayer[],
+): SvgElementRenderNode[] {
+  return applyLayers(elements, layers)
     .filter((element) => !element.hidden)
     .slice()
     .sort((a, b) => a.order - b.order)

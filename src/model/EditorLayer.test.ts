@@ -8,8 +8,12 @@ import { recomputeBoundLines } from './ConnectorSync'
 import { createEmptyEditorDocument, insertElement, withCamera } from './EditorDocument'
 import { mergeEditorDocumentsById } from './EditorDocumentMerge'
 import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
-import { addLayer, createLayer, getElementLayer, removeLayer, setElementLayer, updateLayer } from './EditorLayer'
+import { addLayer, applyLayers, createLayer, getElementLayer, removeLayer, setElementLayer, updateLayer } from './EditorLayer'
 import { toElementId } from './ElementId'
+import { findTopmostElementAtPoint } from '../geometry/HitTest'
+import { findElementsInBox } from '../selection/SelectionManager'
+import { toSvgRenderNodes } from '../renderer/svg/SvgRenderer'
+import { toSvgDocument } from '../renderer/svg/SvgExport'
 
 const id = toElementId
 const rect = createRectangleElement({ id: id('r'), x: 0, y: 0, width: 10, height: 10, layerId: 'walls' })
@@ -139,5 +143,38 @@ describe('edits that rebuild things', () => {
       expect(merged.elements).toHaveLength(1)
     }
     expect(withCamera(settings, { x: 1, y: 1, zoom: 2 })).toMatchObject({ units: 'm', layers: [walls] })
+  })
+})
+
+describe('layer behaviour', () => {
+  const byLayer = { ...rect, byLayer: { color: true, lineType: true, lineWeight: true } }
+
+  it('takes looks from the layer only where the element asks', () => {
+    const [asks, keeps] = applyLayers([byLayer, rect], [walls])
+    expect(asks).toMatchObject({ style: { stroke: '#ff0000', strokeStyle: 'dashed', fill: '#ffffff' } })
+    expect((asks as typeof rect).style.strokeWidth).toBeCloseTo(1.89, 2)
+    expect(keeps).toMatchObject({ style: rect.style })
+    expect(byLayer.style).toEqual(rect.style)
+  })
+
+  it('leaves hidden layers out of drawing, export, hit testing and selection', () => {
+    const layers = [{ ...walls, visible: false }]
+    const shown = applyLayers([rect], layers)
+    expect(toSvgRenderNodes([rect], layers)).toEqual([])
+    expect(toSvgDocument({ ...drawing(), layers })).not.toContain('<rect')
+    expect(findTopmostElementAtPoint(shown, { x: 5, y: 5 })).toBeNull()
+    expect(findElementsInBox(shown, { x: -1, y: -1, width: 20, height: 20 })).toEqual([])
+  })
+
+  it('writes layer looks into the export and locks with the layer', () => {
+    const svg = toSvgDocument({ ...drawing(), elements: [byLayer] })
+    expect(svg).toContain('stroke="#ff0000"')
+    expect(svg).toContain('stroke-dasharray="8 6"')
+    expect(applyLayers([rect], [{ ...walls, locked: true }])[0].locked).toBe(true)
+  })
+
+  it('changes nothing without layers', () => {
+    const elements = [rect]
+    expect(applyLayers(elements, undefined)).toBe(elements)
   })
 })

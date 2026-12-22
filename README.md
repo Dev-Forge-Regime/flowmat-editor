@@ -30,8 +30,10 @@ organization's former name. They stay there for old builds; new versions go only
 
 A document may carry `units` (`mm`, `cm`, `m`, `in`, `ft`), a `drawingScale` (the n of 1:n) and `layers`; elements may
 carry `layerId` and `byLayer`. All are optional, and `schemaVersion` stays 1. Reading a document keeps the fields this
-version does not know, and writing puts them back. Versions up to 0.2.0 drop them. Layers are data only so far: drawing,
-hit testing and selection do not follow them yet. The plan is in [docs/cad-roadmap.md](docs/cad-roadmap.md) (Korean).
+version does not know, and writing puts them back. Versions up to 0.2.0 drop them. The renderers and the SVG export follow layers: a hidden layer is not
+drawn, and `byLayer` takes the colour, line type or line width (mm) from the layer. For hit testing, box selection and
+connection points, pass them `applyLayers(document.elements, document.layers)`; `locked` in that list includes the
+layer's lock. The plan is in [docs/cad-roadmap.md](docs/cad-roadmap.md) (Korean).
 
 ## Export to SVG
 

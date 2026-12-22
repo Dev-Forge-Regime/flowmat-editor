@@ -13,6 +13,7 @@ import { createEmptyEditorDocument } from '../../model/EditorDocument'
 import type { EditorElement } from '../../model/EditorElement'
 import { toElementId } from '../../model/ElementId'
 import { SvgEditorReadOnlyLayer } from '../../react/SvgEditorReadOnlyLayer'
+import { SvgEditorSurface } from '../../react/SvgEditorSurface'
 import { toSvgDocument, toSvgFragment } from './SvgExport'
 
 const id = toElementId
@@ -104,6 +105,24 @@ describe('toSvgFragment', () => {
 
     expect(drawn(exported.tags)).toEqual(drawn(screen.tags))
     expect(exported.characters).toBe(screen.characters)
+  })
+})
+
+describe('layers', () => {
+  it('look the same on screen and in the export', () => {
+    const layers = [
+      { id: 'red', name: 'Red', visible: true, locked: false, color: '#ff0000' },
+      { id: 'off', name: 'Off', visible: false, locked: false },
+    ]
+    const elements: EditorElement[] = [{ ...rectangle, layerId: 'red', byLayer: { color: true } }, { ...ellipse, layerId: 'off' }]
+    const document = { ...documentOf(...elements), layers }
+    const screen = renderToStaticMarkup(createElement(SvgEditorReadOnlyLayer, { document }))
+    const surface = renderToStaticMarkup(createElement(SvgEditorSurface, { document: { ...document, selectedIds: [ellipse.id] } }))
+    for (const markup of [screen, surface, toSvgDocument(document)]) {
+      expect(markup).toContain('stroke="#ff0000"')
+      expect(markup).not.toContain('<ellipse')
+    }
+    expect(surface).not.toContain('flowmat-editor-selection')
   })
 })
 

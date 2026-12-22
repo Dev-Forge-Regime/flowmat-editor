@@ -3,6 +3,7 @@ import { boxCenter } from '../geometry/Box2'
 import { getElementBounds } from '../geometry/Bounds'
 import { getAnchorPoints } from '../geometry/AnchorPoints'
 import { screenToCanvasPoint } from '../model/Camera'
+import { applyLayers } from '../model/EditorLayer'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { AnchorSide, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
@@ -40,8 +41,10 @@ export function SvgEditorSurface({
 }: Props) {
   const selectedIds = new Set(document.selectedIds)
   const elements = previewElement ? [...document.elements, previewElement] : document.elements
-  const selectionBounds = getSelectedElementBounds(document)
-  const selectedElements = document.elements.filter((element) => selectedIds.has(element.id))
+  // Elements of hidden layers get no outline or handles.
+  const shown = applyLayers(document.elements, document.layers).filter((element) => selectedIds.has(element.id))
+  const selectedElements = document.layers ? shown.filter((element) => !element.hidden) : shown
+  const selectionBounds = getSelectedElementBounds({ ...document, elements: selectedElements })
   const selectionRotation = selectedElements.length === 1 ? selectedElements[0].rotation : 0
 
   function toEditorPointerEvent(event: PointerEvent<SVGSVGElement>): SvgEditorPointerEvent {
@@ -77,7 +80,7 @@ export function SvgEditorSurface({
       <rect width="100%" height="100%" fill="var(--surface)" />
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
         <rect x="-4000" y="-4000" width="8000" height="8000" fill="url(#flowmat-editor-grid)" />
-        {toSvgRenderNodes(elements).map((node) => (
+        {toSvgRenderNodes(elements, document.layers).map((node) => (
           <SvgElementView
             key={node.id}
             element={node.element}
@@ -86,12 +89,12 @@ export function SvgEditorSurface({
             preview={previewElement?.id === node.element.id}
           />
         ))}
-        {document.elements.map((element) => (
-          selectedIds.has(element.id) ? <SelectionOutline key={`${element.id}-selection`} element={element} /> : null
+        {selectedElements.map((element) => (
+          <SelectionOutline key={`${element.id}-selection`} element={element} />
         ))}
         {selectionBounds && <SelectionHandles bounds={selectionBounds} rotation={selectionRotation} />}
-        {document.elements.map((element) => (
-          selectedIds.has(element.id) && element.type === 'line' && element.rotation === 0
+        {selectedElements.map((element) => (
+          element.type === 'line' && element.rotation === 0
             ? <LineEndpointHandles key={`${element.id}-line-endpoints`} element={element} />
             : null
         ))}
