@@ -1,0 +1,240 @@
+import { createEllipseElement } from '../elements/EllipseElement'
+import { createPolygonElement } from '../elements/PolygonElement'
+import { createArcElement, createPolylineElement } from '../elements/PolylineElement'
+import { createRectangleElement } from '../elements/RectangleElement'
+import { createTextElement } from '../elements/TextElement'
+import { arcFromBulge, type PolylineVertex } from '../geometry/Arc'
+import { normalizeBox } from '../geometry/Box2'
+import { unitVector } from '../geometry/Direction'
+import type { Vec2 } from '../geometry/Vec2'
+import { parseLength, parsePointInput } from '../input/PointInput'
+import type { LengthUnit } from '../model/EditorDocument'
+import type { ByLayer, EditorElement } from '../model/EditorElement'
+import type { ElementId } from '../model/ElementId'
+
+export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text'
+
+export interface DrawState {
+  shape: DrawShape
+  points: readonly PolylineVertex[]
+  /** Polyline only: the next segment is an arc that leaves along the last one. */
+  arcMode: boolean
+}
+
+/** What the tool waits for. */
+export type DrawStep =
+  | 'first-point'
+  | 'next-point'
+  | 'arc-end'
+  | 'through'
+  | 'end'
+  | 'center'
+  | 'radius'
+  | 'opposite-corner'
+  | 'text-position'
+  | 'text'
+
+export interface DrawOptions {
+  /** The id and place of the element to make. */
+  id: ElementId
+  order?: number
+  layerId?: string | null
+  byLayer?: ByLayer
+  /** Sides of a polygon. */
+  sides?: number
+  /** Of text, in drawing units. */
+  fontSize?: number
+}
+
+export interface DrawResult {
+  state: DrawState
+  /** The finished element, when this input finished one. */
+  element: EditorElement | null
+}
+
+export function startDraw(shape: DrawShape): DrawState {
+  return { shape, points: [], arcMode: false }
+}
+
+export function getDrawStep(state: DrawState): DrawStep {
+  const { shape, points, arcMode } = state
+  const first = points.length === 0
+  switch (shape) {
+    case 'polyline':
+      return first ? 'first-point' : arcMode ? 'arc-end' : 'next-point'
+    case 'arc':
+      return first ? 'first-point' : points.length === 1 ? 'through' : 'end'
+    case 'circle':
+    case 'polygon':
+      return first ? 'center' : 'radius'
+    case 'rectangle':
+      return first ? 'first-point' : 'opposite-corner'
+    case 'text':
+      return first ? 'text-position' : 'text'
+  }
+}
+
+export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): DrawResult {
+  const { shape, points } = state
+  const last = points[points.length - 1]
+  const more = { state: { ...state, points: [...points, { x: point.x, y: point.y }] }, element: null }
+  if (shape === 'text') return { state: { ...state, points: [point] }, element: null }
+  if (!last) return more
+  // A point on top of the previous one gives nothing to draw.
+  if (last.x === point.x && last.y === point.y) return { state, element: null }
+
+  if (shape === 'polyline') {
+    const bulge = state.arcMode ? tangentBulge(points, point) : 0
+    return {
+      state: { ...state, points: [...points.slice(0, -1), bulge ? { ...last, bulge } : last, { x: point.x, y: point.y }] },
+      element: null,
+    }
+  }
+  if (shape === 'arc' && points.length === 1) return more
+
+  const element = build(state, point, options)
+  return element ? { state: startDraw(shape), element } : { state, element: null }
+}
+
+/** Ends a polyline, closed or not. Null element when it has no segment yet. */
+export function drawFinish(state: DrawState, options: DrawOptions, close = false): DrawResult {
+  if (state.shape !== 'polyline') return { state: startDraw(state.shape), element: null }
+  const { points } = state
+  if (points.length < 2) return { state: startDraw('polyline'), element: null }
+  let closed = close && points.length > 2
+  let vertices = points
+  // Closing with an arc bends the closing segment.
+  if (closed && state.arcMode) {
+    const bulge = tangentBulge(points, points[0])
+    if (bulge) vertices = [...points.slice(0, -1), { ...points[points.length - 1], bulge }]
+  }
+  // A two-point outline can be closed only if an arc gives it an inside.
+  if (close && points.length === 2 && points[0].bulge) closed = true
+  return {
+    state: startDraw('polyline'),
+    element: createPolylineElement({ ...place(options), points: vertices, closed }),
+  }
+}
+
+/**
+ * Typed input. For a polyline, `a` and `l` switch between arcs and lines and `c` closes it; a circle or polygon takes a
+ * radius; text takes its words. Anything else is read as a point. Null when it is not understood.
+ */
+export function drawTyped(
+  state: DrawState,
+  input: string,
+  options: DrawOptions,
+  cursor?: Vec2,
+  units?: LengthUnit,
+): DrawResult | null {
+  const step = getDrawStep(state)
+  if (step === 'text') {
+    if (input.trim() === '') return null
+    return { state: startDraw('text'), element: build(state, state.points[0], options, input) }
+  }
+
+  const word = input.trim().toLowerCase()
+  if (state.shape === 'polyline' && state.points.length > 0) {
+    if (word === 'a' || word === 'l') return { state: { ...state, arcMode: word === 'a' }, element: null }
+    if (word === 'c') return state.points.length > 2 || state.points[0].bulge ? drawFinish(state, options, true) : null
+  }
+  if (step === 'radius') {
+    const radius = parseLength(input, units)
+    if (radius !== null) {
+      const [center] = state.points
+      return radius > 0 ? drawAt(state, { x: center.x, y: center.y - radius }, options) : null
+    }
+  }
+  const point = parsePointInput(input, { from: state.points[state.points.length - 1], cursor, units })
+  return point ? drawAt(state, point, options) : null
+}
+
+/** What would be drawn with the next point at `cursor`. */
+export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions): EditorElement | null {
+  const { shape, points } = state
+  if (points.length === 0 || shape === 'text') return null
+  if (shape === 'polyline') {
+    const next = drawAt(state, cursor, options).state.points
+    return next.length < 2 ? null : createPolylineElement({ ...place(options), points: next })
+  }
+  if (shape === 'arc' && points.length === 1) {
+    return createPolylineElement({ ...place(options), points: [points[0], cursor] })
+  }
+  return build(state, cursor, options)
+}
+
+function place({ id, order, layerId, byLayer }: DrawOptions) {
+  return { id, order, layerId, byLayer }
+}
+
+/** Drafting shapes are outlines. */
+const OUTLINE = { fill: 'none' }
+
+function build(state: DrawState, point: Vec2, options: DrawOptions, words = ''): EditorElement | null {
+  const [first, second] = state.points
+  if (!first) return null
+  const base = place(options)
+  const radius = Math.hypot(point.x - first.x, point.y - first.y)
+
+  switch (state.shape) {
+    case 'arc':
+      return second ? createArcElement({ ...base, start: first, through: second, end: point }) : null
+    case 'circle':
+      return radius > 0
+        ? createEllipseElement({ ...base, x: first.x - radius, y: first.y - radius, width: radius * 2, height: radius * 2, style: OUTLINE })
+        : null
+    case 'polygon': {
+      const sides = Math.min(360, Math.max(3, Math.round(options.sides ?? 6) || 6))
+      if (!(radius > 0)) return null
+      const start = (Math.atan2(point.y - first.y, point.x - first.x) * 180) / Math.PI
+      const vertices = Array.from({ length: sides }, (_, index) => {
+        const direction = unitVector(start + (index * 360) / sides)
+        return { x: first.x + direction.x * radius, y: first.y + direction.y * radius }
+      })
+      return createPolygonElement({ ...base, points: vertices, style: OUTLINE })
+    }
+    case 'rectangle': {
+      const box = normalizeBox({ x: first.x, y: first.y, width: point.x - first.x, height: point.y - first.y })
+      return box.width > 0 && box.height > 0 ? createRectangleElement({ ...base, ...box, style: OUTLINE }) : null
+    }
+    case 'text': {
+      const fontSize = options.fontSize !== undefined && options.fontSize > 0 ? options.fontSize : 14
+      // The point given is where the baseline starts.
+      return createTextElement({
+        ...base,
+        x: first.x,
+        y: first.y - fontSize,
+        width: Math.max(fontSize, Array.from(words).length * fontSize * 0.6),
+        height: fontSize * 1.3,
+        text: words,
+        style: { fontSize },
+      })
+    }
+    default:
+      return null
+  }
+}
+
+/** The bulge of an arc from the last vertex to `to` that leaves along the segment before it (east at the start). */
+function tangentBulge(points: readonly PolylineVertex[], to: Vec2): number {
+  const from = points[points.length - 1]
+  const before = points[points.length - 2]
+  let tangent = { x: 1, y: 0 }
+  if (before) {
+    const arc = arcFromBulge(before, from, before.bulge)
+    if (arc) {
+      const end = arc.startAngle + arc.sweep
+      const way = Math.sign(arc.sweep)
+      tangent = { x: -Math.sin(end) * way, y: Math.cos(end) * way }
+    } else {
+      tangent = { x: from.x - before.x, y: from.y - before.y }
+    }
+  }
+  const chord = { x: to.x - from.x, y: to.y - from.y }
+  const cross = tangent.x * chord.y - tangent.y * chord.x
+  const between = Math.atan2(Math.abs(cross), tangent.x * chord.x + tangent.y * chord.y)
+  // Straight back along the tangent has no arc.
+  if (between > Math.PI - 1e-9) return 0
+  // With y down, a negative cross turns counterclockwise on screen, which is a positive bulge.
+  return (cross < 0 ? 1 : -1) * Math.tan(between / 2)
+}

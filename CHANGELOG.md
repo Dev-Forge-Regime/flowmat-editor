@@ -34,3 +34,5 @@
   `SvgEditorSurface` takes `handles`, and its background is white when the page defines no `--surface`.
 - Zoom, pan and zoom extents in `DraftingEditor` (`useViewport`, `fitCamera`, `pinchCamera`); Enter on an empty field
   ends the running command.
+- Drawing tools for polylines with arcs, arcs, circles, regular polygons, rectangles and text (`useDrawTool`,
+  `startDraw`, `drawAt`, `drawTyped`).

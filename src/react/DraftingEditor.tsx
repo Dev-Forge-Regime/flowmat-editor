@@ -13,9 +13,11 @@ import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { findElementsInBox } from '../selection/SelectionManager'
 import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
 import type { DimensionStep } from '../tools/DimensionTool'
+import type { DrawShape, DrawStep } from '../tools/DrawTool'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
 import { useDimensionTool } from './useDimensionTool'
+import { useDrawTool } from './useDrawTool'
 import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useViewport } from './useViewport'
@@ -31,6 +33,12 @@ const DIMENSION_TOOLS = {
 const DEFAULT_LABELS = {
   select: 'Select',
   line: 'Line',
+  polyline: 'Polyline',
+  arc: 'Arc',
+  circle: 'Circle',
+  polygon: 'Polygon',
+  rectangle: 'Rectangle',
+  text: 'Text',
   move: 'Move',
   copy: 'Copy',
   rotate: 'Rotate',
@@ -52,6 +60,11 @@ const DEFAULT_LABELS = {
   distance: 'Distance',
   radius: 'Radius value',
   input: 'Point or distance',
+  sides: 'Sides',
+  'text-size': 'Text size',
+  'arc-segment': 'Arc segment',
+  close: 'Close',
+  finish: 'Finish',
   'zoom-in': 'Zoom in',
   'zoom-out': 'Zoom out',
   'zoom-extents': 'Zoom extents',
@@ -59,18 +72,29 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'zoom-in' | 'zoom-out' | 'zoom-extents'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const TOOLS: readonly DraftingTool[] = [
-  'select', 'line', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer',
+  'select', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer',
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle',
 ]
 
+const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
+
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | 'start' | 'next', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next', string> = {
+  'next-point': 'Next point (a: arc, c: close, Enter: finish)',
+  'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
+  through: 'A point on the arc',
+  end: 'End point',
+  center: 'Centre',
+  radius: 'Radius: click or type',
+  'opposite-corner': 'Opposite corner',
+  'text-position': 'Where the text starts',
+  text: 'Type the text and press Enter',
   select: 'Click an object to act on',
   'base-point': 'Base point',
   destination: 'Destination',
@@ -135,6 +159,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [ortho, setOrtho] = useState(false)
   const [distance, setDistance] = useState('10')
   const [radius, setRadius] = useState('10')
+  const [sides, setSides] = useState('6')
+  const [textSize, setTextSize] = useState('14')
 
   const existing = new Set(document.elements.map((element) => element.id))
   const selected = selection.filter((id) => existing.has(id))
@@ -172,6 +198,16 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     ortho,
     onChange: commit,
   })
+  const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
+  const draw = useDrawTool({
+    document,
+    shape: drawShape,
+    ortho,
+    sides: parseLength(sides) ?? undefined,
+    fontSize: parseLength(textSize, document.units) ?? undefined,
+    nextId: () => newId('shape').id,
+    onElement: (made) => addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
+  })
   const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
   const dimension = useDimensionTool({
     document,
@@ -184,6 +220,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const pickable = () => applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
 
   function choose(tools: DraftingTool) {
+    // A polyline being drawn is kept.
+    draw.finish()
+    draw.cancel()
     line.cancel()
     modify.cancel()
     dimension.cancel()
@@ -192,6 +231,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function cancel() {
+    draw.cancel()
     line.cancel()
     modify.cancel()
     dimension.cancel()
@@ -213,6 +253,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function finish() {
+    draw.finish()
     line.cancel()
     modify.cancel()
     dimension.cancel()
@@ -240,6 +281,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       return
     }
     if (tool === 'line') line.onPointerDown(event)
+    else if (drawShape) draw.onPointerDown(event)
     else if (dimensionKind) dimension.onPointerDown(event)
     else modify.onPointerDown(event)
   }
@@ -248,6 +290,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (selecting) return
     else if (tool === 'line') line.onPointerMove(event)
+    else if (drawShape) draw.onPointerMove(event)
     else if (dimensionKind) dimension.onPointerMove(event)
     else modify.onPointerMove(event)
   }
@@ -285,8 +328,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const step: keyof typeof PROMPTS | null = selecting
     ? tool === 'select' ? null : 'select'
-    : tool === 'line' ? (line.from ? 'next' : 'start') : (modify.step ?? dimension.step)
-  const preview = tool === 'line' ? line.previewElement : dimension.previewElement
+    : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
+  const preview = tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
   const shown = modify.previewDocument ?? document
   // A preview may hold elements the document does not yet; only the selection is carried over.
   const drawn = { ...shown, selectedIds: selected }
@@ -316,6 +359,25 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {text.distance} <input size={6} value={distance} onChange={(event) => setDistance(event.target.value)} />
           </label>
         )}
+        {tool === 'polygon' && (
+          <label>
+            {text.sides} <input size={3} value={sides} onChange={(event) => setSides(event.target.value)} />
+          </label>
+        )}
+        {tool === 'text' && (
+          <label>
+            {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
+          </label>
+        )}
+        {tool === 'polyline' && draw.state.points.length > 0 && (
+          <>
+            <button type="button" aria-pressed={draw.state.arcMode} onClick={() => draw.submit(draw.state.arcMode ? 'l' : 'a')}>
+              {text['arc-segment']}
+            </button>
+            <button type="button" onClick={() => draw.finish(true)}>{text.close}</button>
+            <button type="button" onClick={() => draw.finish()}>{text.finish}</button>
+          </>
+        )}
         {tool === 'fillet' && (
           <label>
             {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
@@ -335,7 +397,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onPointerMove={(event) => view.drag(event, pointerDown, pointerMove)}
           onPointerUp={(event) => view.release(event, pointerDown, pointerUp)}
         >
-          {tool === 'line' ? line.overlay : dimensionKind ? dimension.overlay : modify.overlay}
+          {tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
       <output aria-live="polite">{step ? (prompt?.(step) ?? PROMPTS[step]) : ''}</output>
@@ -343,11 +405,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         label={text.input}
         onSubmit={(value) => {
           // Enter on an empty field finishes what is running.
-          if (value.trim() === '') {
+          if (value.trim() === '' && draw.step !== 'text') {
             finish()
             return true
           }
-          return tool === 'line' ? line.submit(value) : modify.submit(value)
+          return tool === 'line' ? line.submit(value) : drawShape ? draw.submit(value) : modify.submit(value)
         }}
         onCancel={cancel}
       />
