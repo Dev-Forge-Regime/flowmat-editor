@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
-import { applyLayers } from '../model/EditorLayer'
+import { getDrawnElements } from '../model/Block'
 import type { ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
@@ -77,7 +77,7 @@ export function useModifyTool(options: ModifyToolOptions) {
       update({ ...latest.current, cursor: pointer, snap: null })
       return pointer
     }
-    const found = resolveDrawingPoint(applyLayers(document.elements, document.layers), pointer, {
+    const found = resolveDrawingPoint(getDrawnElements(document), pointer, {
       from: state.points[0],
       snapRadius: snapPixels / document.camera.zoom,
       ortho,

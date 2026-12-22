@@ -2,7 +2,7 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'dashdot'
 
@@ -169,6 +169,16 @@ export interface PolylineElement extends BaseElement {
   style: ShapeStyle
 }
 
+/** A placed block. `x`, `y`, `width` and `height` are the box of the block at this scale. */
+export interface InsertElement extends BaseElement {
+  type: 'insert'
+  blockId: string
+  /** Greater than 0. */
+  scale: number
+  /** Values the host gives meaning to, such as an equipment number. */
+  attributes?: Readonly<Record<string, string>>
+}
+
 export type EditorElement =
   | RectangleElement
   | EllipseElement
@@ -179,6 +189,7 @@ export type EditorElement =
   | GroupElement
   | DimensionElement
   | PolylineElement
+  | InsertElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',

@@ -5,6 +5,7 @@ import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement, StrokeStyle } from '../model/EditorElement'
+import { explodeInserts } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import type { ElementId } from '../model/ElementId'
 
@@ -12,7 +13,7 @@ export interface DxfExportResult {
   /** An ASCII DXF file, release R12. */
   dxf: string
   /** What was written only approximately or not at all, to tell the user. */
-  notes: { id: ElementId; reason: 'ellipse-as-polyline' | 'hatch-left-out' | 'left-out' }[]
+  notes: { id: ElementId; reason: 'ellipse-as-polyline' | 'hatch-left-out' | 'left-out' | 'block-exploded' }[]
 }
 
 /**
@@ -27,8 +28,11 @@ export function toDxf(document: EditorDocument): DxfExportResult {
 
   // Looks come from the layers; visibility is left to the DXF layer.
   const styled = applyLayers(document.elements, document.layers?.map((layer) => ({ ...layer, visible: true })))
-  for (const element of [...styled].sort((a, b) => a.order - b.order)) {
-    if (element.hidden || element.type === 'group') continue
+  // Blocks are written as the elements they draw.
+  for (const element of styled) if (element.type === 'insert' && !element.hidden) notes.push({ id: element.id, reason: 'block-exploded' })
+  const drawn = explodeInserts(styled, document.blocks, document.layers?.map((layer) => ({ ...layer, visible: true })))
+  for (const element of [...drawn].sort((a, b) => a.order - b.order)) {
+    if (element.hidden || element.type === 'group' || element.type === 'insert') continue
     const layer = (element.layerId != null && layerNames.get(element.layerId)) || '0'
     writeElement(entities, element, layer, notes)
   }
@@ -163,7 +167,7 @@ function head(out: Writer, type: string, look: Look): Writer {
   return out.pair(0, type).pair(8, look.layer).pair(62, look.color).pair(6, look.lineType)
 }
 
-function writeElement(out: Writer, element: Exclude<EditorElement, { type: 'group' }>, layer: string, notes: DxfExportResult['notes']) {
+function writeElement(out: Writer, element: Exclude<EditorElement, { type: 'group' | 'insert' }>, layer: string, notes: DxfExportResult['notes']) {
   const place = toCanvasPoint(element)
 
   if (element.type === 'text') {

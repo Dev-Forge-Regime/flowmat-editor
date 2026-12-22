@@ -2,6 +2,7 @@ import type { Camera } from './Camera'
 import { createCamera } from './Camera'
 import type { EditorElement } from './EditorElement'
 import type { ElementId } from './ElementId'
+import type { BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 
 /** The real-world length of one canvas unit. */
@@ -21,9 +22,10 @@ export function requiredSchemaVersion(doc: EditorDocument): number {
     doc.units !== undefined ||
     doc.drawingScale !== undefined ||
     (doc.layers?.length ?? 0) > 0 ||
+    (doc.blocks?.length ?? 0) > 0 ||
     doc.elements.some(
       (element) =>
-        element.type === 'dimension' || element.type === 'polyline' || element.layerId != null || element.byLayer !== undefined ||
+        element.type === 'dimension' || element.type === 'polyline' || element.type === 'insert' || element.layerId != null || element.byLayer !== undefined ||
         ('style' in element && usesDraftingStyle(element.style)),
     )
   return drafting ? EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION : EDITOR_DOCUMENT_SCHEMA_VERSION
@@ -41,6 +43,7 @@ export interface EditorDocument {
   /** The n of a 1:n drawing scale, for output and annotation sizes. Coordinates stay real sizes. */
   drawingScale?: number
   layers?: readonly EditorLayer[]
+  blocks?: readonly BlockDefinition[]
   /** Fields of a read document that this version does not know. They are written back unchanged. */
   extra?: Readonly<Record<string, unknown>>
 }

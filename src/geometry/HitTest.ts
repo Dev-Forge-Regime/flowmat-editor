@@ -22,6 +22,7 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
     case 'rectangle':
     case 'text':
     case 'group':
+    case 'insert':
       return containsPointInBox({ x: 0, y: 0, width: element.width, height: element.height }, localPoint)
     case 'ellipse':
       return hitTestEllipse(element.width, element.height, localPoint)

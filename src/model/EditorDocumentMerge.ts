@@ -32,11 +32,17 @@ function mergeSettings(base: EditorDocument, overlay: EditorDocument): Partial<E
     base.layers || overlay.layers
       ? [...(base.layers ?? []).filter((layer) => !overlayLayerIds.has(layer.id)), ...(overlay.layers ?? [])]
       : undefined
+  const overlayBlockIds = new Set(overlay.blocks?.map((block) => block.id))
+  const blocks =
+    base.blocks || overlay.blocks
+      ? [...(base.blocks ?? []).filter((block) => !overlayBlockIds.has(block.id)), ...(overlay.blocks ?? [])]
+      : undefined
   const extra = base.extra || overlay.extra ? { ...base.extra, ...overlay.extra } : undefined
   return {
     ...(units === undefined ? null : { units }),
     ...(drawingScale === undefined ? null : { drawingScale }),
     ...(layers === undefined ? null : { layers }),
+    ...(blocks === undefined ? null : { blocks }),
     ...(extra === undefined ? null : { extra }),
   }
 }

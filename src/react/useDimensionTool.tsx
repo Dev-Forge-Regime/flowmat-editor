@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { DimensionElement, DimensionStyle } from '../model/EditorElement'
-import { applyLayers } from '../model/EditorLayer'
+import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { dimensionAt, dimensionPreview, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
@@ -40,7 +40,7 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
   if (latest.current.state.kind !== (kind ?? 'aligned')) latest.current = fresh()
   const running = stored.state.kind === (kind ?? 'aligned') ? stored : latest.current
 
-  const elements = () => applyLayers(document.elements, document.layers)
+  const elements = () => getDrawnElements(document)
   const toolOptions = (id: ElementId) => ({
     id,
     style,

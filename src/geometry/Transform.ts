@@ -66,6 +66,18 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         height: nextBox.height,
         points: element.points.map((point) => ({ x: point.x * widthScale, y: point.y * heightScale })),
       } as T
+    case 'insert': {
+      // A symbol has one scale, taken from the width.
+      const scale = element.scale * widthScale
+      return {
+        ...element,
+        x: nextBox.x,
+        y: nextBox.y,
+        width: element.width * widthScale,
+        height: element.height * widthScale,
+        scale: scale > 0 ? scale : element.scale,
+      } as T
+    }
     case 'polyline': {
       // Arcs stay circular: a bulge is kept, so uneven scaling changes an arc's radius rather than making an ellipse.
       const points = element.points.map((point) => ({ ...point, x: point.x * widthScale, y: point.y * heightScale }))

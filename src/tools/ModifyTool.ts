@@ -12,6 +12,7 @@ import { recomputeBoundLines } from '../model/ConnectorSync'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement, ElementBinding } from '../model/EditorElement'
 import { cloneEditorElement } from '../model/EditorElementClone'
+import { getDrawnElements } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import { createElementId, type ElementId } from '../model/ElementId'
 
@@ -348,7 +349,8 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
     case 'break':
       return { state: { ...state, picked: { id: target.id, point } }, document }
     case 'trim': {
-      const cutters = applyLayers(document.elements, document.layers)
+      // The pieces of a symbol carry its id, so a symbol clicked itself is not taken as a cutter of itself.
+      const cutters = getDrawnElements(document)
       // The first piece keeps the target's place and id; a second one gets a new id.
       let next = document
       const withSecond = add(document, (nextId) => {
@@ -360,7 +362,7 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
       return { state, document: next === document ? document : { ...next, nextElementSeq: withSecond.nextElementSeq } }
     }
     case 'extend': {
-      const longer = extendElement(target, applyLayers(document.elements, document.layers), point)
+      const longer = extendElement(target, getDrawnElements(document), point)
       return longer ? { state, document: replace([longer]) } : unchanged
     }
     case 'fillet':

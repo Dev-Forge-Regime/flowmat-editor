@@ -10,7 +10,7 @@ interface Props {
 }
 
 export function SvgEditorReadOnlyLayer({ document, className, style }: Props) {
-  const nodes = toSvgRenderNodes(document.elements, document.layers)
+  const nodes = toSvgRenderNodes(document.elements, document.layers, document.blocks)
   if (nodes.length === 0) return null
 
   return (
