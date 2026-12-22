@@ -56,6 +56,7 @@ export function cloneEditorElement(
         order,
         parentId: null,
         from: { ...element.from },
+        ...(element.vertex ? { vertex: { ...element.vertex } } : null),
         to: { ...element.to },
       }
     case 'group':

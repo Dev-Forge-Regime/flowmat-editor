@@ -1,3 +1,4 @@
+import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getDimensionGeometry } from '../../geometry/Dimension'
 import type { DimensionElement, EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
@@ -106,7 +107,7 @@ export function getSvgElementShape(element: EditorElement): SvgShape | null {
 
 function getDimensionShape(element: DimensionElement): SvgShape {
   const { style } = element
-  const { line, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
+  const { line, arc, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
   const stroke = {
     stroke: style.stroke,
     strokeWidth: style.strokeWidth,
@@ -117,7 +118,10 @@ function getDimensionShape(element: DimensionElement): SvgShape {
     tag: 'g',
     attrs: { opacity: style.opacity },
     children: [
-      ...[line, ...extensions].map(
+      ...(arc
+        ? [{ tag: 'path', attrs: { d: arcToPath(arc), fill: 'none', ...stroke } } satisfies SvgShape]
+        : []),
+      ...[...(line ? [line] : []), ...extensions].map(
         ([a, b]): SvgShape => ({ tag: 'line', attrs: { x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...stroke } }),
       ),
       ...arrows.map((corners): SvgShape => ({ tag: 'polygon', attrs: { points: pointsToSvgPoints(corners), fill: style.stroke } })),
@@ -137,6 +141,12 @@ function getDimensionShape(element: DimensionElement): SvgShape {
       },
     ],
   }
+}
+
+function arcToPath(arc: Arc): string {
+  const [start, end] = [pointOnArc(arc, 0), pointOnArc(arc, 1)]
+  const radius = formatNumber(arc.radius)
+  return `M ${formatNumber(start.x)} ${formatNumber(start.y)} A ${radius} ${radius} 0 0 ${arc.sweep > 0 ? 1 : 0} ${formatNumber(end.x)} ${formatNumber(end.y)}`
 }
 
 function shapeStyleAttrs(style: ShapeStyle) {

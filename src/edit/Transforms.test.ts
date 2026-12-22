@@ -24,7 +24,7 @@ function places(element: EditorElement): Vec2[] {
     case 'polygon':
       return element.points.map(place)
     case 'dimension':
-      return [element.from, element.to, ...getDimensionGeometry(element).line].map(place)
+      return [element.from, element.to, ...getDimensionGeometry(element).line!].map(place)
     default:
       return [{ x: 0, y: 0 }, { x: element.width, y: 0 }, { x: element.width, y: element.height }, { x: 0, y: element.height }].map(place)
   }

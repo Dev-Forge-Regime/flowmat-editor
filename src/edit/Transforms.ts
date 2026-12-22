@@ -189,12 +189,14 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     }
     case 'dimension': {
       // Flipping turns "above" into "below"; only a vertical dimension's left and right stay.
-      const sign = mirrored && !(element.kind === 'linear' && element.axis === 'vertical') ? -1 : 1
+      const flips = element.kind === 'aligned' || (element.kind === 'linear' && element.axis !== 'vertical')
+      const sign = mirrored && flips ? -1 : 1
       return {
         ...element,
         ...box,
         rotation,
         from: local(element.from),
+        ...(element.vertex ? { vertex: local(element.vertex) } : null),
         to: local(element.to),
         offset: element.offset * scale * sign,
       }

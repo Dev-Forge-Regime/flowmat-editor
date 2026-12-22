@@ -53,7 +53,8 @@ constrain the pointer.
 
 ## Dimensions
 
-`createDimensionElement({ id, from, to, offset, kind, axis })` makes an `aligned` or `linear` dimension. It shows the
+`createDimensionElement({ id, from, to, offset, kind, axis })` makes an `aligned` or `linear` dimension; `kind: 'radius'` (centre to
+circle) and `kind: 'angular'` (with `vertex`; `offset` is the arc's radius) measure a radius and an angle. It shows the
 measured length in drawing units (or `text`), and its `fontSize` is in drawing units too, so in a drawing in millimetres
 printed at 1:100 a 2.5 mm text is 250. It does not follow the shapes it measures.
 
