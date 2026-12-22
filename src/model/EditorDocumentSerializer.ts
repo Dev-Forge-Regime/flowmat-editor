@@ -144,6 +144,8 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
       ...element,
       id: element.id,
       parentId: element.parentId,
+      // An insert that is not mirrored says nothing about it.
+      ...(element.type === 'insert' && element.mirrored === false ? { mirrored: undefined } : null),
     })) as SerializedEditorElement[],
     selectedIds: doc.selectedIds.map((id) => id),
     camera: { ...doc.camera },
@@ -273,11 +275,14 @@ function readElement(value: unknown): EditorElement {
       if (scale <= 0) {
         throw new Error('Insert scale must be positive.')
       }
+      const { mirrored: _, ...rest } = base as typeof base & { mirrored?: unknown }
       return {
-        ...base,
+        ...rest,
         type,
         blockId: readString(record, 'blockId'),
         scale,
+        // Written only when true.
+        ...(record.mirrored !== undefined && readBoolean(record, 'mirrored') ? { mirrored: true } : null),
         ...(record.attributes === undefined ? null : { attributes: readAttributes(record) }),
       }
     }

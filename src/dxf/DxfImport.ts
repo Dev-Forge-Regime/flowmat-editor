@@ -19,6 +19,8 @@ export interface DxfImportLimits {
 
 export interface DxfImportResult {
   document: EditorDocument
+  /** Size of the block definitions as JSON, in UTF-8 bytes, for a host that limits it. */
+  blockBytes: number
   /** What was not read, counted by DXF entity type. */
   skipped: Record<string, number>
 }
@@ -242,9 +244,9 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         const name = first(entity, 2) ?? ''
         const sx = numberOf(entity, 41, 1)
         const sy = numberOf(entity, 42, 1)
-        // One scale, not mirrored; both axes negative is a half turn.
-        if (sx === 0 || Math.abs(Math.abs(sx) - Math.abs(sy)) > 1e-9 * Math.abs(sx) || sx * sy < 0) {
-          return skip('INSERT (mirrored or uneven scale)'), []
+        // One size for both axes; their signs say whether it is mirrored or turned.
+        if (sx === 0 || Math.abs(Math.abs(sx) - Math.abs(sy)) > 1e-9 * Math.abs(sx)) {
+          return skip('INSERT (uneven scale)'), []
         }
         const block = buildBlock(name, depth + 1)
         if (!block) return skip('INSERT (no readable block)'), []
@@ -259,7 +261,9 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
               id: nextId(),
               at: point(),
               scale: Math.abs(sx),
-              rotation: (-flip * numberOf(entity, 50, 0) + (sx < 0 ? 180 : 0) + 0) % 360,
+              rotation: (-flip * numberOf(entity, 50, 0) + (sy < 0 ? 180 : 0) + 0) % 360,
+              // One negative axis mirrors, and so does a downward extrusion; both together undo each other.
+              mirrored: (sx < 0 !== sy < 0) !== flip < 0,
               order,
               ...(Object.keys(attributes).length ? { attributes } : null),
               ...(layer ? { layerId: layer.id } : null),
@@ -281,7 +285,8 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     ...(layers.length ? { layers } : null),
     ...(blocks.length ? { blocks } : null),
   }
-  return { document, skipped }
+  const blockBytes = blocks.length ? new TextEncoder().encode(JSON.stringify(blocks)).length : 0
+  return { document, skipped, blockBytes }
 }
 
 /**

@@ -162,9 +162,13 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     case 'ellipse':
     case 'group':
       return { ...element, ...box, rotation }
-    // A symbol keeps its handedness in a mirror: it moves and turns, but is not flipped.
-    case 'insert':
-      return { ...element, ...box, rotation, scale: element.scale * scale }
+    case 'insert': {
+      const { mirrored: was = false, ...rest } = element
+      const placed = { ...rest, ...box, scale: element.scale * scale }
+      if (!mirrored) return { ...placed, rotation, ...(was ? { mirrored: true } : null) }
+      // An insert flips left to right where geometry flips top to bottom: the same, half a turn on.
+      return { ...placed, rotation: (rotation + 180) % 360, ...(was ? null : { mirrored: true }) }
+    }
     case 'text':
       if (mirrored && rotation > 90 && rotation < 270) rotation = (rotation + 180) % 360
       return { ...element, ...box, rotation, style: { ...element.style, fontSize: element.style.fontSize * scale } }

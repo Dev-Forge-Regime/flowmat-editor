@@ -175,6 +175,11 @@ export interface InsertElement extends BaseElement {
   blockId: string
   /** Greater than 0. */
   scale: number
+  /**
+   * The block is flipped left to right about the middle of its box, before `rotation`. Text inside moves but stays
+   * readable. Left out when false.
+   */
+  mirrored?: boolean
   /** Values the host gives meaning to, such as an equipment number. */
   attributes?: Readonly<Record<string, string>>
 }
