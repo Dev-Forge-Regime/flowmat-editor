@@ -1,5 +1,6 @@
 export * from './core/Editor'
 export * from './core/EditorStore'
+export * from './edit/Fillet'
 export * from './edit/Offset'
 export * from './edit/Path'
 export * from './edit/Transforms'

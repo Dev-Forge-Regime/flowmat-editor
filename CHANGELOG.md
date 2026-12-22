@@ -23,3 +23,4 @@
   is turned.
 - `offsetElement`: parallel copies of lines, polylines (arcs included), polygons, rectangles and circles.
 - `trimElement` and `extendElement`; `getElementPath` gives an element's outline as lines and arcs.
+- `filletLines`, `chamferLines` and `filletCorners`.
