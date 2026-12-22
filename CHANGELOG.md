@@ -37,3 +37,5 @@
 - Drawing tools for polylines with arcs, arcs, circles, regular polygons, rectangles and text (`useDrawTool`,
   `startDraw`, `drawAt`, `drawTyped`).
 - `LayerPanel`, also in `DraftingEditor`: add, rename, restyle, hide, lock, remove and pick the current layer.
+- Window and crossing selection by drag direction (`findElementsWithin`; `findElementsInBox` now tests outlines), DIST and
+  area (`measureDistance`, `measureElement`), draw order (`bringToFront`, `sendToBack`).

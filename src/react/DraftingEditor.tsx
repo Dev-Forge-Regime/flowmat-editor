@@ -10,8 +10,12 @@ import { applyLayers } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
 import { createElementId, type ElementId } from '../model/ElementId'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
-import { findElementsInBox } from '../selection/SelectionManager'
+import { findElementsInBox, findElementsWithin } from '../selection/SelectionManager'
 import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
+import { measureDistance, measureElement } from '../edit/Measure'
+import { bringToFront, sendToBack } from '../edit/Order'
+import { formatDimensionValue } from '../geometry/Dimension'
+import { resolveDrawingPoint } from '../tools/DrawingPoint'
 import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
 import { LayerPanel, type LayerLabels } from './LayerPanel'
@@ -33,6 +37,7 @@ const DIMENSION_TOOLS = {
 
 const DEFAULT_LABELS = {
   select: 'Select',
+  measure: 'Measure',
   line: 'Line',
   polyline: 'Polyline',
   arc: 'Arc',
@@ -70,17 +75,21 @@ const DEFAULT_LABELS = {
   'zoom-out': 'Zoom out',
   'zoom-extents': 'Zoom extents',
   layers: 'Layers',
+  'to-front': 'To front',
+  'to-back': 'To back',
+  length: 'Length',
+  area: 'Area',
 }
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const TOOLS: readonly DraftingTool[] = [
-  'select', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer',
+  'select', 'measure', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer',
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle',
 ]
 
@@ -127,7 +136,8 @@ const STYLE = `
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: #0f766e; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
-.flowmat-drafting .flowmat-editor-marquee { fill: rgba(15, 118, 110, 0.08); stroke: #0f766e; }
+.flowmat-drafting .flowmat-editor-marquee { fill: rgba(37, 99, 235, 0.08); stroke: #2563eb; }
+.flowmat-drafting .flowmat-editor-marquee--crossing { fill: rgba(15, 118, 110, 0.08); stroke: #0f766e; stroke-dasharray: 5 4; }
 `
 
 export interface DraftingEditorProps {
@@ -166,6 +176,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [sides, setSides] = useState('6')
   const [textSize, setTextSize] = useState('14')
   const [showLayers, setShowLayers] = useState(false)
+  /** DIST: the first point, and the second or where the pointer is. */
+  const [measure, setMeasure] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
   const [chosenLayer, setLayer] = useState<string | null>(null)
   // A layer that is gone (removed, undone, another document) is no longer current.
   const layer = given.layers?.some((entry) => entry.id === chosenLayer) ? chosenLayer : null
@@ -240,6 +252,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     modify.cancel()
     dimension.cancel()
     setMarquee(null)
+    setMeasure(null)
     setTool(tools)
   }
 
@@ -249,6 +262,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     modify.cancel()
     dimension.cancel()
     setMarquee(null)
+    setMeasure(null)
     setSelection([])
   }
 
@@ -272,8 +286,21 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     dimension.cancel()
   }
 
+  /** Where a measuring point lands: on an object snap if one is near. */
+  const measured = (point: Vec2) =>
+    resolveDrawingPoint(pickable(), point, {
+      from: measure && !measure.done ? measure.from : undefined,
+      snapRadius: 10 / document.camera.zoom,
+      ortho,
+    }).point
+
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
+    if (tool === 'measure') {
+      const point = measured(event.point)
+      setMeasure(measure && !measure.done ? { ...measure, to: point, done: true } : { from: point, to: point, done: false })
+      return
+    }
     if (selecting) {
       const hit = findTopmostElementAtPoint(pickable(), event.point, { tolerance: 6 / document.camera.zoom })
       if (!hit) {
@@ -301,7 +328,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   function pointerMove(event: SvgEditorPointerEvent) {
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
-    else if (selecting) return
+    else if (tool === 'measure') {
+      if (measure && !measure.done) setMeasure({ ...measure, to: measured(event.point) })
+    } else if (selecting) return
     else if (tool === 'line') line.onPointerMove(event)
     else if (drawShape) draw.onPointerMove(event)
     else if (dimensionKind) dimension.onPointerMove(event)
@@ -313,7 +342,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     const box = boxBetween(marquee.from, event.point)
     setMarquee(null)
     if (box.width === 0 && box.height === 0) return
-    const found = expandGroupSelection(document, findElementsInBox(pickable(), box))
+    // Dragged to the right it takes what is wholly inside; to the left, all it crosses.
+    const inBox = event.point.x < marquee.from.x ? findElementsInBox : findElementsWithin
+    const found = expandGroupSelection(document, inBox(pickable(), box))
     setSelection([...selected, ...found.filter((id) => !selected.includes(id))])
   }
 
@@ -339,7 +370,23 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (event.key === 'Delete' || event.key === 'Backspace') erase()
   }
 
-  const step: keyof typeof PROMPTS | null = selecting
+  /** What was measured, or the size of a single selected shape. */
+  function readout(): string | null {
+    const unit = document.units ? ` ${document.units}` : ''
+    const value = (number: number) => formatDimensionValue(number)
+    if (tool === 'measure' && measure) {
+      const { distance, dx, dy, angle } = measureDistance(measure.from, measure.to)
+      return `${value(distance)}${unit}  ·  Δx ${value(dx)}  Δy ${value(-dy)}  ·  ${value(angle)}°`
+    }
+    if (tool !== 'select' || selected.length !== 1) return null
+    const element = document.elements.find((entry) => entry.id === selected[0])
+    const size = element && measureElement(element)
+    if (!size) return null
+    const area = size.area === null ? '' : `  ·  ${text.area} ${value(size.area)}${unit ? `${unit}²` : ''}`
+    return `${text.length} ${value(size.length)}${unit}${area}`
+  }
+
+  const step: keyof typeof PROMPTS | null = tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
@@ -358,6 +405,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           </button>
         ))}
         <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
+        <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
+          {text['to-front']}
+        </button>
+        <button type="button" onClick={() => commit(sendToBack(history.current.current, selected))} disabled={selected.length === 0}>
+          {text['to-back']}
+        </button>
         <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
         <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
         <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
@@ -410,14 +463,27 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           handles={false}
           previewElement={preview}
           marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
+          crossing={marquee !== null && marquee.to.x < marquee.from.x}
           onPointerDown={(event) => view.press(event, pointerDown)}
           onPointerMove={(event) => view.drag(event, pointerDown, pointerMove)}
           onPointerUp={(event) => view.release(event, pointerDown, pointerUp)}
         >
+          {tool === 'measure' && measure && (
+            <line
+              x1={measure.from.x}
+              y1={measure.from.y}
+              x2={measure.to.x}
+              y2={measure.to.y}
+              stroke="#f59e0b"
+              strokeDasharray="6 4"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+            />
+          )}
           {tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
-      <output aria-live="polite">{step ? (prompt?.(step) ?? PROMPTS[step]) : ''}</output>
+      <output aria-live="polite">{readout() ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
       <PointInputField
         label={text.input}
         onSubmit={(value) => {
