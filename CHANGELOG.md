@@ -19,3 +19,5 @@
 - Fix: `SvgEditorSurface` pointer positions are right when its size differs from `width` × `height`.
 - New element type `polyline` with arc segments (`createPolylineElement`, `createArcElement`, `Arc` geometry), with
   drawing, export, hit testing and object snap.
+- Rotate and scale about a point, mirror, rectangular and polar arrays. Dimension text stays readable when the element
+  is turned.

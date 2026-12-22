@@ -78,6 +78,11 @@ objects first, then follows ortho or polar tracking, then the grid; `resolveDraw
 tangent of a quarter of the arc's angle, positive counterclockwise on screen) curves the segment after it.
 `createArcElement({ id, start, through, end })` makes a single arc. Uneven resizing keeps arcs circular.
 
+## Editing
+
+`rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;
+`arrayRectangular` and `arrayPolar` return the new elements of an array, with ids from your function.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

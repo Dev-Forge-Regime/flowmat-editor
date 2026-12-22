@@ -1,5 +1,6 @@
 export * from './core/Editor'
 export * from './core/EditorStore'
+export * from './edit/Transforms'
 export * from './elements/DimensionElement'
 export * from './elements/EllipseElement'
 export * from './elements/FreehandElement'

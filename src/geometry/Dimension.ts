@@ -16,7 +16,10 @@ export interface DimensionGeometry {
   textAngle: number
 }
 
-type DimensionShape = Pick<DimensionElement, 'kind' | 'axis' | 'from' | 'to' | 'offset' | 'text' | 'precision' | 'style'>
+type DimensionShape = Pick<DimensionElement, 'kind' | 'axis' | 'from' | 'to' | 'offset' | 'text' | 'precision' | 'style'> & {
+  /** The element's turn, which the text has to stay readable under. */
+  rotation?: number
+}
 
 /** The two ends of the dimension line. */
 export function getDimensionLine(element: Pick<DimensionElement, 'kind' | 'axis' | 'from' | 'to' | 'offset'>): [Vec2, Vec2] {
@@ -63,8 +66,10 @@ export function getDimensionGeometry(element: DimensionShape): DimensionGeometry
   }
 
   let textAngle = (Math.atan2(along.y, along.x) * 180) / Math.PI
-  if (textAngle >= 90) textAngle -= 180
-  if (textAngle < -90) textAngle += 180
+  // Readable as seen on the canvas, where the element's own turn is added.
+  const rotation = element.rotation ?? 0
+  const seen = ((((textAngle + rotation + 90) % 360) + 360) % 360) - 90
+  if (seen >= 90) textAngle = textAngle > 0 ? textAngle - 180 : textAngle + 180
   const radians = (textAngle * Math.PI) / 180
   const lift = size * 0.3
 
