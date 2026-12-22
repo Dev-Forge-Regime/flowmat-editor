@@ -42,6 +42,13 @@ centre, ellipse quadrant or perpendicular foot nearest the cursor, or null. `rad
 pixels by the zoom), and `from` is the point a perpendicular is dropped from. Pass `applyLayers(...)` as the elements to
 leave out hidden layers. A rounded rectangle snaps as a sharp one, and two ellipses give no intersection.
 
+## Typed points and tracking
+
+`parsePointInput(text, { from, cursor, units, yAxis })` reads `x,y`, `@dx,dy`, `length<angle`, `@length<angle` or a
+distance alone, and returns canvas coordinates or null. Typed y grows upwards by default, as in drafting programs; the
+canvas grows downwards. `applyOrtho(from, point)` and `findPolarTracking(from, point, { increment, tolerance })`
+constrain the pointer.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
