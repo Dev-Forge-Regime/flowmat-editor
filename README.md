@@ -132,6 +132,19 @@ width. `labels` and `prompt` replace the English texts. A document that arrives 
 a crossed box. `DraftingEditor` places blocks and generic built-in symbols (`createSymbolBlock`: tank, pump, valve,
 motor, conveyor, workbench, rack, column, door), makes blocks from a selection, explodes them and edits attributes.
 
+## Import from DXF
+
+```ts
+import { decodeDxf, fromDxf } from '@dev-forge-regime/flowmat-editor/dxf'
+
+const { document, skipped } = fromDxf(decodeDxf(bytes)) // throws for a broken or oversized file
+```
+
+Reads ASCII DXF: lines, circles, arcs, full ellipses, polylines, text and MTEXT (one element per line), blocks with
+their inserts and attributes, layers and units. `skipped` counts the rest by type (dimensions, hatches, splines,
+mirrored or unevenly scaled inserts and so on). Limits default to 30 million characters, 50,000 entities and 16 levels of
+blocks. `DraftingEditor` has an Open DXF button.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

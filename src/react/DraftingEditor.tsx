@@ -25,6 +25,7 @@ import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
 import { BlockPanel, type BlockLabels } from './BlockPanel'
 import { LayerPanel, LINE_WEIGHTS, type LayerLabels } from './LayerPanel'
+import { decodeDxf, fromDxf } from '../dxf/DxfImport'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
 import { useDimensionTool } from './useDimensionTool'
@@ -96,6 +97,9 @@ const DEFAULT_LABELS = {
   'row-spacing': 'Row spacing',
   'column-spacing': 'Column spacing',
   count: 'Count',
+  'open-dxf': 'Open DXF',
+  'not-read': 'Not read',
+  'open-failed': 'Could not open the file',
   'line-type': 'Line type',
   'line-width': 'Line width (mm)',
   solid: 'Solid',
@@ -107,7 +111,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'open-dxf' | 'not-read' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -215,6 +219,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [blockChoice, setBlockChoice] = useState<string>(symbolBlockId(BUILT_IN_SYMBOLS[0]))
   const [placing, setPlacing] = useState({ scale: '1', rotation: '0' })
   const [insertAt, setInsertAt] = useState<Vec2 | null>(null)
+  /** What the last opened file left to say. */
+  const [notice, setNotice] = useState<string | null>(null)
   // A layer that is gone (removed, undone, another document) is no longer current.
   const layer = given.layers?.some((entry) => entry.id === chosenLayer) ? chosenLayer : null
 
@@ -278,6 +284,24 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     commit(made.document)
     setSelection([made.insertId])
     setTool('select')
+  }
+
+  /** Replaces the drawing with a DXF file's, as one step that can be undone. */
+  async function openDxf(file: File) {
+    try {
+      // Before reading it all into memory: a byte is at least a third of a character.
+      if (file.size > 90_000_000) throw new Error('The file is too large.')
+      const { document: read, skipped } = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
+      finish()
+      setSelection([])
+      commit(read)
+      const { bounds } = toSvgFragment(read.elements, { layers: read.layers, blocks: read.blocks })
+      if (bounds) view.setCamera(fitCamera(bounds, width, height))
+      const left = Object.entries(skipped).map(([type, count]) => `${type} × ${count}`)
+      setNotice(left.length > 0 ? `${text['not-read']}: ${left.join(', ')}` : null)
+    } catch (error) {
+      setNotice(`${text['open-failed']}: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   const existing = new Set(document.elements.map((element) => element.id))
@@ -352,6 +376,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setMarquee(null)
     setMeasure(null)
     setInsertAt(null)
+    setNotice(null)
     setTool(tools)
   }
 
@@ -438,6 +463,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
+    setNotice(null)
     if (tool === 'insert') {
       place(snapped(event.point))
       return
@@ -654,6 +680,19 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
           </label>
         )}
+        <label>
+          {text['open-dxf']}{' '}
+          <input
+            type="file"
+            accept=".dxf"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              // Cleared, so that the same file can be opened again.
+              event.target.value = ''
+              if (file) void openDxf(file)
+            }}
+          />
+        </label>
         {children}
       </div>
       {showLayers && (
@@ -708,7 +747,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           {tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
-      <output aria-live="polite">{readout() ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
+      <output aria-live="polite">{notice ?? readout() ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
       <PointInputField
         label={text.input}
         onSubmit={(value) => {
