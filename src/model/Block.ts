@@ -1,6 +1,7 @@
 import { placeElements } from '../edit/Transforms'
 import { createLineElement } from '../elements/LineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
+import { findTopmostElementAtPoint } from '../geometry/HitTest'
 import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
@@ -99,6 +100,16 @@ export function explodeInserts(
     }))
   }
   return elements.flatMap((element) => (element.hidden ? [element] : expand(element, new Set())))
+}
+
+/**
+ * The element under a point, as a person picks it: an insert by what its block draws, not by its box, so that a large one
+ * does not take every click inside it. Hidden and locked elements and layers are passed over.
+ */
+export function pickElement(document: EditorDocument, point: Vec2, tolerance?: number): EditorElement | null {
+  const drawn = getDrawnElements(document).filter((element) => !element.hidden && !element.locked)
+  const hit = findTopmostElementAtPoint(drawn, point, { tolerance })
+  return hit ? (document.elements.find((element) => element.id === hit.id) ?? null) : null
 }
 
 /** The document's elements as they are drawn: layers applied and inserts opened. For snapping and cutting. */

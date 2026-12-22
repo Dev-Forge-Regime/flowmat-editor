@@ -1,7 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
-import { findTopmostElementAtPoint } from '../geometry/HitTest'
 import type { Vec2 } from '../geometry/Vec2'
 import { parseLength } from '../input/PointInput'
 import { deleteElements, insertElement, type EditorDocument } from '../model/EditorDocument'
@@ -9,7 +8,7 @@ import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorG
 import { applyLayers, setLineStyle } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
 import type { StrokeStyle } from '../model/EditorElement'
-import { createInsertElement, explodeInsert, getBlockById, getDrawnElements, makeBlock, setAttributes, type BlockDefinition } from '../model/Block'
+import { createInsertElement, explodeInsert, getBlockById, getDrawnElements, makeBlock, pickElement, setAttributes, type BlockDefinition } from '../model/Block'
 import { BUILT_IN_SYMBOLS, createSymbolBlock, symbolBlockId, type SymbolName } from '../model/Symbols'
 import { createElementId, toElementId, type ElementId } from '../model/ElementId'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
@@ -98,6 +97,13 @@ const DEFAULT_LABELS = {
   'row-spacing': 'Row spacing',
   'column-spacing': 'Column spacing',
   count: 'Count',
+  'make-array': 'Make array',
+  'group-select': 'Select',
+  'group-draw': 'Draw',
+  'group-modify': 'Edit',
+  'group-dimension': 'Dimension',
+  'group-view': 'View',
+  'group-file': 'File',
   'open-dxf': 'Open DXF',
   print: 'Print',
   paper: 'Paper',
@@ -123,15 +129,17 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
-const TOOLS: readonly DraftingTool[] = [
-  'select', 'measure', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'insert',
-  'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle',
+const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'insert']
+const MODIFY_TOOLS: readonly DraftingTool[] = [
+  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar',
 ]
+const DIMENSIONING_TOOLS: readonly DraftingTool[] = ['dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle']
 
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
@@ -175,7 +183,8 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
 const STYLE = `
 .flowmat-drafting-canvas { touch-action: none; overflow: hidden; }
 .flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
-.flowmat-drafting [role="toolbar"] { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.flowmat-drafting [role="toolbar"], .flowmat-drafting-options { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
+.flowmat-drafting-group { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 .flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
 .flowmat-drafting-layers, .flowmat-drafting-blocks { max-height: 40%; overflow: auto; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
@@ -225,6 +234,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [array, setArray] = useState({ rows: '2', columns: '3', 'row-spacing': '50', 'column-spacing': '50', count: '6' })
   const [textSize, setTextSize] = useState('14')
   const [showLayers, setShowLayers] = useState(false)
+  const [showArray, setShowArray] = useState(false)
   /** DIST: the first point, and the second or where the pointer is. */
   const [measure, setMeasure] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
   const [chosenLayer, setLayer] = useState<string | null>(null)
@@ -521,7 +531,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       return
     }
     if (selecting) {
-      const hit = findTopmostElementAtPoint(pickable(), event.point, { tolerance: 6 / document.camera.zoom })
+      const hit = pickElement(document, event.point, 6 / document.camera.zoom)
       if (!hit) {
         if (!event.originalEvent.shiftKey) setSelection([])
         setMarquee({ from: event.point, to: event.point })
@@ -588,6 +598,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       )
     }
     else if (event.key === 'Delete' || event.key === 'Backspace') erase()
+    // A focused button takes Enter for itself.
+    else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) finish()
+    else if (tool === 'polyline' && draw.state.points.length > 0 && !event.ctrlKey && !event.metaKey && /^[alc]$/.test(key)) {
+      event.preventDefault()
+      draw.submit(key)
+    }
   }
 
   /** What was measured, or the size of a single selected shape. */
@@ -627,29 +643,82 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     <div className="flowmat-drafting" tabIndex={0} onKeyDown={keyDown}>
       <style>{STYLE}</style>
       <div role="toolbar">
-        {TOOLS.map((name) => (
-          <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-            {text[name]}
+        <div role="group" aria-label={text['group-select']} className="flowmat-drafting-group flowmat-drafting-group--select">
+          {SELECT_TOOLS.map((name) => (
+            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+              {text[name]}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw">
+          {DRAWING_TOOLS.map((name) => (
+            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+              {text[name]}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify">
+          {MODIFY_TOOLS.map((name) => (
+            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+              {text[name]}
+            </button>
+          ))}
+          <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
+          <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
+          <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
+            {text['to-front']}
           </button>
-        ))}
-        <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
-        <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
-          {text['to-front']}
-        </button>
-        <button type="button" onClick={() => commit(sendToBack(history.current.current, selected))} disabled={selected.length === 0}>
-          {text['to-back']}
-        </button>
-        <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
-        <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
-        <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
-        <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
-        <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
-        <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
-        <label>
-          <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
-          {text.ortho}
-        </label>
-        <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
+          <button type="button" onClick={() => commit(sendToBack(history.current.current, selected))} disabled={selected.length === 0}>
+            {text['to-back']}
+          </button>
+          <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>
+            {text.array}
+          </button>
+          <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
+          <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
+        </div>
+        <div role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension">
+          {DIMENSIONING_TOOLS.map((name) => (
+            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+              {text[name]}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label={text['group-view']} className="flowmat-drafting-group flowmat-drafting-group--view">
+          <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
+          <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
+          <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
+          <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
+          <label>
+            <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
+            {text.ortho}
+          </label>
+        </div>
+        <div role="group" aria-label={text['group-file']} className="flowmat-drafting-group flowmat-drafting-group--file">
+          <button
+            type="button"
+            aria-pressed={sheet !== null}
+            onClick={() => setSheet(sheet ? null : { paper: 'A4', landscape: true, scale: '', title: '' })}
+          >
+            {text.print}
+          </button>
+          <label>
+            {text['open-dxf']}{' '}
+            <input
+              type="file"
+              accept=".dxf"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                // Cleared, so that the same file can be opened again.
+                event.target.value = ''
+                if (file) void openDxf(file)
+              }}
+            />
+          </label>
+        </div>
+        {children}
+      </div>
+      <div className="flowmat-drafting-options">
         {tool === 'select' && selected.length > 0 && (
           <>
             <label>
@@ -685,12 +754,16 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
                 ))}
               </select>
             </label>
+          </>
+        )}
+        {tool === 'select' && selected.length > 0 && showArray && (
+          <>
             {(['rows', 'columns', 'row-spacing', 'column-spacing'] as const).map((field) => (
               <label key={field}>
                 {text[field]} <input size={4} value={array[field]} onChange={(event) => setArray({ ...array, [field]: event.target.value })} />
               </label>
             ))}
-            <button type="button" onClick={makeArray}>{text.array}</button>
+            <button type="button" onClick={makeArray}>{text['make-array']}</button>
           </>
         )}
         {tool === 'array-polar' && (
@@ -727,27 +800,6 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
           </label>
         )}
-        <button
-          type="button"
-          aria-pressed={sheet !== null}
-          onClick={() => setSheet(sheet ? null : { paper: 'A4', landscape: true, scale: '', title: '' })}
-        >
-          {text.print}
-        </button>
-        <label>
-          {text['open-dxf']}{' '}
-          <input
-            type="file"
-            accept=".dxf"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              // Cleared, so that the same file can be opened again.
-              event.target.value = ''
-              if (file) void openDxf(file)
-            }}
-          />
-        </label>
-        {children}
       </div>
       {showLayers && (
         <LayerPanel document={document} onChange={commit} current={layer} onCurrentChange={setLayer} labels={layerLabels} />

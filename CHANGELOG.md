@@ -49,3 +49,7 @@
 - Block UI in `DraftingEditor` (`BlockPanel`) and nine built-in layout symbols.
 - DXF import: `fromDxf` and `decodeDxf`, and Open DXF in `DraftingEditor`.
 - Sheets to scale: `toSvgSheet`, `toPrintHtml`, the `pixel` option of `toSvgFragment`, and Print in `DraftingEditor`.
+- Changed: picking a rectangle, ellipse or closed polygon with no fill and no hatch hits only near its outline (0.1.x hit
+  anywhere inside). Of two elements with the same `order`, the one drawn on top is picked.
+- `DraftingEditor`: Enter finishes and `a`, `l`, `c` work with the focus on the drawing; the toolbar is in named groups and
+  fields show only when they apply. `pickElement` picks a block by what it draws.
