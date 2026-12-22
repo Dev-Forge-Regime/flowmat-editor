@@ -214,6 +214,7 @@ function readElement(value: unknown): EditorElement {
         type,
         kind,
         ...(kind === 'linear' ? { axis: readDimensionAxis(record) } : null),
+        ...(kind === 'angular' ? { vertex: readVec2(record, 'vertex') } : null),
         from: readVec2(record, 'from'),
         to: readVec2(record, 'to'),
         offset: readNumber(record, 'offset'),
@@ -308,7 +309,7 @@ function readDimensionStyle(record: Record<string, unknown>, key: string): Dimen
 
 function readDimensionKind(record: Record<string, unknown>): DimensionElement['kind'] {
   const value = readString(record, 'kind')
-  if (value === 'linear' || value === 'aligned') return value
+  if (value === 'linear' || value === 'aligned' || value === 'radius' || value === 'angular') return value
   throw new Error(`Unsupported dimension kind: ${value}`)
 }
 

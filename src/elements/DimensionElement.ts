@@ -1,5 +1,5 @@
 import { boxFromPoints } from '../geometry/Box2'
-import { getDimensionLine } from '../geometry/Dimension'
+import { getDimensionExtent } from '../geometry/Dimension'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ByLayer, DimensionElement, DimensionStyle } from '../model/EditorElement'
 import { DEFAULT_DIMENSION_STYLE } from '../model/EditorElement'
@@ -11,8 +11,10 @@ export interface CreateDimensionElementInput {
   /** The measured points, in canvas coordinates. */
   from: Vec2
   to: Vec2
-  /** How far the dimension line stands from `from`. */
-  offset: number
+  /** How far the dimension line stands from `from`; the arc's radius for `angular`; not needed for `radius`. */
+  offset?: number
+  /** The corner an `angular` dimension measures at. */
+  vertex?: Vec2
   kind?: DimensionElement['kind']
   /** For a linear dimension. Left out, the longer of the two directions is measured. */
   axis?: DimensionElement['axis']
@@ -31,8 +33,12 @@ export interface CreateDimensionElementInput {
 export function createDimensionElement(input: CreateDimensionElementInput): DimensionElement {
   const kind = input.kind ?? 'aligned'
   const axis = input.axis ?? (Math.abs(input.to.x - input.from.x) >= Math.abs(input.to.y - input.from.y) ? 'horizontal' : 'vertical')
-  const measured = { kind, axis, from: input.from, to: input.to, offset: input.offset }
-  const bounds = boxFromPoints([input.from, input.to, ...getDimensionLine(measured)])
+  const offset = input.offset ?? 0
+  const vertex = kind === 'angular' ? input.vertex : undefined
+  if (kind === 'angular' && !vertex) {
+    throw new Error('An angular dimension needs a vertex.')
+  }
+  const bounds = boxFromPoints(getDimensionExtent({ kind, axis, vertex, from: input.from, to: input.to, offset }))
 
   return {
     ...createBaseElement({ ...input, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }),
@@ -41,7 +47,8 @@ export function createDimensionElement(input: CreateDimensionElementInput): Dime
     ...(kind === 'linear' ? { axis } : null),
     from: { x: input.from.x - bounds.x, y: input.from.y - bounds.y },
     to: { x: input.to.x - bounds.x, y: input.to.y - bounds.y },
-    offset: input.offset,
+    ...(vertex === undefined ? null : { vertex: { x: vertex.x - bounds.x, y: vertex.y - bounds.y } }),
+    offset,
     ...(input.text === undefined ? null : { text: input.text }),
     ...(input.precision === undefined ? null : { precision: input.precision }),
     style: { ...DEFAULT_DIMENSION_STYLE, ...input.style },

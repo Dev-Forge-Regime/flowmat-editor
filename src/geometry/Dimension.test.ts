@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mirrorElements } from '../edit/Transforms'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { createEmptyEditorDocument } from '../model/EditorDocument'
 import { deserializeEditorDocument, serializeEditorDocument } from '../model/EditorDocumentSerializer'
@@ -28,7 +29,7 @@ describe('dimension geometry', () => {
   it('puts the line at the offset, above a measurement running right', () => {
     const flat = createDimensionElement({ id, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, offset: 30 })
     const { line } = getDimensionGeometry(flat)
-    expect(line.map((point) => flat.y + point.y)).toEqual([70, 70])
+    expect(line!.map((point) => flat.y + point.y)).toEqual([70, 70])
     expect(flat).toMatchObject({ x: 0, y: 70, width: 200, height: 30 })
   })
 
@@ -61,7 +62,7 @@ describe('dimension elements', () => {
       const read = deserializeEditorDocument(serializeEditorDocument({ ...doc, elements: [element] }))
       expect(read.elements[0]).toEqual(element)
     }
-    const source = serializeEditorDocument(doc).replace('"linear"', '"radial"')
+    const source = serializeEditorDocument(doc).replace('"linear"', '"ordinate"')
     expect(() => deserializeEditorDocument(source)).toThrow('Unsupported dimension kind')
   })
 
@@ -101,5 +102,48 @@ describe('dimension elements', () => {
     const copy = cloneEditorElement(aligned, toElementId('copy'), 2) as typeof aligned
     expect(copy.from).toEqual(aligned.from)
     expect(copy.from).not.toBe(aligned.from)
+  })
+})
+
+describe('radius and angular dimensions', () => {
+  const radius = createDimensionElement({ id, from: { x: 100, y: 100 }, to: { x: 130, y: 140 }, kind: 'radius' })
+  const angle = createDimensionElement({
+    id, kind: 'angular', vertex: { x: 0, y: 0 }, from: { x: 100, y: 0 }, to: { x: 0, y: -100 }, offset: 60,
+  })
+  const doc = { ...createEmptyEditorDocument(), elements: [radius, { ...angle, id: toElementId('a') }] }
+
+  it('measure a radius and the smaller angle', () => {
+    expect(getDimensionGeometry(radius)).toMatchObject({ value: 50, text: 'R50' })
+    expect(getDimensionGeometry(angle)).toMatchObject({ value: 90, text: '90°', line: null })
+    expect(getDimensionGeometry({ ...angle, from: angle.to, to: angle.from }).value).toBeCloseTo(90, 9)
+    expect(getDimensionGeometry(angle).arrows).toHaveLength(2)
+  })
+
+  it('box, draw, hit and round-trip the arc', () => {
+    expect(angle).toMatchObject({ x: 0, y: -100, width: 100, height: 100 })
+    expect(deserializeEditorDocument(serializeEditorDocument(doc)).elements).toEqual(doc.elements)
+    const svg = toSvgDocument(doc)
+    expect(svg).toContain('A 60 60 0 0 0')
+    expect(hitTestElement(angle, { x: 60 * Math.SQRT1_2, y: -60 * Math.SQRT1_2 })).toBe(true)
+    expect(hitTestElement(angle, { x: 20, y: -20 }, { tolerance: 1 })).toBe(false)
+  })
+
+  it('draw extension lines only when the arc lies beyond the points', () => {
+    expect(getDimensionGeometry(angle).extensions).toHaveLength(0)
+    expect(getDimensionGeometry({ ...angle, offset: 150 }).extensions).toHaveLength(2)
+  })
+
+  it('need a vertex, and cope with a zero angle or radius', () => {
+    expect(() => createDimensionElement({ id, from: { x: 0, y: 0 }, to: { x: 1, y: 0 }, kind: 'angular' })).toThrow('vertex')
+    expect(getDimensionGeometry({ ...angle, to: angle.from })).toMatchObject({ value: 0, arc: null, arrows: [] })
+    expect(getDimensionGeometry({ ...radius, to: radius.from })).toMatchObject({ value: 0, arrows: [] })
+  })
+
+  it('keep their value in a mirror and scale with the box', () => {
+    const [mirrored] = mirrorElements([angle], { x: 0, y: 0 }, { x: 0, y: 1 })
+    expect(getDimensionGeometry(mirrored as typeof angle).value).toBeCloseTo(90, 9)
+    const box = getElementBounds(angle)
+    const bigger = resizeElementToBox(angle, { ...box, width: 200, height: 200 })
+    expect(bigger).toMatchObject({ offset: 120, width: 200, height: 200 })
   })
 })

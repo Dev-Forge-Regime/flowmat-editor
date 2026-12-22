@@ -25,3 +25,4 @@
 - `trimElement` and `extendElement`; `getElementPath` gives an element's outline as lines and arcs.
 - `filletLines`, `chamferLines` and `filletCorners`.
 - Edit commands on the surface: `useModifyTool`, and `startModify`, `modifyAt`, `modifyTyped` in the core.
+- Radius and angular dimensions.

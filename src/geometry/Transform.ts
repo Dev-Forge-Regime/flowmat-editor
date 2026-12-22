@@ -5,7 +5,7 @@ import type { DimensionElement, LineElement } from '../model/EditorElement'
 import { getPolylineBounds } from './Arc'
 import { getElementBounds } from './Bounds'
 import { boxCenter, boxFromPoints, normalizeBox, type Box2 } from './Box2'
-import { getDimensionLine } from './Dimension'
+import { getDimensionExtent, getDimensionLine } from './Dimension'
 
 export function translateElement<T extends EditorElement>(element: T, delta: Vec2): T {
   return {
@@ -96,16 +96,28 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
 
 /** The points scale with the box and the offset across its line; the box then follows the new geometry. */
 function resizeDimension(element: DimensionElement, nextBox: Box2, widthScale: number, heightScale: number): DimensionElement {
-  const [start] = getDimensionLine({ ...element, offset: 1 })
-  const across = { x: start.x - element.from.x, y: start.y - element.from.y }
-  const offsetScale = Math.hypot(across.x * widthScale, across.y * heightScale)
+  const straight = element.kind === 'linear' || element.kind === 'aligned'
+  // The offset scales across the dimension line; an arc's radius by the mean of the two scales.
+  let offsetScale = Math.sqrt(widthScale * heightScale)
+  if (straight) {
+    const [start] = getDimensionLine({ ...element, offset: 1 })
+    offsetScale = Math.hypot((start.x - element.from.x) * widthScale, (start.y - element.from.y) * heightScale)
+  }
   const scale = (point: Vec2) => ({ x: point.x * widthScale, y: point.y * heightScale })
-  const scaled = { ...element, from: scale(element.from), to: scale(element.to), offset: element.offset * offsetScale }
-  const bounds = boxFromPoints([scaled.from, scaled.to, ...getDimensionLine(scaled)])
+  const scaled = {
+    ...element,
+    from: scale(element.from),
+    to: scale(element.to),
+    ...(element.vertex ? { vertex: scale(element.vertex) } : null),
+    offset: element.offset * offsetScale,
+  }
+  const bounds = boxFromPoints(getDimensionExtent(scaled))
+  const shift = (point: Vec2) => ({ x: point.x - bounds.x, y: point.y - bounds.y })
   return {
     ...scaled,
-    from: { x: scaled.from.x - bounds.x, y: scaled.from.y - bounds.y },
-    to: { x: scaled.to.x - bounds.x, y: scaled.to.y - bounds.y },
+    from: shift(scaled.from),
+    to: shift(scaled.to),
+    ...(scaled.vertex ? { vertex: shift(scaled.vertex) } : null),
     x: nextBox.x,
     y: nextBox.y,
     width: bounds.width,

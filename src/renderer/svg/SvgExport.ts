@@ -219,6 +219,7 @@ function toDrawableElement(element: EditorElement): EditorElement {
         ...base,
         from: point(element.from),
         to: point(element.to),
+        ...(element.vertex ? { vertex: point(element.vertex) } : null),
         offset: finite(element.offset),
         text: typeof element.text === 'string' ? element.text : undefined,
         style: {
@@ -317,9 +318,10 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
       )
     }
     case 'dimension': {
-      const { line, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
+      const { line, arc, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
       const { fontSize } = element.style
-      const lines = around([...line, ...extensions.flat()], strokeReach(element.style))!
+      const drawn = arc ? Array.from({ length: 33 }, (_, index) => pointOnArc(arc, index / 32)) : (line ?? [])
+      const lines = around([...drawn, ...extensions.flat()], strokeReach(element.style))
       const heads = arrows.length > 0 ? [around(arrows.flat(), 0)!] : []
       const radians = (textAngle * Math.PI) / 180
       const half = estimateTextWidth(text, fontSize) / 2
@@ -328,7 +330,7 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
         x: textAt.x + x * Math.cos(radians) - y * Math.sin(radians),
         y: textAt.y + x * Math.sin(radians) + y * Math.cos(radians),
       }))
-      return unionBoxes([lines, ...heads, around(textBox, 0)!])
+      return unionBoxes([...(lines ? [lines] : []), ...heads, around(textBox, 0)!])
     }
     default:
       return null

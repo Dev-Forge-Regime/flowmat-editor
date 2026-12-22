@@ -32,9 +32,10 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
     case 'line':
       return hitTestLine(element, localPoint, tolerance)
     case 'dimension': {
-      const { line, extensions, textAt } = getDimensionGeometry(element)
+      const { line, arc, extensions, textAt } = getDimensionGeometry(element)
       return (
-        [line, ...extensions].some(([a, b]) => distanceToSegment(localPoint, a, b) <= tolerance) ||
+        [...(line ? [line] : []), ...extensions].some(([a, b]) => distanceToSegment(localPoint, a, b) <= tolerance) ||
+        (arc !== null && distanceToArc(localPoint, arc) <= tolerance) ||
         Math.hypot(localPoint.x - textAt.x, localPoint.y - textAt.y) <= element.style.fontSize
       )
     }

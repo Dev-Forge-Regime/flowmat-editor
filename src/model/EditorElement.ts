@@ -121,12 +121,20 @@ export interface GroupElement extends BaseElement {
 
 export interface DimensionElement extends BaseElement {
   type: 'dimension'
-  /** `aligned` measures the distance between the points; `linear` only along one axis. */
-  kind: 'linear' | 'aligned'
+  /**
+   * `aligned` measures the distance between the points; `linear` only along one axis; `radius` from the centre `from` to
+   * `to` on a circle; `angular` the angle (under 180°) at `vertex` between the directions of `from` and `to`.
+   */
+  kind: 'linear' | 'aligned' | 'radius' | 'angular'
+  /** For `angular` only. */
+  vertex?: Vec2
   axis?: 'horizontal' | 'vertical'
   from: Vec2
   to: Vec2
-  /** Signed distance of the dimension line from `from`: up for horizontal, right for vertical. */
+  /**
+   * Signed distance of the dimension line from `from`: up for horizontal, right for vertical. The radius of the arc for
+   * `angular`; unused for `radius`.
+   */
   offset: number
   /** Written instead of the measured value. */
   text?: string

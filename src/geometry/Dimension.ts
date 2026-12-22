@@ -1,13 +1,15 @@
+import { getArcBounds, type Arc } from './Arc'
 import type { Vec2 } from './Vec2'
 import type { DimensionElement } from '../model/EditorElement'
 
 /** Everything a dimension draws, in the element's local coordinates. */
 export interface DimensionGeometry {
-  /** The measured length, in drawing units. */
+  /** The measured length in drawing units, or the angle in degrees. */
   value: number
   text: string
-  /** The dimension line. */
-  line: readonly [Vec2, Vec2]
+  /** The dimension line, straight or (for an angle) an arc. */
+  line: readonly [Vec2, Vec2] | null
+  arc: Arc | null
   extensions: readonly (readonly [Vec2, Vec2])[]
   /** The two arrowheads, three corners each. Empty when the dimension measures nothing. */
   arrows: readonly (readonly Vec2[])[]
@@ -16,7 +18,7 @@ export interface DimensionGeometry {
   textAngle: number
 }
 
-type DimensionShape = Pick<DimensionElement, 'kind' | 'axis' | 'from' | 'to' | 'offset' | 'text' | 'precision' | 'style'> & {
+type DimensionShape = Pick<DimensionElement, 'kind' | 'axis' | 'vertex' | 'from' | 'to' | 'offset' | 'text' | 'precision' | 'style'> & {
   /** The element's turn, which the text has to stay readable under. */
   rotation?: number
 }
@@ -42,6 +44,8 @@ export function getDimensionLine(element: Pick<DimensionElement, 'kind' | 'axis'
 }
 
 export function getDimensionGeometry(element: DimensionShape): DimensionGeometry {
+  if (element.kind === 'angular') return getAngularGeometry(element)
+  if (element.kind === 'radius') return getRadiusGeometry(element)
   const line = getDimensionLine(element)
   const [start, end] = line
   const value = Math.hypot(end.x - start.x, end.y - start.y)
@@ -59,32 +63,107 @@ export function getDimensionGeometry(element: DimensionShape): DimensionGeometry
     ] as const]
   })
 
-  const head = (tip: Vec2, direction: number): Vec2[] => {
-    const back = { x: tip.x + along.x * direction * size * 0.7, y: tip.y + along.y * direction * size * 0.7 }
-    const side = { x: -along.y * size * 0.18, y: along.x * size * 0.18 }
-    return [tip, { x: back.x + side.x, y: back.y + side.y }, { x: back.x - side.x, y: back.y - side.y }]
-  }
-
-  let textAngle = (Math.atan2(along.y, along.x) * 180) / Math.PI
-  // Readable as seen on the canvas, where the element's own turn is added.
-  const rotation = element.rotation ?? 0
-  const seen = ((((textAngle + rotation + 90) % 360) + 360) % 360) - 90
-  if (seen >= 90) textAngle = textAngle > 0 ? textAngle - 180 : textAngle + 180
-  const radians = (textAngle * Math.PI) / 180
-  const lift = size * 0.3
-
   return {
     value,
     text: element.text ?? formatDimensionValue(value, element.precision),
     line,
+    arc: null,
     extensions,
-    arrows: value > 0 ? [head(start, 1), head(end, -1)] : [],
-    textAt: {
-      x: (start.x + end.x) / 2 + Math.sin(radians) * lift,
-      y: (start.y + end.y) / 2 - Math.cos(radians) * lift,
-    },
-    textAngle,
+    arrows: value > 0 ? [arrowhead(start, along, size), arrowhead(end, { x: -along.x, y: -along.y }, size)] : [],
+    ...placeText({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }, along, size, element.rotation),
   }
+}
+
+/** An arrowhead with its tip at `tip`, its back towards `back`. */
+function arrowhead(tip: Vec2, back: Vec2, size: number): Vec2[] {
+  const base = { x: tip.x + back.x * size * 0.7, y: tip.y + back.y * size * 0.7 }
+  const side = { x: -back.y * size * 0.18, y: back.x * size * 0.18 }
+  return [tip, { x: base.x + side.x, y: base.y + side.y }, { x: base.x - side.x, y: base.y - side.y }]
+}
+
+/** Text lifted off a dimension line that runs `along` through `middle`. */
+function placeText(middle: Vec2, along: Vec2, size: number, rotation = 0): { textAt: Vec2; textAngle: number } {
+  let textAngle = (Math.atan2(along.y, along.x) * 180) / Math.PI
+  if (textAngle >= 90) textAngle -= 180
+  if (textAngle < -90) textAngle += 180
+  // Readable as seen on the canvas, where the element's own turn is added.
+  const seen = ((((textAngle + rotation + 90) % 360) + 360) % 360) - 90
+  if (seen >= 90) textAngle = textAngle > 0 ? textAngle - 180 : textAngle + 180
+  const radians = (textAngle * Math.PI) / 180
+  const lift = size * 0.3
+  return { textAt: { x: middle.x + Math.sin(radians) * lift, y: middle.y - Math.cos(radians) * lift }, textAngle }
+}
+
+function getRadiusGeometry(element: DimensionShape): DimensionGeometry {
+  const { from: center, to, style } = element
+  const value = Math.hypot(to.x - center.x, to.y - center.y)
+  const along = value > 0 ? { x: (to.x - center.x) / value, y: (to.y - center.y) / value } : { x: 1, y: 0 }
+  return {
+    value,
+    text: element.text ?? `R${formatDimensionValue(value, element.precision)}`,
+    line: [center, to],
+    arc: null,
+    extensions: [],
+    arrows: value > 0 ? [arrowhead(to, { x: -along.x, y: -along.y }, style.fontSize)] : [],
+    ...placeText({ x: (center.x + to.x) / 2, y: (center.y + to.y) / 2 }, along, style.fontSize, element.rotation),
+  }
+}
+
+function getAngularGeometry(element: DimensionShape): DimensionGeometry {
+  const { from, to, style } = element
+  const vertex = element.vertex ?? from
+  const size = style.fontSize
+  const radius = Math.abs(element.offset)
+  const first = Math.atan2(from.y - vertex.y, from.x - vertex.x)
+  const second = Math.atan2(to.y - vertex.y, to.x - vertex.x)
+  // The short way round from the first direction to the second.
+  const sweep = Math.atan2(Math.sin(second - first), Math.cos(second - first))
+  const value = (Math.abs(sweep) * 180) / Math.PI
+  const arc = radius > 0 && value > 0 ? { center: vertex, radius, startAngle: first, sweep } : null
+  const at = (angle: number, distance: number) => ({
+    x: vertex.x + Math.cos(angle) * distance,
+    y: vertex.y + Math.sin(angle) * distance,
+  })
+
+  // Extension lines only where the arc lies beyond the point given.
+  const extensions = ([[from, first], [to, second]] as const).flatMap(([point, angle]) => {
+    const reach = Math.hypot(point.x - vertex.x, point.y - vertex.y)
+    return radius > reach + size * 0.15
+      ? [[at(angle, reach + size * 0.15), at(angle, radius + size * 0.25)] as const]
+      : []
+  })
+  const turn = Math.sign(sweep)
+  const tangent = (angle: number, hand: number) => ({ x: -Math.sin(angle) * hand, y: Math.cos(angle) * hand })
+  const middle = first + sweep / 2
+
+  return {
+    value,
+    text: element.text ?? `${formatDimensionValue(value, element.precision)}°`,
+    line: null,
+    arc,
+    extensions,
+    arrows: arc
+      ? [arrowhead(at(first, radius), tangent(first, turn), size), arrowhead(at(second, radius), tangent(second, -turn), size)]
+      : [],
+    ...placeText(at(middle, radius), tangent(middle, 1), size, element.rotation),
+  }
+}
+
+/** Points that hold everything the dimension draws apart from its text, for its box. */
+export function getDimensionExtent(
+  element: Pick<DimensionElement, 'kind' | 'axis' | 'vertex' | 'from' | 'to' | 'offset'>,
+): Vec2[] {
+  const { kind, from, to } = element
+  if (kind === 'radius') return [from, to]
+  if (kind !== 'angular') return [from, to, ...getDimensionLine(element)]
+  const vertex = element.vertex ?? from
+  const radius = Math.abs(element.offset)
+  const first = Math.atan2(from.y - vertex.y, from.x - vertex.x)
+  const second = Math.atan2(to.y - vertex.y, to.x - vertex.x)
+  const sweep = Math.atan2(Math.sin(second - first), Math.cos(second - first))
+  if (!(radius > 0) || sweep === 0) return [vertex, from, to]
+  const box = getArcBounds({ center: vertex, radius, startAngle: first, sweep })
+  return [vertex, from, to, { x: box.x, y: box.y }, { x: box.x + box.width, y: box.y + box.height }]
 }
 
 /** Up to `precision` decimals (2 unless given), without trailing zeros. */
