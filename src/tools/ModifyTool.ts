@@ -1,0 +1,336 @@
+import { chamferLines, filletCorners, filletLines } from '../edit/Fillet'
+import { offsetElement } from '../edit/Offset'
+import { mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
+import { extendElement, trimElement } from '../edit/Trim'
+import { findTopmostElementAtPoint } from '../geometry/HitTest'
+import { translateElement } from '../geometry/Transform'
+import type { Vec2 } from '../geometry/Vec2'
+import { parseLength, parsePointInput } from '../input/PointInput'
+import { recomputeBoundLines } from '../model/ConnectorSync'
+import type { EditorDocument } from '../model/EditorDocument'
+import type { EditorElement, ElementBinding } from '../model/EditorElement'
+import { cloneEditorElement } from '../model/EditorElementClone'
+import { applyLayers } from '../model/EditorLayer'
+import { createElementId, type ElementId } from '../model/ElementId'
+
+export type ModifyCommand =
+  | { type: 'move' | 'copy' | 'rotate' | 'scale' }
+  /** The originals stay unless `eraseSource` is set. */
+  | { type: 'mirror'; eraseSource?: boolean }
+  | { type: 'offset'; distance: number }
+  | { type: 'trim' | 'extend' }
+  | { type: 'fillet'; radius: number }
+  | { type: 'chamfer'; firstDistance: number; secondDistance: number }
+
+export interface ModifyState {
+  command: ModifyCommand
+  /** What move, copy, rotate, scale and mirror act on. */
+  selection: readonly ElementId[]
+  /** Points given so far. */
+  points: readonly Vec2[]
+  /** The object picked first, for offset, fillet and chamfer. */
+  picked: { id: ElementId; point: Vec2 } | null
+}
+
+/** What the tool waits for, for a prompt in the app's own words. */
+export type ModifyStep =
+  | 'select'
+  | 'base-point'
+  | 'destination'
+  | 'angle'
+  | 'reference-point'
+  | 'factor'
+  | 'mirror-first'
+  | 'mirror-second'
+  | 'object'
+  | 'side'
+  | 'second-object'
+
+export interface ModifyResult {
+  state: ModifyState
+  /** The same object as was given when nothing changed. */
+  document: EditorDocument
+}
+
+export interface ModifyPick {
+  /** How near an object a click has to be, in canvas units. */
+  tolerance?: number
+}
+
+export function startModify(command: ModifyCommand, selection: readonly ElementId[] = []): ModifyState {
+  return { command, selection: [...selection], points: [], picked: null }
+}
+
+export function getModifyStep(state: ModifyState): ModifyStep {
+  const { command, points, picked, selection } = state
+  switch (command.type) {
+    case 'trim':
+    case 'extend':
+      return 'object'
+    case 'offset':
+      return picked ? 'side' : 'object'
+    case 'fillet':
+    case 'chamfer':
+      return picked ? 'second-object' : 'object'
+  }
+  if (selection.length === 0) return 'select'
+  switch (command.type) {
+    case 'move':
+    case 'copy':
+      return points.length === 0 ? 'base-point' : 'destination'
+    case 'rotate':
+      return points.length === 0 ? 'base-point' : 'angle'
+    case 'scale':
+      return points.length === 0 ? 'base-point' : points.length === 1 ? 'reference-point' : 'factor'
+    case 'mirror':
+      return points.length === 0 ? 'mirror-first' : 'mirror-second'
+  }
+}
+
+/** A click or other given point. Locked elements and those on hidden layers are left alone. */
+export function modifyAt(
+  state: ModifyState,
+  document: EditorDocument,
+  point: Vec2,
+  options: ModifyPick = {},
+): ModifyResult {
+  const unchanged = { state, document }
+  const step = getModifyStep(state)
+  const { command, points } = state
+
+  switch (step) {
+    case 'select':
+      return unchanged
+    case 'base-point':
+    case 'reference-point':
+    case 'mirror-first':
+      return { state: { ...state, points: [...points, point] }, document }
+    case 'destination': {
+      const by = { x: point.x - points[0].x, y: point.y - points[0].y }
+      // Copy goes on from the same base point; move is done.
+      return command.type === 'copy'
+        ? { state, document: copyBy(state, document, by) }
+        : { state: finished(state), document: change(state, document, (elements) => moveBy(elements, by)) }
+    }
+    case 'angle': {
+      const base = points[0]
+      if (point.x === base.x && point.y === base.y) return unchanged
+      return turn(state, document, (Math.atan2(point.y - base.y, point.x - base.x) * 180) / Math.PI)
+    }
+    case 'factor': {
+      const [base, reference] = points
+      const was = Math.hypot(reference.x - base.x, reference.y - base.y)
+      return grow(state, document, Math.hypot(point.x - base.x, point.y - base.y) / was)
+    }
+    case 'mirror-second':
+      return mirror(state, document, point)
+    default:
+      return pick(state, document, point, options.tolerance ?? 6)
+  }
+}
+
+/**
+ * Typed input: a point wherever one is awaited, degrees (counterclockwise) for an angle, a number for a factor.
+ * Null when the text is not understood here.
+ */
+export function modifyTyped(
+  state: ModifyState,
+  document: EditorDocument,
+  text: string,
+  cursor?: Vec2,
+): ModifyResult | null {
+  const step = getModifyStep(state)
+  if (step === 'select' || step === 'object' || step === 'second-object') return null
+  if (step === 'angle' || step === 'factor') {
+    const value = parseLength(text)
+    if (value !== null) {
+      if (step === 'angle') return turn(state, document, -value)
+      return value > 0 ? grow(state, document, value) : null
+    }
+  }
+  const from = state.points[0]
+  const point = parsePointInput(text, { from, cursor, units: document.units })
+  return point ? modifyAt(state, document, point) : null
+}
+
+function finished(state: ModifyState): ModifyState {
+  return { ...state, points: [], picked: null }
+}
+
+function editable(document: EditorDocument): EditorElement[] {
+  return applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
+}
+
+/** The selected elements that may be changed, as the document holds them. */
+function chosen(state: ModifyState, document: EditorDocument): EditorElement[] {
+  const allowed = new Set(editable(document).map((element) => element.id))
+  const selected = new Set(state.selection)
+  return document.elements.filter((element) => selected.has(element.id) && allowed.has(element.id))
+}
+
+/** Replaces the chosen elements with what `edit` makes of them, and lets bound lines follow. */
+function change(
+  state: ModifyState,
+  document: EditorDocument,
+  edit: (elements: EditorElement[]) => EditorElement[],
+): EditorDocument {
+  const elements = chosen(state, document)
+  if (elements.length === 0) return document
+  const edited = new Map(edit(elements).map((element) => [element.id, element]))
+  const next = { ...document, elements: document.elements.map((element) => edited.get(element.id) ?? element) }
+  return recomputeBoundLines(next, [...edited.keys()])
+}
+
+function moveBy(elements: readonly EditorElement[], by: Vec2): EditorElement[] {
+  const moving = new Set(elements.map((element) => element.id))
+  const keep = (binding: ElementBinding | null | undefined) => (binding && !moving.has(binding.elementId) ? null : binding)
+  return elements.map((element) => {
+    const moved = translateElement(element, by)
+    if (moved.type !== 'line') return moved
+    return {
+      ...moved,
+      ...(moved.startBinding === undefined ? null : { startBinding: keep(moved.startBinding) }),
+      ...(moved.endBinding === undefined ? null : { endBinding: keep(moved.endBinding) }),
+    }
+  })
+}
+
+/** Adds elements under new ids, on top. */
+function add(document: EditorDocument, made: (nextId: () => ElementId) => EditorElement[]): EditorDocument {
+  const taken = new Set(document.elements.map((element) => element.id))
+  let sequence = Math.max(1, document.nextElementSeq)
+  const nextId = () => {
+    while (taken.has(createElementId(sequence, 'shape'))) sequence += 1
+    const id = createElementId(sequence, 'shape')
+    taken.add(id)
+    return id
+  }
+  const added = made(nextId)
+  if (added.length === 0) return document
+  let order = Math.max(0, ...document.elements.map((element) => element.order))
+  return {
+    ...document,
+    elements: [...document.elements, ...added.map((element) => ({ ...element, order: (order += 1) }))],
+    nextElementSeq: sequence + 1,
+  }
+}
+
+function unbound(element: EditorElement): EditorElement {
+  return element.type === 'line' ? { ...element, startBinding: null, endBinding: null } : element
+}
+
+function copyBy(state: ModifyState, document: EditorDocument, by: Vec2): EditorDocument {
+  return add(document, (nextId) =>
+    chosen(state, document).map((element) => unbound(cloneEditorElement(element, nextId(), 0, by))),
+  )
+}
+
+function turn(state: ModifyState, document: EditorDocument, degrees: number): ModifyResult {
+  return {
+    state: finished(state),
+    document: change(state, document, (elements) => rotateElementsAbout(elements, state.points[0], degrees)),
+  }
+}
+
+function grow(state: ModifyState, document: EditorDocument, factor: number): ModifyResult {
+  if (!(factor > 0) || !Number.isFinite(factor)) return { state, document }
+  return {
+    state: finished(state),
+    document: change(state, document, (elements) => scaleElementsAbout(elements, state.points[0], factor)),
+  }
+}
+
+function mirror(state: ModifyState, document: EditorDocument, second: Vec2): ModifyResult {
+  const [first] = state.points
+  if (first.x === second.x && first.y === second.y) return { state, document }
+  const erase = state.command.type === 'mirror' && state.command.eraseSource
+  return {
+    state: finished(state),
+    document: erase
+      ? change(state, document, (elements) => mirrorElements(elements, first, second))
+      : add(document, (nextId) =>
+          mirrorElements(chosen(state, document), first, second).map((element) => unbound({ ...element, id: nextId(), parentId: null })),
+        ),
+  }
+}
+
+/** A click that picks an object, or the side for an offset. */
+function pick(state: ModifyState, document: EditorDocument, point: Vec2, tolerance: number): ModifyResult {
+  const unchanged = { state, document }
+  const { command, picked } = state
+  const byId = (id: ElementId) => document.elements.find((element) => element.id === id)
+
+  if (command.type === 'offset' && picked) {
+    const source = byId(picked.id)
+    const next = source
+      ? add(document, (nextId) => {
+          const copy = offsetElement(source, command.distance, point, nextId())
+          return copy ? [copy] : []
+        })
+      : document
+    return { state: finished(state), document: next }
+  }
+
+  const hit = findTopmostElementAtPoint(editable(document), point, { tolerance })
+  const target = hit && byId(hit.id)
+  if (!target) return unchanged
+  const replace = (made: readonly EditorElement[]): EditorDocument => ({
+    ...document,
+    elements: document.elements.flatMap((element) => (element.id === target.id ? made : [element])),
+  })
+
+  switch (command.type) {
+    case 'offset':
+      return { state: { ...state, picked: { id: target.id, point } }, document }
+    case 'trim': {
+      const cutters = applyLayers(document.elements, document.layers)
+      // The first piece keeps the target's place and id; a second one gets a new id.
+      let next = document
+      const withSecond = add(document, (nextId) => {
+        const pieces = trimElement(target, cutters, point, nextId)
+        if (!pieces) return []
+        next = replace(pieces.map((piece) => ({ ...piece, order: target.order })))
+        return pieces.slice(1)
+      })
+      return { state, document: next === document ? document : { ...next, nextElementSeq: withSecond.nextElementSeq } }
+    }
+    case 'extend': {
+      const longer = extendElement(target, applyLayers(document.elements, document.layers), point)
+      return longer ? { state, document: replace([longer]) } : unchanged
+    }
+    case 'fillet':
+    case 'chamfer': {
+      if (command.type === 'fillet' && !picked && target.type !== 'line') {
+        const rounded = filletCorners(target, command.radius)
+        return rounded ? { state, document: replace([rounded]) } : unchanged
+      }
+      if (target.type !== 'line') return unchanged
+      if (!picked) return { state: { ...state, picked: { id: target.id, point } }, document }
+      const other = byId(picked.id)
+      if (!other || other.type !== 'line') return { state: finished(state), document }
+      let joined = null as ReturnType<typeof filletLines>
+      const withCorner = add(document, (nextId) => {
+        const a = { line: other, pick: picked.point }
+        const b = { line: target, pick: point }
+        joined =
+          command.type === 'fillet'
+            ? filletLines(a, b, command.radius, nextId())
+            : chamferLines(a, b, command.firstDistance, command.secondDistance, nextId())
+        return joined?.corner ? [joined.corner] : []
+      })
+      if (!joined) return { state: finished(state), document }
+      const { first, second } = joined
+      return {
+        state: finished(state),
+        document: {
+          ...withCorner,
+          elements: withCorner.elements.map((element) =>
+            element.id === first.id ? first : element.id === second.id ? second : element,
+          ),
+        },
+      }
+    }
+    default:
+      return unchanged
+  }
+}

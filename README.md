@@ -89,6 +89,10 @@ side of the point `side`.
 part in either.
 `filletLines`, `chamferLines` and `filletCorners` round or cut corners.
 
+`useModifyTool({ document, command, selection, onChange })` runs move, copy, rotate, scale, mirror, offset, trim, extend,
+fillet and chamfer on the surface, by clicks and typed input; `step` says what it waits for. The same commands without
+React: `startModify`, `modifyAt`, `modifyTyped`.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
