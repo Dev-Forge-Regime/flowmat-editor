@@ -1,7 +1,9 @@
 import { chamferLines, filletCorners, filletLines } from '../edit/Fillet'
 import { offsetElement } from '../edit/Offset'
-import { mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
-import { extendElement, trimElement } from '../edit/Trim'
+import { arrayPolar, mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
+import { breakElement, extendElement, trimElement } from '../edit/Trim'
+import { stretchElements } from '../edit/Stretch'
+import { normalizeBox } from '../geometry/Box2'
 import { findTopmostElementAtPoint } from '../geometry/HitTest'
 import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
@@ -18,7 +20,11 @@ export type ModifyCommand =
   /** The originals stay unless `eraseSource` is set. */
   | { type: 'mirror'; eraseSource?: boolean }
   | { type: 'offset'; distance: number }
-  | { type: 'trim' | 'extend' }
+  | { type: 'trim' | 'extend' | 'break' }
+  /** Moves the points in a box given by two corners. */
+  | { type: 'stretch' }
+  /** Copies of the selection round a point. */
+  | { type: 'array-polar'; count: number; angle?: number }
   | { type: 'fillet'; radius: number }
   | { type: 'chamfer'; firstDistance: number; secondDistance: number }
 
@@ -45,6 +51,10 @@ export type ModifyStep =
   | 'object'
   | 'side'
   | 'second-object'
+  | 'window-first'
+  | 'window-opposite'
+  | 'break-second'
+  | 'array-center'
 
 export interface ModifyResult {
   state: ModifyState
@@ -67,6 +77,10 @@ export function getModifyStep(state: ModifyState): ModifyStep {
     case 'trim':
     case 'extend':
       return 'object'
+    case 'break':
+      return picked ? 'break-second' : 'object'
+    case 'stretch':
+      return points.length === 0 ? 'window-first' : points.length === 1 ? 'window-opposite' : points.length === 2 ? 'base-point' : 'destination'
     case 'offset':
       return picked ? 'side' : 'object'
     case 'fillet':
@@ -82,6 +96,8 @@ export function getModifyStep(state: ModifyState): ModifyStep {
       return points.length === 0 ? 'base-point' : 'angle'
     case 'scale':
       return points.length === 0 ? 'base-point' : points.length === 1 ? 'reference-point' : 'factor'
+    case 'array-polar':
+      return 'array-center'
     case 'mirror':
       return points.length === 0 ? 'mirror-first' : 'mirror-second'
   }
@@ -104,8 +120,55 @@ export function modifyAt(
     case 'base-point':
     case 'reference-point':
     case 'mirror-first':
+    case 'window-first':
+    case 'window-opposite':
       return { state: { ...state, points: [...points, point] }, document }
+    case 'array-center': {
+      if (command.type !== 'array-polar') return unchanged
+      const elements = chosen(state, document)
+      if (elements.length === 0) return unchanged
+      return {
+        state: finished(state),
+        document: add(document, (nextId) => arrayPolar(elements, { center: point, count: command.count, angle: command.angle }, nextId)),
+      }
+    }
+    case 'break-second': {
+      const target = document.elements.find((element) => element.id === state.picked!.id)
+      if (!target) return { state: finished(state), document }
+      let next = document
+      const withSecond = add(document, (nextId) => {
+        const pieces = breakElement(target, state.picked!.point, point, nextId)
+        if (!pieces) return []
+        next = {
+          ...document,
+          elements: document.elements.flatMap((element) =>
+            element.id === target.id ? pieces.map((piece) => ({ ...piece, order: target.order })) : [element],
+          ),
+        }
+        return pieces.slice(1)
+      })
+      return {
+        state: finished(state),
+        document: next === document ? document : { ...next, nextElementSeq: withSecond.nextElementSeq },
+      }
+    }
     case 'destination': {
+      if (command.type === 'stretch') {
+        const [a, b, base] = points
+        const box = normalizeBox({ x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y })
+        const by = { x: point.x - base.x, y: point.y - base.y }
+        const allowed = new Set(editable(document).map((element) => element.id))
+        const moved = new Map(
+          stretchElements(document.elements.filter((element) => allowed.has(element.id)), box, by)
+            .map((element) => [element.id, element]),
+        )
+        const changed = document.elements.filter((element) => moved.has(element.id) && moved.get(element.id) !== element)
+        const next = { ...document, elements: document.elements.map((element) => moved.get(element.id) ?? element) }
+        return {
+          state: finished(state),
+          document: changed.length === 0 ? document : recomputeBoundLines(next, changed.map((element) => element.id)),
+        }
+      }
       const by = { x: point.x - points[0].x, y: point.y - points[0].y }
       // Copy goes on from the same base point; move is done.
       return command.type === 'copy'
@@ -141,6 +204,7 @@ export function modifyTyped(
 ): ModifyResult | null {
   const step = getModifyStep(state)
   if (step === 'select' || step === 'object' || step === 'second-object') return null
+  if (step === 'break-second' && text.trim() === '@') return modifyAt(state, document, state.picked!.point)
   if (step === 'angle' || step === 'factor') {
     const value = parseLength(text)
     if (value !== null) {
@@ -148,7 +212,7 @@ export function modifyTyped(
       return value > 0 ? grow(state, document, value) : null
     }
   }
-  const from = state.points[0]
+  const from = state.command.type === 'stretch' ? state.points[2] : state.points[0]
   const point = parsePointInput(text, { from, cursor, units: document.units })
   return point ? modifyAt(state, document, point) : null
 }
@@ -281,6 +345,7 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
 
   switch (command.type) {
     case 'offset':
+    case 'break':
       return { state: { ...state, picked: { id: target.id, point } }, document }
     case 'trim': {
       const cutters = applyLayers(document.elements, document.layers)

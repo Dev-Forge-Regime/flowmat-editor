@@ -38,6 +38,9 @@ const POINT_STEPS: ReadonlySet<ModifyStep> = new Set([
   'factor',
   'mirror-first',
   'mirror-second',
+  'window-first',
+  'window-opposite',
+  'array-center',
 ])
 const PREVIEWED: ReadonlySet<ModifyStep> = new Set(['destination', 'angle', 'factor', 'mirror-second'])
 

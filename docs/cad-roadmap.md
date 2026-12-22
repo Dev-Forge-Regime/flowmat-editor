@@ -42,13 +42,13 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | ERASE, MOVE, COPY | 있음 | 공정·배치 | - | - | |
 | ROTATE | 있음 | 배치 | S | 2 | |
 | SCALE | 있음 | 배치 | S | 2 | |
-| STRETCH | 없음 | 배치 | M | 2 | |
+| STRETCH | 있음 | 배치 | M | 2 | 상자에 든 점을 옮긴다. 치수는 잰 점을 따라간다 |
 | MIRROR | 있음 | 배치 | S | 2 | |
 | OFFSET | 있음 | 배치 | M | 2 | 꼬인 윤곽의 고리는 잘라내지 않는다 |
 | TRIM, EXTEND | 있음 | 배치 | M | 2 | 찌그러진 타원은 빠진다 |
 | FILLET, CHAMFER | 있음 | 배치 | M | 2 | |
-| ARRAY | 일부 | 배치 | S | 2 | 함수만. 값을 넣는 화면이 없다 |
-| BREAK, JOIN | 없음 | 배치 | M | 2 | 폴리라인 뒤 |
+| ARRAY | 있음 | 배치 | S | 2 | 직교 배열과 원형 배열 |
+| BREAK, JOIN | 있음 | 배치 | M | 2 | |
 | GROUP, UNGROUP | 있음 | 공정·배치 | - | - | |
 | DRAWORDER | 있음 | 공정·배치 | S | 2 | 맨 앞·맨 뒤 |
 | ALIGN | 없음 | 공정·배치 | S | 2 | FlowMat에는 앱 코드로 있다 |
