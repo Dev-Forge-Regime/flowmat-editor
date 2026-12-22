@@ -1,0 +1,339 @@
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createLineElement } from '../elements/LineElement'
+import { normalizeBox, type Box2 } from '../geometry/Box2'
+import { findTopmostElementAtPoint } from '../geometry/HitTest'
+import type { Vec2 } from '../geometry/Vec2'
+import { parseLength } from '../input/PointInput'
+import { deleteElements, insertElement, type EditorDocument } from '../model/EditorDocument'
+import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorGroupOperations'
+import { applyLayers } from '../model/EditorLayer'
+import { createElementId, type ElementId } from '../model/ElementId'
+import { findElementsInBox } from '../selection/SelectionManager'
+import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
+import type { DimensionStep } from '../tools/DimensionTool'
+import { PointInputField } from './PointInputField'
+import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
+import { useDimensionTool } from './useDimensionTool'
+import { useDocumentHistory } from './useDocumentHistory'
+import { useLineTool } from './useLineTool'
+import { useModifyTool } from './useModifyTool'
+
+const DIMENSION_TOOLS = {
+  'dimension-linear': 'linear',
+  'dimension-aligned': 'aligned',
+  'dimension-radius': 'radius',
+  'dimension-angle': 'angular',
+} as const
+
+const DEFAULT_LABELS = {
+  select: 'Select',
+  line: 'Line',
+  move: 'Move',
+  copy: 'Copy',
+  rotate: 'Rotate',
+  scale: 'Scale',
+  mirror: 'Mirror',
+  offset: 'Offset',
+  trim: 'Trim',
+  extend: 'Extend',
+  fillet: 'Fillet',
+  chamfer: 'Chamfer',
+  'dimension-linear': 'Linear dimension',
+  'dimension-aligned': 'Aligned dimension',
+  'dimension-radius': 'Radius',
+  'dimension-angle': 'Angle',
+  erase: 'Erase',
+  undo: 'Undo',
+  redo: 'Redo',
+  ortho: 'Ortho',
+  distance: 'Distance',
+  radius: 'Radius value',
+  input: 'Point or distance',
+}
+
+export type DraftingTool = Exclude<
+  keyof typeof DEFAULT_LABELS,
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input'
+>
+
+export type DraftingLabels = typeof DEFAULT_LABELS
+
+const TOOLS: readonly DraftingTool[] = [
+  'select', 'line', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer',
+  'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle',
+]
+
+/** What the tool waits for, in English. */
+const PROMPTS: Record<ModifyStep | DimensionStep | 'start' | 'next', string> = {
+  select: 'Click an object to act on',
+  'base-point': 'Base point',
+  destination: 'Destination',
+  angle: 'Angle: click or type degrees',
+  'reference-point': 'Reference point',
+  factor: 'New length: click, or type a factor',
+  'mirror-first': 'First point of the mirror line',
+  'mirror-second': 'Second point of the mirror line',
+  object: 'Click an object',
+  side: 'Click the side',
+  'second-object': 'Click the second line',
+  'first-point': 'First point',
+  'second-point': 'Second point',
+  position: 'Place the dimension',
+  circle: 'Click a circle or arc',
+  'first-line': 'First line',
+  'second-line': 'Second line',
+  start: 'Start point',
+  next: 'Next point (Escape to finish)',
+}
+
+const STYLE = `
+.flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
+.flowmat-drafting [role="toolbar"] { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+.flowmat-drafting-canvas { flex: 1; min-height: 0; }
+.flowmat-drafting svg { touch-action: none; user-select: none; }
+.flowmat-drafting .flowmat-editor-selection { fill: none; stroke: #0f766e; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.flowmat-drafting .flowmat-editor-marquee { fill: rgba(15, 118, 110, 0.08); stroke: #0f766e; }
+`
+
+export interface DraftingEditorProps {
+  document: EditorDocument
+  onChange: (document: EditorDocument) => void
+  /** The size of the drawing area's coordinate system; the surface is fitted into the space it has. */
+  width?: number
+  height?: number
+  /** Button and field texts, for another language. */
+  labels?: Partial<DraftingLabels>
+  /** The prompt for a step, for another language. */
+  prompt?: (step: keyof typeof PROMPTS) => string
+  /** Put at the end of the toolbar. */
+  children?: ReactNode
+}
+
+/**
+ * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
+ * the host's; every change comes back through `onChange`.
+ */
+export function DraftingEditor({ document, onChange, width = 1200, height = 800, labels, prompt, children }: DraftingEditorProps) {
+  const text = { ...DEFAULT_LABELS, ...labels }
+  const history = useDocumentHistory(document, onChange)
+  const [tool, setTool] = useState<DraftingTool>('select')
+  const [selection, setSelection] = useState<readonly ElementId[]>([])
+  const [marquee, setMarquee] = useState<{ from: Vec2; to: Vec2 } | null>(null)
+  const [ortho, setOrtho] = useState(false)
+  const [distance, setDistance] = useState('10')
+  const [radius, setRadius] = useState('10')
+
+  const existing = new Set(document.elements.map((element) => element.id))
+  const selected = selection.filter((id) => existing.has(id))
+
+  const newId = (prefix: string) => {
+    const doc = history.current.current
+    const taken = new Set(doc.elements.map((element) => element.id))
+    let sequence = Math.max(1, doc.nextElementSeq)
+    while (taken.has(createElementId(sequence, prefix))) sequence += 1
+    return { id: createElementId(sequence, prefix), sequence }
+  }
+  const addElement = (element: Parameters<typeof insertElement>[1], sequence: number) => {
+    const doc = history.current.current
+    history.commit({ ...insertElement(doc, element), nextElementSeq: sequence + 1 })
+  }
+
+  const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units))
+  const needsSelection = tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror'
+  /** Clicks choose objects: the select tool, and a command that still has nothing to act on. */
+  const selecting = tool === 'select' || (needsSelection && selected.length === 0)
+
+  const line = useLineTool({
+    document,
+    ortho,
+    onSegment: ({ start, end }) => {
+      const { id, sequence } = newId('shape')
+      const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
+      addElement(createLineElement({ id, start, end, order }), sequence)
+    },
+  })
+  const modify = useModifyTool({
+    document,
+    command: selecting ? null : command,
+    selection: needsSelection ? selected : [],
+    ortho,
+    onChange: history.commit,
+  })
+  const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
+  const dimension = useDimensionTool({
+    document,
+    kind: dimensionKind,
+    nextId: () => newId('dim').id,
+    onDimension: (made) => addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
+  })
+
+  /** The visible, unlocked elements: what can be picked. */
+  const pickable = () => applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
+
+  function choose(tools: DraftingTool) {
+    line.cancel()
+    modify.cancel()
+    dimension.cancel()
+    setMarquee(null)
+    setTool(tools)
+  }
+
+  function cancel() {
+    line.cancel()
+    modify.cancel()
+    dimension.cancel()
+    setMarquee(null)
+    setSelection([])
+  }
+
+  function erase() {
+    if (selected.length === 0) return
+    const doc = history.current.current
+    const allowed = new Set(pickable().map((element) => element.id))
+    history.commit(cleanupEmptyEditorGroups(deleteElements(doc, selected.filter((id) => allowed.has(id)))))
+    setSelection([])
+  }
+
+  function pointerDown(event: SvgEditorPointerEvent) {
+    if (event.originalEvent.button !== 0) return
+    if (selecting) {
+      const hit = findTopmostElementAtPoint(pickable(), event.point, { tolerance: 6 / document.camera.zoom })
+      if (!hit) {
+        if (!event.originalEvent.shiftKey) setSelection([])
+        setMarquee({ from: event.point, to: event.point })
+        return
+      }
+      const group = expandGroupSelection(document, [hit.id])
+      if (event.originalEvent.shiftKey) {
+        setSelection(
+          selected.includes(hit.id)
+            ? selected.filter((id) => !group.includes(id))
+            : [...selected, ...group.filter((id) => !selected.includes(id))],
+        )
+      } else {
+        setSelection(group)
+      }
+      return
+    }
+    if (tool === 'line') line.onPointerDown(event)
+    else if (dimensionKind) dimension.onPointerDown(event)
+    else modify.onPointerDown(event)
+  }
+
+  function pointerMove(event: SvgEditorPointerEvent) {
+    if (marquee) setMarquee({ from: marquee.from, to: event.point })
+    else if (selecting) return
+    else if (tool === 'line') line.onPointerMove(event)
+    else if (dimensionKind) dimension.onPointerMove(event)
+    else modify.onPointerMove(event)
+  }
+
+  function pointerUp(event: SvgEditorPointerEvent) {
+    if (!marquee) return
+    const box = boxBetween(marquee.from, event.point)
+    setMarquee(null)
+    if (box.width === 0 && box.height === 0) return
+    const found = expandGroupSelection(document, findElementsInBox(pickable(), box))
+    setSelection([...selected, ...found.filter((id) => !selected.includes(id))])
+  }
+
+  function keyDown(event: KeyboardEvent) {
+    // Fields keep their own keys.
+    if (event.target instanceof HTMLInputElement) return
+    const key = event.key.toLowerCase()
+    if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+      event.preventDefault()
+      if (key === 'y' || event.shiftKey) history.redo()
+      else history.undo()
+    } else if (event.key === 'Escape') cancel()
+    else if (event.key === 'Delete' || event.key === 'Backspace') erase()
+  }
+
+  const step: keyof typeof PROMPTS | null = selecting
+    ? tool === 'select' ? null : 'select'
+    : tool === 'line' ? (line.from ? 'next' : 'start') : (modify.step ?? dimension.step)
+  const preview = tool === 'line' ? line.previewElement : dimension.previewElement
+  const shown = modify.previewDocument ?? document
+  // A preview may hold elements the document does not yet; only the selection is carried over.
+  const drawn = { ...shown, selectedIds: selected }
+  const usesDistance = tool === 'offset' || tool === 'chamfer'
+
+  return (
+    <div className="flowmat-drafting" tabIndex={0} onKeyDown={keyDown}>
+      <style>{STYLE}</style>
+      <div role="toolbar">
+        {TOOLS.map((name) => (
+          <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+            {text[name]}
+          </button>
+        ))}
+        <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
+        <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
+        <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
+        <label>
+          <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
+          {text.ortho}
+        </label>
+        {usesDistance && (
+          <label>
+            {text.distance} <input size={6} value={distance} onChange={(event) => setDistance(event.target.value)} />
+          </label>
+        )}
+        {tool === 'fillet' && (
+          <label>
+            {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
+          </label>
+        )}
+        {children}
+      </div>
+      <div className="flowmat-drafting-canvas">
+        <SvgEditorSurface
+          document={drawn}
+          width={width}
+          height={height}
+          handles={false}
+          previewElement={preview}
+          marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
+          onPointerDown={pointerDown}
+          onPointerMove={pointerMove}
+          onPointerUp={pointerUp}
+        >
+          {tool === 'line' ? line.overlay : dimensionKind ? dimension.overlay : modify.overlay}
+        </SvgEditorSurface>
+      </div>
+      <output aria-live="polite">{step ? (prompt?.(step) ?? PROMPTS[step]) : ''}</output>
+      <PointInputField
+        label={text.input}
+        onSubmit={(value) => (tool === 'line' ? line.submit(value) : modify.submit(value))}
+        onCancel={cancel}
+      />
+    </div>
+  )
+}
+
+function boxBetween(from: Vec2, to: Vec2): Box2 {
+  return normalizeBox({ x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y })
+}
+
+/** The edit command a tool runs, or null for other tools and while its value is not a usable number. */
+function modifyCommand(tool: DraftingTool, distance: number | null, radius: number | null): ModifyCommand | null {
+  switch (tool) {
+    case 'move':
+    case 'copy':
+    case 'rotate':
+    case 'scale':
+    case 'mirror':
+    case 'trim':
+    case 'extend':
+      return { type: tool }
+    case 'offset':
+      return distance !== null && distance > 0 ? { type: 'offset', distance } : null
+    case 'chamfer':
+      return distance !== null && distance >= 0 ? { type: 'chamfer', firstDistance: distance, secondDistance: distance } : null
+    case 'fillet':
+      return radius !== null && radius >= 0 ? { type: 'fillet', radius } : null
+    default:
+      return null
+  }
+}

@@ -30,3 +30,5 @@
 - `style.hatch` (lines or crossed lines) on closed shapes, on screen and in SVG export. A hatched document is written with
   `schemaVersion` 2.
 - DXF export: `toDxf` in the new `./dxf` entry.
+- `DraftingEditor`: the tools in one component, with selection, erase and undo (`useDocumentHistory`).
+  `SvgEditorSurface` takes `handles`, and its background is white when the page defines no `--surface`.

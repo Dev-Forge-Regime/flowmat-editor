@@ -24,6 +24,8 @@ interface Props {
   marquee?: Box2 | null
   width?: number
   height?: number
+  /** Resize, rotate and line end handles on the selection. On unless turned off. */
+  handles?: boolean
   /** Drawn over the elements, in canvas coordinates. */
   children?: ReactNode
   onPointerDown?: (event: SvgEditorPointerEvent) => void
@@ -38,6 +40,7 @@ export function SvgEditorSurface({
   width = 1400,
   height = 900,
   children,
+  handles = true,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -82,7 +85,7 @@ export function SvgEditorSurface({
         </pattern>
         <ArrowMarkerDefs />
       </defs>
-      <rect width="100%" height="100%" fill="var(--surface)" />
+      <rect width="100%" height="100%" fill="var(--surface, #ffffff)" />
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
         <rect x="-4000" y="-4000" width="8000" height="8000" fill="url(#flowmat-editor-grid)" />
         {toSvgRenderNodes(elements, document.layers).map((node) => (
@@ -97,9 +100,9 @@ export function SvgEditorSurface({
         {selectedElements.map((element) => (
           <SelectionOutline key={`${element.id}-selection`} element={element} />
         ))}
-        {selectionBounds && <SelectionHandles bounds={selectionBounds} rotation={selectionRotation} />}
+        {handles && selectionBounds && <SelectionHandles bounds={selectionBounds} rotation={selectionRotation} />}
         {selectedElements.map((element) => (
-          element.type === 'line' && element.rotation === 0
+          handles && element.type === 'line' && element.rotation === 0
             ? <LineEndpointHandles key={`${element.id}-line-endpoints`} element={element} />
             : null
         ))}
