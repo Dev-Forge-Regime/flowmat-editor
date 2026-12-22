@@ -1,8 +1,12 @@
 import type { Camera } from './Camera'
 import { createCamera } from './Camera'
 import type { EditorDocument, LengthUnit } from './EditorDocument'
-import { EDITOR_DOCUMENT_SCHEMA_VERSION } from './EditorDocument'
-import type { AnchorSide, ByLayer, ElementBinding, EditorElement, EditorElementType, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
+import {
+  EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION,
+  EDITOR_DOCUMENT_SCHEMA_VERSION,
+  requiredSchemaVersion,
+} from './EditorDocument'
+import type { AnchorSide, ByLayer, ElementBinding, EditorElement, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { toElementId } from './ElementId'
@@ -67,7 +71,9 @@ export function fromSerializedEditorDocument(value: unknown): EditorDocument {
   }
 
   const schemaVersion = readNumber(value, 'schemaVersion')
-  if (schemaVersion !== EDITOR_DOCUMENT_SCHEMA_VERSION) {
+  // Version 2 only adds optional content, so version 1 documents need no conversion. A newer version is refused: this
+  // version could not write it back without loss.
+  if (!isKnownSchemaVersion(schemaVersion)) {
     throw new Error(`Unsupported EditorDocument schemaVersion: ${schemaVersion}`)
   }
 
@@ -97,7 +103,8 @@ export function fromSerializedEditorDocument(value: unknown): EditorDocument {
   const unknown = Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
 
   return {
-    schemaVersion,
+    // In memory there is one format; the version to write is worked out from the content.
+    schemaVersion: EDITOR_DOCUMENT_SCHEMA_VERSION,
     elements,
     selectedIds,
     camera: {
@@ -126,7 +133,8 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
     ...(doc.units === undefined ? null : { units: doc.units }),
     ...(doc.drawingScale === undefined ? null : { drawingScale: doc.drawingScale }),
     ...(doc.layers === undefined ? null : { layers: doc.layers.map((layer) => ({ ...layer })) }),
-    schemaVersion: doc.schemaVersion,
+    // An unknown version is passed on, for validation to refuse.
+    schemaVersion: isKnownSchemaVersion(doc.schemaVersion) ? requiredSchemaVersion(doc) : doc.schemaVersion,
     elements: doc.elements.map((element) => ({
       ...element,
       id: element.id,
@@ -136,6 +144,10 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
     camera: { ...doc.camera },
     nextElementSeq: doc.nextElementSeq,
   }
+}
+
+function isKnownSchemaVersion(version: number): boolean {
+  return version === EDITOR_DOCUMENT_SCHEMA_VERSION || version === EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION
 }
 
 function readElement(value: unknown): EditorElement {
@@ -195,6 +207,21 @@ function readElement(value: unknown): EditorElement {
     }
     case 'text':
       return { ...base, type, text: readString(record, 'text'), style: readTextStyle(record, 'style') }
+    case 'dimension': {
+      const kind = readDimensionKind(record)
+      return {
+        ...base,
+        type,
+        kind,
+        ...(kind === 'linear' ? { axis: readDimensionAxis(record) } : null),
+        from: readVec2(record, 'from'),
+        to: readVec2(record, 'to'),
+        offset: readNumber(record, 'offset'),
+        ...(record.text === undefined ? null : { text: readString(record, 'text') }),
+        ...(record.precision === undefined ? null : { precision: readNonNegativeNumber(record, 'precision') }),
+        style: readDimensionStyle(record, 'style'),
+      }
+    }
     case 'group':
       return { ...base, type, childIds: readArray(record, 'childIds').map((id) => toElementId(readStringValue(id, 'childIds[]'))) }
   }
@@ -209,7 +236,8 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'line' ||
     type === 'freehand' ||
     type === 'text' ||
-    type === 'group'
+    type === 'group' ||
+    type === 'dimension'
   ) {
     return type
   }
@@ -251,6 +279,32 @@ function readTextStyle(record: Record<string, unknown>, key: string): TextStyle 
     fontWeight: readNonNegativeNumber(style, 'fontWeight'),
     opacity: readOpacity(style),
   }
+}
+
+function readDimensionStyle(record: Record<string, unknown>, key: string): DimensionStyle {
+  const style = readRecord(record, key)
+  return {
+    ...style,
+    stroke: readString(style, 'stroke'),
+    strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
+    strokeStyle: readStrokeStyle(style),
+    color: readString(style, 'color'),
+    fontFamily: readString(style, 'fontFamily'),
+    fontSize: readNonNegativeNumber(style, 'fontSize'),
+    opacity: readOpacity(style),
+  }
+}
+
+function readDimensionKind(record: Record<string, unknown>): DimensionElement['kind'] {
+  const value = readString(record, 'kind')
+  if (value === 'linear' || value === 'aligned') return value
+  throw new Error(`Unsupported dimension kind: ${value}`)
+}
+
+function readDimensionAxis(record: Record<string, unknown>): NonNullable<DimensionElement['axis']> {
+  const value = readString(record, 'axis')
+  if (value === 'horizontal' || value === 'vertical') return value
+  throw new Error(`Unsupported dimension axis: ${value}`)
 }
 
 function readPoints(record: Record<string, unknown>, key: string): Vec2[] {

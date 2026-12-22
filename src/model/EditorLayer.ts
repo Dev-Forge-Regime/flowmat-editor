@@ -92,7 +92,9 @@ function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
       ? { strokeWidth: layer.lineWeight * PIXELS_PER_MILLIMETRE }
       : null),
   }
-  return { ...element, ...state, style: { ...element.style, ...stroke } } as EditorElement
+  // A dimension's text takes the layer colour with its lines.
+  const textColor = element.type === 'dimension' && color !== undefined ? { color } : null
+  return { ...element, ...state, style: { ...element.style, ...stroke, ...textColor } } as EditorElement
 }
 
 function requireLayer(doc: EditorDocument, id: string): void {

@@ -1,16 +1,19 @@
-import type { EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
-import { freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints } from './SvgRenderer'
+import { getDimensionGeometry } from '../../geometry/Dimension'
+import type { DimensionElement, EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
+import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints } from './SvgRenderer'
 
 /**
  * What one element draws, independent of who draws it. The React binding renders it on screen and the SVG export writes
  * it as text, so both follow the same rules.
  */
 export interface SvgShape {
-  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text'
+  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text' | 'g'
   /** Keyed by React prop name. Coordinates are local to the element. */
   attrs: Record<string, string | number | undefined>
   /** Text content, for `text` only. */
   text?: string
+  /** For `g` only. */
+  children?: readonly SvgShape[]
 }
 
 /** Geometry of the arrowhead marker, shared by the screen and the export. `refX` is where the line ends. */
@@ -84,8 +87,45 @@ export function getSvgElementShape(element: EditorElement): SvgShape | null {
         },
         text: element.text,
       }
+    case 'dimension':
+      return getDimensionShape(element)
     default:
       return null
+  }
+}
+
+function getDimensionShape(element: DimensionElement): SvgShape {
+  const { style } = element
+  const { line, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
+  const stroke = {
+    stroke: style.stroke,
+    strokeWidth: style.strokeWidth,
+    strokeDasharray: getShapeStrokeDashArray(style),
+    vectorEffect: 'non-scaling-stroke',
+  }
+  return {
+    tag: 'g',
+    attrs: { opacity: style.opacity },
+    children: [
+      ...[line, ...extensions].map(
+        ([a, b]): SvgShape => ({ tag: 'line', attrs: { x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...stroke } }),
+      ),
+      ...arrows.map((corners): SvgShape => ({ tag: 'polygon', attrs: { points: pointsToSvgPoints(corners), fill: style.stroke } })),
+      {
+        tag: 'text',
+        attrs: {
+          x: textAt.x,
+          y: textAt.y,
+          transform:
+            textAngle === 0 ? undefined : `rotate(${formatNumber(textAngle)} ${formatNumber(textAt.x)} ${formatNumber(textAt.y)})`,
+          textAnchor: 'middle',
+          fill: style.color,
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+        },
+        text,
+      },
+    ],
   }
 }
 

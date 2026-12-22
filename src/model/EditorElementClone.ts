@@ -46,6 +46,17 @@ export function cloneEditorElement(
         start: { ...element.start },
         end: { ...element.end },
       }
+    case 'dimension':
+      return {
+        ...element,
+        id,
+        x: element.x + offset.x,
+        y: element.y + offset.y,
+        order,
+        parentId: null,
+        from: { ...element.from },
+        to: { ...element.to },
+      }
     case 'group':
       return {
         ...element,

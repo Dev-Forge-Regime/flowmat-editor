@@ -1,5 +1,6 @@
 import { getElementBounds } from './Bounds'
 import { containsPointInBox } from './Box2'
+import { getDimensionGeometry } from './Dimension'
 import type { Vec2 } from './Vec2'
 import type { EditorElement, LineElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
@@ -29,6 +30,13 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
         : hitTestPolyline(element.points, localPoint, tolerance)
     case 'line':
       return hitTestLine(element, localPoint, tolerance)
+    case 'dimension': {
+      const { line, extensions, textAt } = getDimensionGeometry(element)
+      return (
+        [line, ...extensions].some(([a, b]) => distanceToSegment(localPoint, a, b) <= tolerance) ||
+        Math.hypot(localPoint.x - textAt.x, localPoint.y - textAt.y) <= element.style.fontSize
+      )
+    }
     case 'freehand':
       return hitTestPolyline(element.points, localPoint, tolerance)
   }

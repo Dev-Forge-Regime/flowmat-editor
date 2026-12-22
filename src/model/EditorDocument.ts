@@ -9,6 +9,24 @@ export type LengthUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft'
 
 export const EDITOR_DOCUMENT_SCHEMA_VERSION = 1
 
+/**
+ * The version written for a document that holds something a version 1 reader would lose or cannot read. Versions up to
+ * 0.2.0 refuse it, which keeps them from saving over it without that content.
+ */
+export const EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION = 2
+
+/** The oldest format that holds everything in the document. */
+export function requiredSchemaVersion(doc: EditorDocument): number {
+  const drafting =
+    doc.units !== undefined ||
+    doc.drawingScale !== undefined ||
+    (doc.layers?.length ?? 0) > 0 ||
+    doc.elements.some(
+      (element) => element.type === 'dimension' || element.layerId != null || element.byLayer !== undefined,
+    )
+  return drafting ? EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION : EDITOR_DOCUMENT_SCHEMA_VERSION
+}
+
 export interface EditorDocument {
   schemaVersion: number
   version?: number

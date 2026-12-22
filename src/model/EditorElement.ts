@@ -1,7 +1,7 @@
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted'
 
@@ -35,6 +35,18 @@ export interface ByLayer {
   color?: boolean
   lineType?: boolean
   lineWeight?: boolean
+}
+
+export interface DimensionStyle {
+  stroke: string
+  strokeWidth: number
+  strokeStyle: StrokeStyle
+  /** Text colour. */
+  color: string
+  fontFamily: string
+  /** In drawing units. Arrowheads and gaps are sized from it. */
+  fontSize: number
+  opacity: number
 }
 
 export interface BaseElement {
@@ -106,6 +118,22 @@ export interface GroupElement extends BaseElement {
   childIds: readonly ElementId[]
 }
 
+export interface DimensionElement extends BaseElement {
+  type: 'dimension'
+  /** `aligned` measures the distance between the points; `linear` only along one axis. */
+  kind: 'linear' | 'aligned'
+  axis?: 'horizontal' | 'vertical'
+  from: Vec2
+  to: Vec2
+  /** Signed distance of the dimension line from `from`: up for horizontal, right for vertical. */
+  offset: number
+  /** Written instead of the measured value. */
+  text?: string
+  /** Most decimals of the measured value. */
+  precision?: number
+  style: DimensionStyle
+}
+
 export type EditorElement =
   | RectangleElement
   | EllipseElement
@@ -114,6 +142,7 @@ export type EditorElement =
   | FreehandElement
   | TextElement
   | GroupElement
+  | DimensionElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',
@@ -137,5 +166,15 @@ export const DEFAULT_TEXT_STYLE: TextStyle = Object.freeze({
   fontFamily: 'Inter, system-ui, sans-serif',
   fontSize: 14,
   fontWeight: 400,
+  opacity: 1,
+})
+
+export const DEFAULT_DIMENSION_STYLE: DimensionStyle = Object.freeze({
+  stroke: '#111827',
+  strokeWidth: 1,
+  strokeStyle: 'solid',
+  color: '#111827',
+  fontFamily: 'Inter, system-ui, sans-serif',
+  fontSize: 14,
   opacity: 1,
 })

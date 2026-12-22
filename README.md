@@ -29,8 +29,10 @@ organization's former name. They stay there for old builds; new versions go only
 ## Units and layers
 
 A document may carry `units` (`mm`, `cm`, `m`, `in`, `ft`), a `drawingScale` (the n of 1:n) and `layers`; elements may
-carry `layerId` and `byLayer`. All are optional, and `schemaVersion` stays 1. Reading a document keeps the fields this
-version does not know, and writing puts them back. Versions up to 0.2.0 drop them. The renderers and the SVG export follow layers: a hidden layer is not
+carry `layerId` and `byLayer`. All are optional. A document that uses any of them, or a dimension, is written with `schemaVersion` 2
+(`requiredSchemaVersion`); versions up to 0.2.0 refuse it rather than save over it without that content. Other documents
+stay at 1. A newer version than this one knows is refused. Reading a document keeps the fields this
+version does not know, and writing puts them back. The renderers and the SVG export follow layers: a hidden layer is not
 drawn, and `byLayer` takes the colour, line type or line width (mm) from the layer. For hit testing, box selection and
 connection points, pass them `applyLayers(document.elements, document.layers)`; `locked` in that list includes the
 layer's lock. The plan is in [docs/cad-roadmap.md](docs/cad-roadmap.md) (Korean).
@@ -48,6 +50,12 @@ leave out hidden layers. A rounded rectangle snaps as a sharp one, and two ellip
 distance alone, and returns canvas coordinates or null. Typed y grows upwards by default, as in drafting programs; the
 canvas grows downwards. `applyOrtho(from, point)` and `findPolarTracking(from, point, { increment, tolerance })`
 constrain the pointer.
+
+## Dimensions
+
+`createDimensionElement({ id, from, to, offset, kind, axis })` makes an `aligned` or `linear` dimension. It shows the
+measured length in drawing units (or `text`), and its `fontSize` is in drawing units too, so in a drawing in millimetres
+printed at 1:100 a 2.5 mm text is 250. It does not follow the shapes it measures.
 
 ## Export to SVG
 

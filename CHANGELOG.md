@@ -10,3 +10,7 @@
   testing and selection.
 - `findObjectSnap`: endpoint, intersection, midpoint, centre, quadrant and perpendicular snap points.
 - `parsePointInput` and `parseLength` for typed points; `applyOrtho` and `findPolarTracking`.
+- New element type `dimension` (linear and aligned), `createDimensionElement` and `getDimensionGeometry`. Code that
+  switches over every element type has to handle it, and versions up to 0.2.0 cannot read a document that holds one.
+- A document with units, scale, layers, layer fields or a dimension is written with `schemaVersion` 2, which versions up
+  to 0.2.0 refuse. Other documents stay at 1.

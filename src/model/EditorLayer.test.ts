@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createDimensionElement } from '../elements/DimensionElement'
 import { createFreehandElement } from '../elements/FreehandElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolygonElement } from '../elements/PolygonElement'
@@ -53,12 +54,39 @@ describe('document format', () => {
     expect(read).toEqual(doc)
   })
 
+  it('writes version 2 only for what a version 1 reader would lose', () => {
+    const version = (doc: Parameters<typeof serializeEditorDocument>[0]) => JSON.parse(serializeEditorDocument(doc)).schemaVersion
+    const plain = deserializeEditorDocument(OLD_DOCUMENT)
+    expect(version(plain)).toBe(1)
+    expect(version({ ...plain, layers: [] })).toBe(1)
+    expect(version({ ...plain, units: 'mm' })).toBe(2)
+    expect(version({ ...plain, drawingScale: 50 })).toBe(2)
+    expect(version(addLayer(plain, walls))).toBe(2)
+    expect(version({ ...plain, elements: [rect] })).toBe(2)
+    const dimension = createDimensionElement({ id: id('d'), from: { x: 0, y: 0 }, to: { x: 5, y: 0 }, offset: 2 })
+    expect(version({ ...plain, elements: [dimension] })).toBe(2)
+  })
+
+  it('reads version 2 into the same shape and goes back to 1 when the new content is gone', () => {
+    const read = deserializeEditorDocument(serializeEditorDocument(drawing()))
+    expect(read.schemaVersion).toBe(1)
+    const stripped = { ...removeLayer(read, 'walls'), elements: [] }
+    expect(JSON.parse(serializeEditorDocument(stripped)).schemaVersion).toBe(1)
+  })
+
+  it('refuses a newer version', () => {
+    const newer = JSON.stringify({ ...JSON.parse(OLD_DOCUMENT), schemaVersion: 3 })
+    expect(() => deserializeEditorDocument(newer)).toThrow('Unsupported EditorDocument schemaVersion: 3')
+    expect(() => serializeEditorDocument({ ...drawing(), schemaVersion: 3 })).toThrow('schemaVersion')
+  })
+
   it('keeps fields it does not know at every level', () => {
     const source = JSON.parse(OLD_DOCUMENT)
     source.future = { a: 1 }
     source.camera.tilt = 2
     source.elements[0].note = 'keep'
     source.elements[0].style.gradient = ['#000', '#fff']
+    source.schemaVersion = 2
     source.layers = [{ ...walls, printable: false }]
     source.elements.push({
       ...source.elements[0], id: 'l', type: 'line', start: { x: 0, y: 0, z: 3 }, end: { x: 3, y: 4 },
