@@ -82,6 +82,8 @@ tangent of a quarter of the arc's angle, positive counterclockwise on screen) cu
 
 `rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;
 `arrayRectangular` and `arrayPolar` return the new elements of an array, with ids from your function.
+`offsetElement(element, distance, side, id)` makes a parallel copy of a line, polyline, polygon, rectangle or circle on the
+side of the point `side`.
 
 ## Export to SVG
 

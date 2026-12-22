@@ -21,3 +21,4 @@
   drawing, export, hit testing and object snap.
 - Rotate and scale about a point, mirror, rectangular and polar arrays. Dimension text stays readable when the element
   is turned.
+- `offsetElement`: parallel copies of lines, polylines (arcs included), polygons, rectangles and circles.
