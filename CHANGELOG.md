@@ -14,3 +14,6 @@
   switches over every element type has to handle it, and versions up to 0.2.0 cannot read a document that holds one.
 - A document with units, scale, layers, layer fields or a dimension is written with `schemaVersion` 2, which versions up
   to 0.2.0 refuse. Other documents stay at 1.
+- Line tool: `useLineTool`, `SnapMarker`, `PointInputField`; `resolveDrawingPoint` and `placeLinePoint` in the core.
+  `SvgEditorSurface` takes `children`.
+- Fix: `SvgEditorSurface` pointer positions are right when its size differs from `width` × `height`.

@@ -1,4 +1,4 @@
-import { createElement, type PointerEvent, type ReactElement } from 'react'
+import { createElement, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { boxCenter } from '../geometry/Box2'
 import { getElementBounds } from '../geometry/Bounds'
 import { getAnchorPoints } from '../geometry/AnchorPoints'
@@ -24,6 +24,8 @@ interface Props {
   marquee?: Box2 | null
   width?: number
   height?: number
+  /** Drawn over the elements, in canvas coordinates. */
+  children?: ReactNode
   onPointerDown?: (event: SvgEditorPointerEvent) => void
   onPointerMove?: (event: SvgEditorPointerEvent) => void
   onPointerUp?: (event: SvgEditorPointerEvent) => void
@@ -35,6 +37,7 @@ export function SvgEditorSurface({
   marquee,
   width = 1400,
   height = 900,
+  children,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -49,9 +52,11 @@ export function SvgEditorSurface({
 
   function toEditorPointerEvent(event: PointerEvent<SVGSVGElement>): SvgEditorPointerEvent {
     const rect = event.currentTarget.getBoundingClientRect()
+    // The viewBox is fitted into the element and centred (preserveAspectRatio's default), so undo that first.
+    const fit = Math.min(rect.width / width, rect.height / height) || 1
     const screenPoint = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
+      x: (event.clientX - rect.left - (rect.width - width * fit) / 2) / fit,
+      y: (event.clientY - rect.top - (rect.height - height * fit) / 2) / fit,
     }
     return {
       point: screenToCanvasPoint(screenPoint, document.camera),
@@ -99,6 +104,7 @@ export function SvgEditorSurface({
             : null
         ))}
         {marquee && <Marquee box={marquee} />}
+        {children}
       </g>
     </svg>
   )

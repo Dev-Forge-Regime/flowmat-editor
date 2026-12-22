@@ -57,6 +57,21 @@ constrain the pointer.
 measured length in drawing units (or `text`), and its `fontSize` is in drawing units too, so in a drawing in millimetres
 printed at 1:100 a 2.5 mm text is 250. It does not follow the shapes it measures.
 
+## Line tool
+
+```tsx
+const tool = useLineTool({ document, ortho, onSegment: ({ start, end }) => addLine(start, end) })
+
+<SvgEditorSurface document={document} previewElement={tool.previewElement}
+  onPointerDown={tool.onPointerDown} onPointerMove={tool.onPointerMove}>
+  {tool.overlay}
+</SvgEditorSurface>
+<PointInputField onSubmit={tool.submit} onCancel={tool.cancel} />
+```
+
+Each click or typed point ends a segment and starts the next, until Escape in the field (`cancel`). The pointer snaps to
+objects first, then follows ortho or polar tracking, then the grid; `resolveDrawingPoint` does the same without React.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
