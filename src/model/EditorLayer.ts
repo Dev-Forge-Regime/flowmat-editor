@@ -82,7 +82,7 @@ function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
   const state = { hidden: element.hidden || !layer.visible, locked: element.locked || layer.locked }
   const color = element.byLayer?.color ? layer.color : undefined
 
-  if (element.type === 'group') return { ...element, ...state }
+  if (element.type === 'group' || element.type === 'insert') return { ...element, ...state }
   if (element.type === 'text') {
     return { ...element, ...state, style: color === undefined ? element.style : { ...element.style, color } }
   }
@@ -112,7 +112,7 @@ export function setLineStyle(
   return {
     ...doc,
     elements: doc.elements.map((element) => {
-      if (!chosen.has(element.id) || element.type === 'text' || element.type === 'group') return element
+      if (!chosen.has(element.id) || element.type === 'text' || element.type === 'group' || element.type === 'insert') return element
       const style: Record<string, unknown> = { ...element.style }
       const byLayer = { ...element.byLayer }
       if (changes.lineType !== undefined) {

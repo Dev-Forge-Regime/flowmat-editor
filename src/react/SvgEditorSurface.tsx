@@ -109,7 +109,7 @@ export function SvgEditorSurface({
             fill="url(#flowmat-editor-grid)"
           />
         )}
-        {toSvgRenderNodes(elements, document.layers).map((node) => (
+        {toSvgRenderNodes(elements, document.layers, document.blocks).map((node) => (
           <SvgElementView
             key={node.id}
             element={node.element}

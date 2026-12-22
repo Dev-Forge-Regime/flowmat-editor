@@ -124,6 +124,13 @@ Ctrl+Y). Zoom with the wheel or two fingers, pan by dragging with the middle but
 middle-click or Home for zoom extents; the view is the editor's own and does not change the document. Layers opens `LayerPanel`; new elements go on the current layer and take its colour, line type and
 width. `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
 
+## Blocks
+
+`document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,
+`scale`, `rotation` and optional `attributes`. `makeBlock` turns elements into one, `createInsertElement` places it and
+`explodeInsert` takes it apart. A block may hold other blocks but not itself; an insert whose block is missing is drawn as
+a crossed box.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

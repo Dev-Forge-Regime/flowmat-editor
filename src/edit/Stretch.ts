@@ -26,6 +26,7 @@ function stretch(element: EditorElement, box: Box2, by: Vec2): EditorElement {
   switch (element.type) {
     case 'ellipse':
     case 'group':
+    case 'insert':
       return inside(place({ x: element.width / 2, y: element.height / 2 })) ? translateElement(element, by) : element
     case 'text':
       return inside(place({ x: 0, y: element.style.fontSize })) ? translateElement(element, by) : element

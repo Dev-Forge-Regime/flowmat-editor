@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { ByLayer, EditorElement } from '../model/EditorElement'
-import { applyLayers } from '../model/EditorLayer'
+import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
@@ -70,7 +70,7 @@ export function useDrawTool(options: UseDrawToolOptions) {
 
   function follow(pointer: Vec2): Vec2 {
     const { state } = latest.current
-    const found = resolveDrawingPoint(applyLayers(document.elements, document.layers), pointer, {
+    const found = resolveDrawingPoint(getDrawnElements(document), pointer, {
       from: state.points[state.points.length - 1],
       snapRadius: snapPixels / document.camera.zoom,
       ortho,

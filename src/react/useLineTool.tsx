@@ -4,7 +4,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import { parsePointInput } from '../input/PointInput'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { LineStyle } from '../model/EditorElement'
-import { applyLayers } from '../model/EditorLayer'
+import { getDrawnElements } from '../model/Block'
 import { toElementId } from '../model/ElementId'
 import type { ObjectSnapKind } from '../snapping/ObjectSnap'
 import type { PolarTrackingOptions } from '../snapping/Tracking'
@@ -42,7 +42,7 @@ export function useLineTool(options: LineToolOptions) {
   }, [])
 
   function follow(pointer: Vec2): Vec2 {
-    const found = resolveDrawingPoint(applyLayers(document.elements, document.layers), pointer, {
+    const found = resolveDrawingPoint(getDrawnElements(document), pointer, {
       from: latest.current.from ?? undefined,
       snapRadius: snapPixels / document.camera.zoom,
       snapKinds,

@@ -7,6 +7,7 @@ import {
   requiredSchemaVersion,
 } from './EditorDocument'
 import type { AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
+import { findBlockCycle, type BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { toElementId } from './ElementId'
@@ -21,6 +22,7 @@ export interface SerializedEditorDocument {
   units?: LengthUnit
   drawingScale?: number
   layers?: EditorLayer[]
+  blocks?: BlockDefinition[]
 }
 
 const DOCUMENT_KEYS = new Set([
@@ -32,6 +34,7 @@ const DOCUMENT_KEYS = new Set([
   'units',
   'drawingScale',
   'layers',
+  'blocks',
 ])
 
 type SerializedElementOf<T extends EditorElement> = Omit<T, 'id' | 'parentId'> & {
@@ -119,6 +122,7 @@ export function fromSerializedEditorDocument(value: unknown): EditorDocument {
     ...(value.units == null ? null : { units: readUnits(value.units) }),
     ...(value.drawingScale == null ? null : { drawingScale: readDrawingScale(value) }),
     ...(value.layers == null ? null : { layers: readLayers(value) }),
+    ...(value.blocks == null ? null : { blocks: readBlocks(value) }),
     ...(unknown.length === 0 ? null : { extra: Object.fromEntries(unknown) }),
   }
 }
@@ -133,6 +137,7 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
     ...(doc.units === undefined ? null : { units: doc.units }),
     ...(doc.drawingScale === undefined ? null : { drawingScale: doc.drawingScale }),
     ...(doc.layers === undefined ? null : { layers: doc.layers.map((layer) => ({ ...layer })) }),
+    ...(doc.blocks === undefined ? null : { blocks: doc.blocks.map((block) => ({ ...block })) }),
     // An unknown version is passed on, for validation to refuse.
     schemaVersion: isKnownSchemaVersion(doc.schemaVersion) ? requiredSchemaVersion(doc) : doc.schemaVersion,
     elements: doc.elements.map((element) => ({
@@ -144,6 +149,36 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
     camera: { ...doc.camera },
     nextElementSeq: doc.nextElementSeq,
   }
+}
+
+/** Attribute values may be empty; names may not. */
+function readAttributes(record: Record<string, unknown>): Record<string, string> {
+  const attributes = readRecord(record, 'attributes')
+  for (const [name, value] of Object.entries(attributes)) {
+    if (typeof value !== 'string') {
+      throw new Error(`Attribute ${name} must be a string.`)
+    }
+  }
+  return attributes as Record<string, string>
+}
+
+function readBlocks(record: Record<string, unknown>): BlockDefinition[] {
+  const ids = new Set<string>()
+  const blocks = readArray(record, 'blocks').map((value) => {
+    const block = readRecordValue(value, 'blocks[]')
+    const id = readString(block, 'id')
+    if (ids.has(id)) {
+      throw new Error(`Duplicate block id: ${id}`)
+    }
+    ids.add(id)
+    return { ...block, id, name: readString(block, 'name'), base: readVec2(block, 'base'), elements: readArray(block, 'elements').map(readElement) }
+  })
+  // A block that is not there is drawn as a placeholder; one that holds itself could never be drawn.
+  const cycle = findBlockCycle(blocks)
+  if (cycle !== null) {
+    throw new Error(`Block holds itself or nests too deep: ${cycle}`)
+  }
+  return blocks
 }
 
 function isKnownSchemaVersion(version: number): boolean {
@@ -233,6 +268,19 @@ function readElement(value: unknown): EditorElement {
       }
       return { ...base, type, points, closed: readBoolean(record, 'closed'), style: readShapeStyle(record, 'style') }
     }
+    case 'insert': {
+      const scale = readNumber(record, 'scale')
+      if (scale <= 0) {
+        throw new Error('Insert scale must be positive.')
+      }
+      return {
+        ...base,
+        type,
+        blockId: readString(record, 'blockId'),
+        scale,
+        ...(record.attributes === undefined ? null : { attributes: readAttributes(record) }),
+      }
+    }
     case 'group':
       return { ...base, type, childIds: readArray(record, 'childIds').map((id) => toElementId(readStringValue(id, 'childIds[]'))) }
   }
@@ -249,7 +297,8 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'text' ||
     type === 'group' ||
     type === 'dimension' ||
-    type === 'polyline'
+    type === 'polyline' ||
+    type === 'insert'
   ) {
     return type
   }

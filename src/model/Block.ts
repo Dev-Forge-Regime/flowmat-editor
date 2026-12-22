@@ -1,0 +1,271 @@
+import { placeElements } from '../edit/Transforms'
+import { createLineElement } from '../elements/LineElement'
+import { createRectangleElement } from '../elements/RectangleElement'
+import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
+import { toCanvasPoint } from '../geometry/Placement'
+import type { Vec2 } from '../geometry/Vec2'
+import { getElementPath } from '../edit/Path'
+import { getPolylineBounds } from '../geometry/Arc'
+import type { EditorDocument } from './EditorDocument'
+import type { EditorElement, InsertElement } from './EditorElement'
+import { applyLayers, type EditorLayer } from './EditorLayer'
+import { createElementId, toElementId, type ElementId } from './ElementId'
+
+/** A named group of elements that can be placed many times. */
+export interface BlockDefinition {
+  id: string
+  name: string
+  /** The point that lands where an insert is placed, in the block's own coordinates. */
+  base: Vec2
+  /** In the block's own coordinates, whose origin is the top left of an insert's box. */
+  elements: readonly EditorElement[]
+}
+
+/** How deep blocks may hold blocks. */
+export const MAX_BLOCK_DEPTH = 16
+/** How many elements the inserts of one drawing may expand to; what is over is not drawn. */
+const MOST_EXPANDED = 100_000
+
+export function getBlockById(blocks: readonly BlockDefinition[] | undefined, id: string): BlockDefinition | undefined {
+  return blocks?.find((block) => block.id === id)
+}
+
+/** The first block that holds itself, directly or through others, or null. Also null-safe for missing blocks. */
+export function findBlockCycle(blocks: readonly BlockDefinition[]): string | null {
+  const byId = new Map(blocks.map((block) => [block.id, block]))
+  const safe = new Set<string>()
+  const open = new Set<string>()
+  const walk = (id: string, depth: number): string | null => {
+    if (safe.has(id)) return null
+    if (open.has(id) || depth > MAX_BLOCK_DEPTH) return id
+    open.add(id)
+    for (const element of byId.get(id)?.elements ?? []) {
+      if (element.type !== 'insert') continue
+      const found = walk(element.blockId, depth + 1)
+      if (found !== null) return found
+    }
+    open.delete(id)
+    safe.add(id)
+    return null
+  }
+  for (const block of blocks) {
+    const found = walk(block.id, 1)
+    if (found !== null) return found
+  }
+  return null
+}
+
+/**
+ * Replaces each insert with the elements of its block, where they stand on the canvas. They carry the insert's id and
+ * order, so that drawing, hit testing and snapping can treat them as the insert. An insert whose block is missing becomes a
+ * crossed box. Elements inside with no layer of their own follow the insert's layer.
+ */
+export function explodeInserts(
+  elements: readonly EditorElement[],
+  blocks: readonly BlockDefinition[] | undefined,
+  layers?: readonly EditorLayer[],
+): EditorElement[] {
+  const budget = { left: MOST_EXPANDED }
+  const expand = (element: EditorElement, seen: ReadonlySet<string>): EditorElement[] => {
+    if (element.type !== 'insert') return [element]
+    const block = getBlockById(blocks, element.blockId)
+    if (!block) return placeholder(element)
+    if (seen.has(block.id) || seen.size >= MAX_BLOCK_DEPTH) return []
+    const inner = new Set(seen).add(block.id)
+    const followed = block.elements.map((child) =>
+      child.layerId == null && child.byLayer && element.layerId != null ? { ...child, layerId: element.layerId } : child,
+    )
+    const children = applyLayers(followed, layers)
+      .filter((child) => !child.hidden && child.type !== 'group')
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .flatMap((child) => expand(child, inner))
+      .slice(0, Math.max(0, budget.left))
+    budget.left -= children.length
+    const scale = Number.isFinite(element.scale) && element.scale > 0 ? element.scale : 1
+    const place = toCanvasPoint(element)
+    return placeElements(children, {
+      map: (point) => place({ x: point.x * scale, y: point.y * scale }),
+      turn: (rotation) => rotation + element.rotation,
+      scale,
+      mirrored: false,
+    }).map((child) => ({
+      ...child,
+      id: element.id,
+      order: element.order,
+      opacity: child.opacity * element.opacity,
+      parentId: element.parentId,
+      locked: element.locked,
+    }))
+  }
+  return elements.flatMap((element) => (element.hidden ? [element] : expand(element, new Set())))
+}
+
+/** The document's elements as they are drawn: layers applied and inserts opened. For snapping and cutting. */
+export function getDrawnElements(document: EditorDocument): EditorElement[] {
+  return explodeInserts(applyLayers(document.elements, document.layers), document.blocks, document.layers)
+}
+
+function placeholder(element: InsertElement): EditorElement[] {
+  const width = element.width > 0 ? element.width : 24
+  const height = element.height > 0 ? element.height : 24
+  const place = toCanvasPoint(element)
+  const style = { stroke: '#9ca3af', strokeWidth: 1, strokeStyle: 'dashed' as const, opacity: 1 }
+  const base = { id: element.id, order: element.order }
+  const box = createRectangleElement({ ...base, x: element.x, y: element.y, width, height, rotation: element.rotation, style: { ...style, fill: 'none' } })
+  return [
+    box,
+    createLineElement({ ...base, start: place({ x: 0, y: 0 }), end: place({ x: width, y: height }), style }),
+    createLineElement({ ...base, start: place({ x: width, y: 0 }), end: place({ x: 0, y: height }), style }),
+  ]
+}
+
+/** The box around what the elements draw, in the coordinates they are given in. */
+function contentBox(elements: readonly EditorElement[], blocks: readonly BlockDefinition[] | undefined): Box2 {
+  const boxes = explodeInserts(elements, blocks).map((element) => {
+    const path = getElementPath(element)
+    if (path) return getPolylineBounds(path.points, path.closed)
+    const place = toCanvasPoint(element)
+    return boxFromPoints(
+      [{ x: 0, y: 0 }, { x: element.width, y: 0 }, { x: element.width, y: element.height }, { x: 0, y: element.height }].map(place),
+    )
+  })
+  return unionBoxes(boxes)
+}
+
+/** A definition from elements placed anywhere: moved so that their box starts at the origin. */
+export function createBlock(
+  input: { id: string; name: string; base: Vec2; elements: readonly EditorElement[] },
+  blocks?: readonly BlockDefinition[],
+): BlockDefinition {
+  const box = contentBox(input.elements, blocks)
+  return {
+    id: input.id,
+    name: input.name,
+    base: { x: input.base.x - box.x, y: input.base.y - box.y },
+    elements: input.elements.map((element) => {
+      const moved = { ...element, x: element.x - box.x, y: element.y - box.y, parentId: null }
+      return moved.type === 'line' ? { ...moved, startBinding: null, endBinding: null } : moved
+    }),
+  }
+}
+
+export interface InsertOptions {
+  id: ElementId
+  /** Where the block's base point lands. */
+  at: Vec2
+  scale?: number
+  rotation?: number
+  attributes?: Readonly<Record<string, string>>
+  order?: number
+  layerId?: string | null
+}
+
+/** An insert of a block with its base point at `at`, turned about that point. */
+export function createInsertElement(
+  block: BlockDefinition,
+  options: InsertOptions,
+  blocks?: readonly BlockDefinition[],
+): InsertElement {
+  const scale = options.scale !== undefined && options.scale > 0 ? options.scale : 1
+  const rotation = options.rotation ?? 0
+  const box = contentBox(block.elements, blocks)
+  const width = Math.max(0, box.x + box.width) * scale
+  const height = Math.max(0, box.y + box.height) * scale
+  // The turn is about the box's middle, so find the corner that leaves the base point where it was asked for.
+  const turned = toCanvasPoint({ x: 0, y: 0, width, height, rotation })({ x: block.base.x * scale, y: block.base.y * scale })
+  return {
+    id: options.id,
+    type: 'insert',
+    blockId: block.id,
+    scale,
+    ...(options.attributes ? { attributes: { ...options.attributes } } : null),
+    x: options.at.x - turned.x,
+    y: options.at.y - turned.y,
+    width,
+    height,
+    rotation,
+    opacity: 1,
+    parentId: null,
+    locked: false,
+    hidden: false,
+    order: options.order ?? 0,
+    ...(options.layerId === undefined ? null : { layerId: options.layerId }),
+  }
+}
+
+/** Where an insert's base point is on the canvas. */
+export function getInsertionPoint(element: InsertElement, block: BlockDefinition): Vec2 {
+  return toCanvasPoint(element)({ x: block.base.x * element.scale, y: block.base.y * element.scale })
+}
+
+/** BLOCK: makes the chosen elements into a definition and puts one insert of it where they were. */
+export function makeBlock(
+  document: EditorDocument,
+  ids: readonly ElementId[],
+  name: string,
+  base: Vec2,
+): { document: EditorDocument; insertId: ElementId } | null {
+  const chosen = new Set(ids)
+  const elements = document.elements.filter((element) => chosen.has(element.id) && element.type !== 'group')
+  if (elements.length === 0 || !name.trim()) return null
+
+  const taken = new Set((document.blocks ?? []).map((block) => block.id))
+  let number = 1
+  while (taken.has(`block-${number}`)) number += 1
+  const block = createBlock({ id: `block-${number}`, name: name.trim(), base, elements }, document.blocks)
+  const blocks = [...(document.blocks ?? []), block]
+
+  const { id: insertId, sequence } = freeId(document, 'insert')
+  const insert = createInsertElement(block, { id: insertId, at: base, order: Math.max(...elements.map((e) => e.order)) }, blocks)
+  return {
+    insertId,
+    document: {
+      ...document,
+      blocks,
+      elements: [...document.elements.filter((element) => !elements.includes(element)), insert].sort((a, b) => a.order - b.order),
+      selectedIds: [],
+      nextElementSeq: sequence + 1,
+    },
+  }
+}
+
+/** EXPLODE: replaces an insert by its elements, one level deep, under new ids. */
+export function explodeInsert(document: EditorDocument, id: ElementId): { document: EditorDocument; ids: ElementId[] } | null {
+  const insert = document.elements.find((element) => element.id === id)
+  if (insert?.type !== 'insert') return null
+  const block = getBlockById(document.blocks, insert.blockId)
+  if (!block) return null
+
+  const scale = insert.scale
+  const place = toCanvasPoint(insert)
+  let sequence = Math.max(1, document.nextElementSeq)
+  const taken = new Set(document.elements.map((element) => element.id))
+  const placed = placeElements(block.elements, {
+    map: (point) => place({ x: point.x * scale, y: point.y * scale }),
+    turn: (rotation) => rotation + insert.rotation,
+    scale,
+    mirrored: false,
+  }).map((child) => {
+    while (taken.has(createElementId(sequence, 'shape'))) sequence += 1
+    const childId = createElementId(sequence, 'shape')
+    taken.add(childId)
+    const layerId = child.layerId ?? insert.layerId
+    return { ...child, id: childId, order: insert.order, parentId: null, ...(layerId === undefined ? null : { layerId }) }
+  })
+  return {
+    ids: placed.map((element) => element.id),
+    document: {
+      ...document,
+      elements: document.elements.flatMap((element) => (element.id === id ? placed : [element])),
+      nextElementSeq: sequence + 1,
+    },
+  }
+}
+
+function freeId(document: EditorDocument, prefix: string): { id: ElementId; sequence: number } {
+  const taken = new Set(document.elements.map((element) => element.id))
+  let sequence = Math.max(1, document.nextElementSeq)
+  while (taken.has(createElementId(sequence, prefix)) || taken.has(toElementId(`shape-${sequence}`))) sequence += 1
+  return { id: createElementId(sequence, prefix), sequence }
+}

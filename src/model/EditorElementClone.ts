@@ -59,6 +59,16 @@ export function cloneEditorElement(
         ...(element.vertex ? { vertex: { ...element.vertex } } : null),
         to: { ...element.to },
       }
+    case 'insert':
+      return {
+        ...element,
+        id,
+        x: element.x + offset.x,
+        y: element.y + offset.y,
+        order,
+        parentId: null,
+        ...(element.attributes ? { attributes: { ...element.attributes } } : null),
+      }
     case 'group':
       return {
         ...element,

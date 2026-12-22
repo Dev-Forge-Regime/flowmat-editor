@@ -44,3 +44,5 @@
 - Dash-dot line type (`strokeStyle: 'dashdot'`) and `style.lineWeight` in millimetres, set for a selection with
   `setLineStyle`. Documents using them are `schemaVersion` 2.
 - Fix: a polygon with `closed: false` is no longer drawn closed, and snapping, editing and export treat it as open.
+- Blocks: `document.blocks` and the `insert` element (`createBlock`, `createInsertElement`, `makeBlock`, `explodeInsert`,
+  `explodeInserts`). Code that switches over every element type has to handle `insert`.

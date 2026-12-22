@@ -1,3 +1,4 @@
+import { explodeInserts, type BlockDefinition } from '../../model/Block'
 import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
 import { getPolylineSegments, type PolylineVertex } from '../../geometry/Arc'
 import type { Vec2 } from '../../geometry/Vec2'
@@ -12,16 +13,19 @@ export interface SvgElementRenderNode {
 export function toSvgRenderNodes(
   elements: readonly EditorElement[],
   layers?: readonly EditorLayer[],
+  blocks?: readonly BlockDefinition[],
 ): SvgElementRenderNode[] {
-  return applyLayers(elements, layers)
+  const shown = applyLayers(elements, layers)
     .filter((element) => !element.hidden)
     .slice()
     .sort((a, b) => a.order - b.order)
-    .map((element) => ({
-      id: element.id,
-      element,
-      transform: getElementSvgTransform(element),
-    }))
+  // An insert draws the elements of its block, each under the insert's id.
+  return explodeInserts(shown, blocks, layers).map((element, index, all) => ({
+    // Unique among the nodes, for renderers that need a key.
+    id: index > 0 && all[index - 1].id === element.id ? `${element.id}/${index}` : element.id,
+    element,
+    transform: getElementSvgTransform(element),
+  }))
 }
 
 export function getElementSvgTransform(element: EditorElement): string {

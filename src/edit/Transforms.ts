@@ -5,7 +5,7 @@ import { cloneEditorElement } from '../model/EditorElementClone'
 import type { ElementId } from '../model/ElementId'
 
 /** A move, turn, uniform scaling or reflection of the canvas. */
-interface Similarity {
+export interface Similarity {
   map: (point: Vec2) => Vec2
   /** An element's rotation afterwards. */
   turn: (rotation: number) => number
@@ -132,6 +132,11 @@ export function arrayPolar(elements: readonly EditorElement[], array: PolarArray
   return copies
 }
 
+/** The elements under a similarity, as `rotateElementsAbout` and the others make it. */
+export function placeElements(elements: readonly EditorElement[], similarity: Similarity): EditorElement[] {
+  return apply(elements, similarity)
+}
+
 function apply(elements: readonly EditorElement[], similarity: Similarity): EditorElement[] {
   const moving = new Set(elements.map((element) => element.id))
   return elements.map((element) => transform(element, similarity, moving))
@@ -157,6 +162,9 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     case 'ellipse':
     case 'group':
       return { ...element, ...box, rotation }
+    // A symbol keeps its handedness in a mirror: it moves and turns, but is not flipped.
+    case 'insert':
+      return { ...element, ...box, rotation, scale: element.scale * scale }
     case 'text':
       if (mirrored && rotation > 90 && rotation < 270) rotation = (rotation + 180) % 360
       return { ...element, ...box, rotation, style: { ...element.style, fontSize: element.style.fontSize * scale } }
@@ -195,6 +203,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
         ...element,
         ...box,
         rotation,
+        // Only a block's dimensions are scaled in text too, as the whole symbol grows.
         from: local(element.from),
         ...(element.vertex ? { vertex: local(element.vertex) } : null),
         to: local(element.to),
