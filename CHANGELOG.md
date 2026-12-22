@@ -32,3 +32,5 @@
 - DXF export: `toDxf` in the new `./dxf` entry.
 - `DraftingEditor`: the tools in one component, with selection, erase and undo (`useDocumentHistory`).
   `SvgEditorSurface` takes `handles`, and its background is white when the page defines no `--surface`.
+- Zoom, pan and zoom extents in `DraftingEditor` (`useViewport`, `fitCamera`, `pinchCamera`); Enter on an empty field
+  ends the running command.

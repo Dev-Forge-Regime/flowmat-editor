@@ -1,3 +1,4 @@
+import type { Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
 
 export interface Camera {
@@ -41,6 +42,37 @@ export function zoomCameraAtScreenPoint(camera: Camera, screenPoint: Vec2, nextZ
     y: screenPoint.y - canvasPoint.y * nextZoom,
     zoom: nextZoom,
   })
+}
+
+/** How far a view may zoom: from a site plan in millimetres to a detail. */
+export const MIN_ZOOM = 1e-4
+export const MAX_ZOOM = 1e4
+
+export function clampZoom(zoom: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+}
+
+/** ZOOM Extents: the camera that centres `box` in a view of `width` × `height` screen units. */
+export function fitCamera(box: Box2, width: number, height: number, padding = 32): Camera {
+  const room = { x: Math.max(1, width - padding * 2), y: Math.max(1, height - padding * 2) }
+  const fit = Math.min(room.x / box.width, room.y / box.height)
+  const zoom = clampZoom(Number.isFinite(fit) && fit > 0 ? fit : 1)
+  return createCamera({
+    x: width / 2 - (box.x + box.width / 2) * zoom,
+    y: height / 2 - (box.y + box.height / 2) * zoom,
+    zoom,
+  })
+}
+
+/** Two fingers moving from one pair of screen points to another: zoom by their spread and pan with their middle. */
+export function pinchCamera(camera: Camera, from: readonly [Vec2, Vec2], to: readonly [Vec2, Vec2]): Camera {
+  const spread = ([a, b]: readonly [Vec2, Vec2]) => Math.hypot(a.x - b.x, a.y - b.y)
+  const middle = ([a, b]: readonly [Vec2, Vec2]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const was = spread(from)
+  const zoom = was > 0 && spread(to) > 0 ? clampZoom((camera.zoom * spread(to)) / was) : camera.zoom
+  const held = screenToCanvasPoint(middle(from), camera)
+  const now = middle(to)
+  return createCamera({ x: now.x - held.x * zoom, y: now.y - held.y * zoom, zoom })
 }
 
 function assertValidCamera(camera: Camera) {
