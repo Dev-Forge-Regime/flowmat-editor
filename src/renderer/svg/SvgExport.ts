@@ -2,6 +2,7 @@ import { unionBoxes, type Box2 } from '../../geometry/Box2'
 import type { Vec2 } from '../../geometry/Vec2'
 import type { EditorDocument } from '../../model/EditorDocument'
 import { DEFAULT_TEXT_STYLE, type EditorElement } from '../../model/EditorElement'
+import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
 import { CONNECTOR_ARROW_MARKER_ID, formatNumber, toSvgRenderNodes } from './SvgRenderer'
 import { ARROW_MARKER, getSvgElementShape, type SvgShape } from './SvgShapes'
 
@@ -11,6 +12,8 @@ export interface SvgFragmentOptions {
    * Characters that are not allowed in an id are encoded.
    */
   idPrefix?: string
+  /** The document's layers, for hidden layers and `byLayer` looks. `toSvgDocument` takes them from the document. */
+  layers?: readonly EditorLayer[]
 }
 
 export interface SvgFragment {
@@ -40,7 +43,7 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
   const boxes: Box2[] = []
   const groups: string[] = []
 
-  for (const { element, transform } of toSvgRenderNodes(elements.map(toDrawableElement))) {
+  for (const { element, transform } of toSvgRenderNodes(applyLayers(elements, options.layers).map(toDrawableElement))) {
     const shape = getSvgElementShape(element)
     if (!shape) continue
 
@@ -71,7 +74,7 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
 
 /** The document as a stand-alone SVG file whose `viewBox` fits what is drawn. */
 export function toSvgDocument(document: EditorDocument, options: SvgDocumentOptions = {}): string {
-  const { defs, content, bounds } = toSvgFragment(document.elements, options)
+  const { defs, content, bounds } = toSvgFragment(document.elements, { ...options, layers: document.layers })
   const padding = Math.max(0, finite(options.padding, DEFAULT_PADDING))
   const box = bounds ?? { x: 0, y: 0, width: 0, height: 0 }
   // A viewBox without area would turn rendering off.
