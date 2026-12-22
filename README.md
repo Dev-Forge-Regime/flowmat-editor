@@ -84,6 +84,9 @@ tangent of a quarter of the arc's angle, positive counterclockwise on screen) cu
 `arrayRectangular` and `arrayPolar` return the new elements of an array, with ids from your function.
 `offsetElement(element, distance, side, id)` makes a parallel copy of a line, polyline, polygon, rectangle or circle on the
 side of the point `side`.
+`trimElement(target, cutters, pick, nextId)` cuts away the part under `pick` up to the crossings, and
+`extendElement(target, boundaries, pick)` lengthens a line or open polyline to the first boundary. Uneven ellipses take no
+part in either.
 
 ## Export to SVG
 

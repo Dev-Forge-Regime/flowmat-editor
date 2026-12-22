@@ -22,3 +22,4 @@
 - Rotate and scale about a point, mirror, rectangular and polar arrays. Dimension text stays readable when the element
   is turned.
 - `offsetElement`: parallel copies of lines, polylines (arcs included), polygons, rectangles and circles.
+- `trimElement` and `extendElement`; `getElementPath` gives an element's outline as lines and arcs.
