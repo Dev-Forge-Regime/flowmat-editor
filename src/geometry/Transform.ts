@@ -168,7 +168,7 @@ export function moveLineEndpoint(element: LineElement, endpoint: LineEndpoint, p
     y: element.y + element.end.y,
   }
 
-  return createLineElement({
+  const rebuilt = createLineElement({
     id: element.id,
     start: endpoint === 'start' ? point : start,
     end: endpoint === 'end' ? point : end,
@@ -184,6 +184,7 @@ export function moveLineEndpoint(element: LineElement, endpoint: LineEndpoint, p
     startBinding: endpoint === 'start' ? null : element.startBinding,
     endBinding: endpoint === 'end' ? null : element.endBinding,
   })
+  return { ...element, ...rebuilt }
 }
 
 export function normalizeRotation(rotation: number): number {

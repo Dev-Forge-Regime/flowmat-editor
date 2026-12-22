@@ -36,7 +36,7 @@ function recomputeConnectorLine(element: LineElement, document: EditorDocument):
   const start = resolveBindingPoint(element.startBinding, document) ?? worldPoint(element, element.start)
   const end = resolveBindingPoint(element.endBinding, document) ?? worldPoint(element, element.end)
 
-  return createLineElement({
+  const rebuilt = createLineElement({
     id: element.id,
     start,
     end,
@@ -52,6 +52,8 @@ function recomputeConnectorLine(element: LineElement, document: EditorDocument):
     startBinding: element.startBinding,
     endBinding: element.endBinding,
   })
+  // Layer and unknown fields stay with the line.
+  return { ...element, ...rebuilt }
 }
 
 function resolveBindingPoint(binding: ElementBinding | null | undefined, document: EditorDocument): Vec2 | null {
