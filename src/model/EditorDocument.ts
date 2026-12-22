@@ -2,6 +2,10 @@ import type { Camera } from './Camera'
 import { createCamera } from './Camera'
 import type { EditorElement } from './EditorElement'
 import type { ElementId } from './ElementId'
+import type { EditorLayer } from './EditorLayer'
+
+/** The real-world length of one canvas unit. */
+export type LengthUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft'
 
 export const EDITOR_DOCUMENT_SCHEMA_VERSION = 1
 
@@ -12,6 +16,13 @@ export interface EditorDocument {
   selectedIds: readonly ElementId[]
   camera: Camera
   nextElementSeq: number
+  /** Unset for drawings in plain canvas units. */
+  units?: LengthUnit
+  /** The n of a 1:n drawing scale, for output and annotation sizes. Coordinates stay real sizes. */
+  drawingScale?: number
+  layers?: readonly EditorLayer[]
+  /** Fields of a read document that this version does not know. They are written back unchanged. */
+  extra?: Readonly<Record<string, unknown>>
 }
 
 export function createEmptyEditorDocument(input: Partial<Pick<EditorDocument, 'camera' | 'nextElementSeq'>> = {}): EditorDocument {
@@ -104,6 +115,6 @@ export function selectElements(doc: EditorDocument, ids: readonly ElementId[]): 
 export function withCamera(doc: EditorDocument, camera: Camera): EditorDocument {
   return {
     ...doc,
-    camera: createCamera(camera),
+    camera: { ...camera, ...createCamera(camera) },
   }
 }

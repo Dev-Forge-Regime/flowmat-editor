@@ -26,6 +26,13 @@ npm install @dev-forge-regime/flowmat-editor
 Versions up to 0.1.0 were published to GitHub Packages as `@dev-forge-group/flowmat-editor`, under the
 organization's former name. They stay there for old builds; new versions go only to npm.
 
+## Units and layers
+
+A document may carry `units` (`mm`, `cm`, `m`, `in`, `ft`), a `drawingScale` (the n of 1:n) and `layers`; elements may
+carry `layerId` and `byLayer`. All are optional, and `schemaVersion` stays 1. Reading a document keeps the fields this
+version does not know, and writing puts them back. Versions up to 0.2.0 drop them. Layers are data only so far: drawing,
+hit testing and selection do not follow them yet. The plan is in [docs/cad-roadmap.md](docs/cad-roadmap.md) (Korean).
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

@@ -1,6 +1,6 @@
 import { boxFromPoints } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
-import type { FreehandElement, LineStyle } from '../model/EditorElement'
+import type { ByLayer, FreehandElement, LineStyle } from '../model/EditorElement'
 import { DEFAULT_LINE_STYLE } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 import { createBaseElement } from './elementDefaults'
@@ -14,6 +14,8 @@ export interface CreateFreehandElementInput {
   locked?: boolean
   hidden?: boolean
   order?: number
+  layerId?: string | null
+  byLayer?: ByLayer
   style?: Partial<LineStyle>
 }
 
@@ -35,6 +37,8 @@ export function createFreehandElement(input: CreateFreehandElementInput): Freeha
       locked: input.locked,
       hidden: input.hidden,
       order: input.order,
+      layerId: input.layerId,
+      byLayer: input.byLayer,
     }),
     type: 'freehand',
     points,

@@ -1,8 +1,9 @@
 import type { Camera } from './Camera'
 import { createCamera } from './Camera'
-import type { EditorDocument } from './EditorDocument'
+import type { EditorDocument, LengthUnit } from './EditorDocument'
 import { EDITOR_DOCUMENT_SCHEMA_VERSION } from './EditorDocument'
-import type { AnchorSide, ElementBinding, EditorElement, EditorElementType, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
+import type { AnchorSide, ByLayer, ElementBinding, EditorElement, EditorElementType, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
+import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { toElementId } from './ElementId'
 import type { Vec2 } from '../geometry/Vec2'
@@ -13,7 +14,21 @@ export interface SerializedEditorDocument {
   selectedIds: string[]
   camera: Camera
   nextElementSeq: number
+  units?: LengthUnit
+  drawingScale?: number
+  layers?: EditorLayer[]
 }
+
+const DOCUMENT_KEYS = new Set([
+  'schemaVersion',
+  'elements',
+  'selectedIds',
+  'camera',
+  'nextElementSeq',
+  'units',
+  'drawingScale',
+  'layers',
+])
 
 type SerializedElementOf<T extends EditorElement> = Omit<T, 'id' | 'parentId'> & {
   id: string
@@ -79,16 +94,25 @@ export function fromSerializedEditorDocument(value: unknown): EditorDocument {
     throw new Error('nextElementSeq must be a non-negative integer.')
   }
 
+  const unknown = Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
+
   return {
     schemaVersion,
     elements,
     selectedIds,
-    camera: createCamera({
-      x: readNumber(cameraValue, 'x'),
-      y: readNumber(cameraValue, 'y'),
-      zoom: readNumber(cameraValue, 'zoom'),
-    }),
+    camera: {
+      ...cameraValue,
+      ...createCamera({
+        x: readNumber(cameraValue, 'x'),
+        y: readNumber(cameraValue, 'y'),
+        zoom: readNumber(cameraValue, 'zoom'),
+      }),
+    },
     nextElementSeq,
+    ...(value.units == null ? null : { units: readUnits(value.units) }),
+    ...(value.drawingScale == null ? null : { drawingScale: readDrawingScale(value) }),
+    ...(value.layers == null ? null : { layers: readLayers(value) }),
+    ...(unknown.length === 0 ? null : { extra: Object.fromEntries(unknown) }),
   }
 }
 
@@ -98,6 +122,10 @@ export function validateEditorDocument(doc: EditorDocument): void {
 
 function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
   return {
+    ...doc.extra,
+    ...(doc.units === undefined ? null : { units: doc.units }),
+    ...(doc.drawingScale === undefined ? null : { drawingScale: doc.drawingScale }),
+    ...(doc.layers === undefined ? null : { layers: doc.layers.map((layer) => ({ ...layer })) }),
     schemaVersion: doc.schemaVersion,
     elements: doc.elements.map((element) => ({
       ...element,
@@ -113,7 +141,10 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
 function readElement(value: unknown): EditorElement {
   const record = readRecordValue(value, 'elements[]')
   const type = readElementType(record)
+  // Spread first, so fields this version does not know survive a read and write.
   const base = {
+    ...record,
+    ...readLayerFields(record),
     id: toElementId(readString(record, 'id')),
     type,
     x: readNumber(record, 'x'),
@@ -188,6 +219,7 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
 function readShapeStyle(record: Record<string, unknown>, key: string): ShapeStyle {
   const style = readRecord(record, key)
   return {
+    ...style,
     fill: readString(style, 'fill'),
     stroke: readString(style, 'stroke'),
     strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
@@ -199,6 +231,7 @@ function readShapeStyle(record: Record<string, unknown>, key: string): ShapeStyl
 function readLineStyle(record: Record<string, unknown>, key: string): LineStyle {
   const style = readRecord(record, key)
   return {
+    ...style,
     stroke: readString(style, 'stroke'),
     strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
     strokeStyle: readStrokeStyle(style),
@@ -211,6 +244,7 @@ function readLineStyle(record: Record<string, unknown>, key: string): LineStyle 
 function readTextStyle(record: Record<string, unknown>, key: string): TextStyle {
   const style = readRecord(record, key)
   return {
+    ...style,
     color: readString(style, 'color'),
     fontFamily: readString(style, 'fontFamily'),
     fontSize: readNonNegativeNumber(style, 'fontSize'),
@@ -229,13 +263,16 @@ function readVec2(record: Record<string, unknown>, key: string): Vec2 {
 
 function readVec2Value(value: unknown, key: string): Vec2 {
   const record = readRecordValue(value, key)
-  return { x: readNumber(record, 'x'), y: readNumber(record, 'y') }
+  return { ...record, x: readNumber(record, 'x'), y: readNumber(record, 'y') }
 }
 
 function readStrokeStyle(record: Record<string, unknown>): 'solid' | 'dashed' | 'dotted' {
-  const value = readString(record, 'strokeStyle')
+  return readStrokeStyleValue(readString(record, 'strokeStyle'), 'strokeStyle')
+}
+
+function readStrokeStyleValue(value: string, key: string): 'solid' | 'dashed' | 'dotted' {
   if (value === 'solid' || value === 'dashed' || value === 'dotted') return value
-  throw new Error(`Unsupported strokeStyle: ${value}`)
+  throw new Error(`Unsupported ${key}: ${value}`)
 }
 
 function readArrow(record: Record<string, unknown>, key: string): 'none' | 'arrow' | undefined {
@@ -266,6 +303,7 @@ function readNullableBinding(record: Record<string, unknown>, key: string): Elem
   if (value === null) return null
   const bindingRecord = readRecordValue(value, key)
   return {
+    ...bindingRecord,
     elementId: toElementId(readString(bindingRecord, 'elementId')),
     anchor: readAnchorSide(bindingRecord, 'anchor'),
   }
@@ -275,6 +313,56 @@ function readAnchorSide(record: Record<string, unknown>, key: string): AnchorSid
   const value = readString(record, key)
   if (value === 'top' || value === 'right' || value === 'bottom' || value === 'left') return value
   throw new Error(`Unsupported anchor side: ${value}`)
+}
+
+function readLayerFields(record: Record<string, unknown>): { layerId?: string | null; byLayer?: ByLayer } {
+  const fields: { layerId?: string | null; byLayer?: ByLayer } = {}
+  if (record.layerId !== undefined) {
+    fields.layerId = record.layerId === null ? null : readString(record, 'layerId')
+  }
+  if (record.byLayer !== undefined) {
+    const byLayer = readRecord(record, 'byLayer')
+    for (const key of ['color', 'lineType', 'lineWeight']) {
+      if (byLayer[key] !== undefined) readBoolean(byLayer, key)
+    }
+    fields.byLayer = byLayer as ByLayer
+  }
+  return fields
+}
+
+function readUnits(value: unknown): LengthUnit {
+  if (value === 'mm' || value === 'cm' || value === 'm' || value === 'in' || value === 'ft') return value
+  throw new Error(`Unsupported units: ${String(value)}`)
+}
+
+function readDrawingScale(record: Record<string, unknown>): number {
+  const value = readNumber(record, 'drawingScale')
+  if (value <= 0) {
+    throw new Error('drawingScale must be positive.')
+  }
+  return value
+}
+
+function readLayers(record: Record<string, unknown>): EditorLayer[] {
+  const ids = new Set<string>()
+  return readArray(record, 'layers').map((value) => {
+    const layer = readRecordValue(value, 'layers[]')
+    const id = readString(layer, 'id')
+    if (ids.has(id)) {
+      throw new Error(`Duplicate layer id: ${id}`)
+    }
+    ids.add(id)
+    return {
+      ...layer,
+      id,
+      name: readString(layer, 'name'),
+      visible: readBoolean(layer, 'visible'),
+      locked: readBoolean(layer, 'locked'),
+      ...(layer.color === undefined ? null : { color: readString(layer, 'color') }),
+      ...(layer.lineType === undefined ? null : { lineType: readStrokeStyleValue(readString(layer, 'lineType'), 'lineType') }),
+      ...(layer.lineWeight === undefined ? null : { lineWeight: readNonNegativeNumber(layer, 'lineWeight') }),
+    }
+  })
 }
 
 function readNonNegativeNumber(record: Record<string, unknown>, key: string): number {

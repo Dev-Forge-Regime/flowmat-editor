@@ -1,0 +1,8 @@
+# Changelog
+
+## Unreleased
+
+- Documents may carry `units`, `drawingScale` and `layers`; elements may carry `layerId` and `byLayer`
+  (`createLayer`, `addLayer`, `updateLayer`, `removeLayer`, `setElementLayer`, `getElementLayer`).
+- Reading a document keeps unknown fields, and writing puts them back.
+- Moving a line's end and re-routing a bound line no longer drop fields of the line.

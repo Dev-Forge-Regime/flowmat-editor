@@ -1,6 +1,6 @@
 import { boxFromPoints } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
-import type { ElementBinding, LineElement, LineStyle } from '../model/EditorElement'
+import type { ByLayer, ElementBinding, LineElement, LineStyle } from '../model/EditorElement'
 import { DEFAULT_LINE_STYLE } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 import { createBaseElement } from './elementDefaults'
@@ -15,6 +15,8 @@ export interface CreateLineElementInput {
   locked?: boolean
   hidden?: boolean
   order?: number
+  layerId?: string | null
+  byLayer?: ByLayer
   style?: Partial<LineStyle>
   startBinding?: ElementBinding | null
   endBinding?: ElementBinding | null
@@ -37,6 +39,8 @@ export function createLineElement(input: CreateLineElementInput): LineElement {
       locked: input.locked,
       hidden: input.hidden,
       order: input.order,
+      layerId: input.layerId,
+      byLayer: input.byLayer,
     }),
     type: 'line',
     start,

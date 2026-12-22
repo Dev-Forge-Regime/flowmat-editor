@@ -30,6 +30,13 @@ export interface TextStyle {
   opacity: number
 }
 
+/** Which of an element's looks come from its layer instead of its own style. */
+export interface ByLayer {
+  color?: boolean
+  lineType?: boolean
+  lineWeight?: boolean
+}
+
 export interface BaseElement {
   id: ElementId
   type: EditorElementType
@@ -43,6 +50,9 @@ export interface BaseElement {
   locked: boolean
   hidden: boolean
   order: number
+  /** The layer the element is on. An id that matches no layer counts as no layer. */
+  layerId?: string | null
+  byLayer?: ByLayer
 }
 
 export interface RectangleElement extends BaseElement {
