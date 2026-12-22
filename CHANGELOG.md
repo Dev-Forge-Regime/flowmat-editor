@@ -48,3 +48,4 @@
   `explodeInserts`). Code that switches over every element type has to handle `insert`.
 - Block UI in `DraftingEditor` (`BlockPanel`) and nine built-in layout symbols.
 - DXF import: `fromDxf` and `decodeDxf`, and Open DXF in `DraftingEditor`.
+- Sheets to scale: `toSvgSheet`, `toPrintHtml`, the `pixel` option of `toSvgFragment`, and Print in `DraftingEditor`.
