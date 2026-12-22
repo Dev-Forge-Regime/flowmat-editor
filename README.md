@@ -87,6 +87,7 @@ side of the point `side`.
 `trimElement(target, cutters, pick, nextId)` cuts away the part under `pick` up to the crossings, and
 `extendElement(target, boundaries, pick)` lengthens a line or open polyline to the first boundary. Uneven ellipses take no
 part in either.
+`filletLines`, `chamferLines` and `filletCorners` round or cut corners.
 
 ## Export to SVG
 
