@@ -9,7 +9,9 @@ import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorG
 import { applyLayers, setLineStyle } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
 import type { StrokeStyle } from '../model/EditorElement'
-import { createElementId, type ElementId } from '../model/ElementId'
+import { createInsertElement, explodeInsert, getBlockById, getDrawnElements, makeBlock, setAttributes, type BlockDefinition } from '../model/Block'
+import { BUILT_IN_SYMBOLS, createSymbolBlock, symbolBlockId, type SymbolName } from '../model/Symbols'
+import { createElementId, toElementId, type ElementId } from '../model/ElementId'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { findElementsInBox, findElementsWithin } from '../selection/SelectionManager'
 import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
@@ -21,6 +23,7 @@ import { formatDimensionValue } from '../geometry/Dimension'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
 import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
+import { BlockPanel, type BlockLabels } from './BlockPanel'
 import { LayerPanel, LINE_WEIGHTS, type LayerLabels } from './LayerPanel'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
@@ -59,6 +62,7 @@ const DEFAULT_LABELS = {
   fillet: 'Fillet',
   chamfer: 'Chamfer',
   stretch: 'Stretch',
+  insert: 'Insert block',
   break: 'Break',
   'array-polar': 'Polar array',
   'dimension-linear': 'Linear dimension',
@@ -109,14 +113,14 @@ export type DraftingTool = Exclude<
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const TOOLS: readonly DraftingTool[] = [
-  'select', 'measure', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar',
+  'select', 'measure', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'insert',
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle',
 ]
 
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -131,6 +135,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next', 
   'window-opposite': 'Opposite corner',
   'break-second': 'Second break point (@: at the first)',
   'array-center': 'Centre of the array',
+  'insert-at': 'Where to place the block',
   'base-point': 'Base point',
   destination: 'Destination',
   angle: 'Angle: click or type degrees',
@@ -156,7 +161,7 @@ const STYLE = `
 .flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
 .flowmat-drafting [role="toolbar"] { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 .flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
-.flowmat-drafting-layers { max-height: 40%; overflow: auto; }
+.flowmat-drafting-layers, .flowmat-drafting-blocks { max-height: 40%; overflow: auto; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: #0f766e; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
@@ -175,6 +180,9 @@ export interface DraftingEditorProps {
   /** The prompt for a step, for another language. */
   prompt?: (step: keyof typeof PROMPTS) => string
   layerLabels?: Partial<LayerLabels>
+  blockLabels?: Partial<BlockLabels>
+  /** Names for the built-in symbols, for another language. */
+  symbolNames?: Partial<Record<SymbolName, string>>
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -183,7 +191,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange)
   const view = useViewport(given.camera, width, height)
@@ -204,8 +212,73 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** DIST: the first point, and the second or where the pointer is. */
   const [measure, setMeasure] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
   const [chosenLayer, setLayer] = useState<string | null>(null)
+  const [blockChoice, setBlockChoice] = useState<string>(symbolBlockId(BUILT_IN_SYMBOLS[0]))
+  const [placing, setPlacing] = useState({ scale: '1', rotation: '0' })
+  const [insertAt, setInsertAt] = useState<Vec2 | null>(null)
   // A layer that is gone (removed, undone, another document) is no longer current.
   const layer = given.layers?.some((entry) => entry.id === chosenLayer) ? chosenLayer : null
+
+  // The document's blocks, and the built-in symbols it does not hold yet.
+  const choices = [
+    ...(given.blocks ?? []).map(({ id, name }) => ({ id, name })),
+    ...BUILT_IN_SYMBOLS.filter((name) => !getBlockById(given.blocks, symbolBlockId(name))).map((name) => ({
+      id: symbolBlockId(name),
+      name: symbolNames?.[name] ?? name,
+    })),
+  ]
+  const chosenBlock = choices.some((choice) => choice.id === blockChoice) ? blockChoice : choices[0]?.id
+
+  /** The chosen block: the document's, or the built-in symbol made for its units. */
+  function blockToPlace(): BlockDefinition | undefined {
+    const own = getBlockById(document.blocks, chosenBlock ?? '')
+    if (own) return own
+    const symbol = BUILT_IN_SYMBOLS.find((name) => symbolBlockId(name) === chosenBlock)
+    if (!symbol) return undefined
+    return { ...createSymbolBlock(symbol, document.units), name: symbolNames?.[symbol] ?? symbol }
+  }
+
+  function insertOf(block: BlockDefinition, at: Vec2, id: ElementId) {
+    const rotation = parseLength(placing.rotation) ?? 0
+    return createInsertElement(
+      block,
+      {
+        id,
+        at,
+        scale: parseLength(placing.scale) ?? 1,
+        // Typed angles turn counterclockwise.
+        rotation: rotation === 0 ? 0 : -rotation,
+        order: Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1,
+        ...(layer === null ? null : { layerId: layer }),
+      },
+      [...(document.blocks ?? []), block],
+    )
+  }
+
+  function place(at: Vec2) {
+    const block = blockToPlace()
+    if (!block) return
+    const { id, sequence } = newId('insert')
+    const doc = history.current.current
+    // A symbol becomes part of the document the first time it is placed.
+    const blocks = getBlockById(doc.blocks, block.id) ? doc.blocks : [...(doc.blocks ?? []), block]
+    commit({ ...insertElement({ ...doc, blocks }, insertOf(block, at, id)), nextElementSeq: sequence + 1 })
+  }
+
+  const snapped = (point: Vec2) =>
+    resolveDrawingPoint(getDrawnElements(document), point, { snapRadius: 10 / document.camera.zoom, ortho }).point
+
+  function makeSelectionBlock(name: string) {
+    const doc = history.current.current
+    const elements = doc.elements.filter((element) => selected.includes(element.id))
+    // The base is the lower left corner of what was chosen.
+    const { bounds } = toSvgFragment(elements, { blocks: doc.blocks })
+    if (!bounds) return
+    const made = makeBlock(doc, selected, name, { x: bounds.x, y: bounds.y + bounds.height })
+    if (!made) return
+    commit(made.document)
+    setSelection([made.insertId])
+    setTool('select')
+  }
 
   const existing = new Set(document.elements.map((element) => element.id))
   const selected = selection.filter((id) => existing.has(id))
@@ -278,6 +351,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     dimension.cancel()
     setMarquee(null)
     setMeasure(null)
+    setInsertAt(null)
     setTool(tools)
   }
 
@@ -364,6 +438,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
+    if (tool === 'insert') {
+      place(snapped(event.point))
+      return
+    }
     if (tool === 'measure') {
       const point = measured(event.point)
       setMeasure(measure && !measure.done ? { ...measure, to: point, done: true } : { from: point, to: point, done: false })
@@ -396,6 +474,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   function pointerMove(event: SvgEditorPointerEvent) {
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
+    else if (tool === 'insert') setInsertAt(snapped(event.point))
     else if (tool === 'measure') {
       if (measure && !measure.done) setMeasure({ ...measure, to: measured(event.point) })
     } else if (selecting) return
@@ -454,13 +533,21 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
   const shown = modify.previewDocument ?? document
   // A preview may hold elements the document does not yet; only the selection is carried over.
-  const drawn = { ...shown, selectedIds: selected }
+  const placed = tool === 'insert' && insertAt ? blockToPlace() : undefined
+  const ghost = placed ? insertOf(placed, insertAt!, toElementId('insert-preview')) : null
+  const drawn = {
+    ...shown,
+    selectedIds: selected,
+    ...(placed && !getBlockById(shown.blocks, placed.id) ? { blocks: [...(shown.blocks ?? []), placed] } : null),
+  }
+  const only = selected.length === 1 ? document.elements.find((element) => element.id === selected[0]) : undefined
+  const selectedInsert = only?.type === 'insert' ? only : undefined
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
@@ -572,13 +659,34 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       {showLayers && (
         <LayerPanel document={document} onChange={commit} current={layer} onCurrentChange={setLayer} labels={layerLabels} />
       )}
+      {(tool === 'insert' || (tool === 'select' && selected.length > 0)) && (
+        <BlockPanel
+          choices={choices}
+          chosen={chosenBlock ?? ''}
+          onChoose={setBlockChoice}
+          scale={placing.scale}
+          rotation={placing.rotation}
+          onScale={(scale) => setPlacing({ ...placing, scale })}
+          onRotation={(rotation) => setPlacing({ ...placing, rotation })}
+          onMakeBlock={tool === 'select' ? makeSelectionBlock : undefined}
+          insert={selectedInsert}
+          onExplode={() => {
+            const apart = explodeInsert(history.current.current, selected[0])
+            if (!apart) return
+            commit(apart.document)
+            setSelection(apart.ids)
+          }}
+          onAttributes={(attributes) => commit(setAttributes(history.current.current, selected[0], attributes))}
+          labels={blockLabels}
+        />
+      )}
       <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
         <SvgEditorSurface
           document={drawn}
           width={width}
           height={height}
           handles={false}
-          previewElement={preview}
+          previewElement={ghost ?? preview}
           marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
           crossing={marquee !== null && marquee.to.x < marquee.from.x}
           onPointerDown={(event) => view.press(event, pointerDown)}

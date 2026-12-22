@@ -79,7 +79,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | DIMLINEAR, DIMALIGNED | 있음 | 배치 | M | 1 | 재는 도형을 따라가지 않는다 |
 | DIMRADIUS, DIMANGULAR | 있음 | 배치 | M | 2 | |
 | LEADER | 없음 | 배치 | S | 2 | |
-| BLOCK, INSERT, ATTDEF | 없음 | 공정·배치 | L | 3 | 설비 심볼과 속성 |
+| BLOCK, INSERT, ATTDEF | 있음 | 공정·배치 | L | 3 | 블록, 배치, 속성 값, 분해, 기본 심볼 9개. 속성 정의(ATTDEF)는 없다 |
 | DXFOUT | 있음 | 배치 | M | 3 | R12. 해치, 선 굵기, 블록은 빠진다 |
 | DXFIN | 없음 | 배치 | L | 3 | 지원하는 도형을 정하고 나머지는 알려 준다 |
 | PLOT(PDF), EXPORTSVG | 일부 | 공정·배치 | M | 3 | SVG는 0.2.0에 있다. 축척에 맞춘 출력과 PDF가 없다 |
@@ -145,6 +145,8 @@ FlowMat은 문서를 자기 어댑터(`editorDocumentBackendAdapter`)와 서버�
 | 요소 | `byLayer` | `{color?, lineType?, lineWeight?: 참·거짓}`, 선택 |
 | 요소 종류 | `dimension` | `kind: 'linear'\|'aligned'\|'radius'\|'angular'`, `axis?: 'horizontal'\|'vertical'`(linear만), `vertex?: {x, y}`(angular만), `from`, `to: {x, y}`, `offset: 수`, `text?: 문자열`, `precision?: 0 이상 수` |
 | 요소 종류 | `polyline` | `points: {x, y, bulge?: 수}` 2개 이상, `closed`, `style`은 다각형과 같음 |
+| 문서 | `blocks` | `{id, name, base: {x, y}, elements}` 목록, 선택. 안의 좌표는 놓인 상자의 왼쪽 위가 원점 |
+| 요소 종류 | `insert` | `blockId`, `scale`(0보다 큼), `attributes?: {이름: 문자열}`. `x, y, width, height`는 놓인 상자 |
 | 선이 있는 요소의 스타일 | `style.lineWeight`, `style.strokeStyle` | 0 이상 mm(선택), `'dashdot'` 추가 |
 | 닫힌 도형 스타일 | `style.hatch` | `{pattern: 'lines'\|'cross', angle: 수, spacing: 0보다 큰 수, color?: 문자열}`, 선택 |
 | 치수 스타일 | `style` | `{stroke, color, fontFamily: 문자열, strokeWidth, fontSize: 0 이상, strokeStyle, opacity: 0~1}` |

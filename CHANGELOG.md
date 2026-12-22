@@ -46,3 +46,4 @@
 - Fix: a polygon with `closed: false` is no longer drawn closed, and snapping, editing and export treat it as open.
 - Blocks: `document.blocks` and the `insert` element (`createBlock`, `createInsertElement`, `makeBlock`, `explodeInsert`,
   `explodeInserts`). Code that switches over every element type has to handle `insert`.
+- Block UI in `DraftingEditor` (`BlockPanel`) and nine built-in layout symbols.

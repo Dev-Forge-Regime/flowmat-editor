@@ -7,7 +7,7 @@ import { findTopmostElementAtPoint } from '../geometry/HitTest'
 import { toSvgDocument } from '../renderer/svg/SvgExport'
 import { toSvgRenderNodes } from '../renderer/svg/SvgRenderer'
 import { findObjectSnap } from '../snapping/ObjectSnap'
-import { createBlock, createInsertElement, explodeInsert, findBlockCycle, getDrawnElements, getInsertionPoint, makeBlock } from './Block'
+import { createBlock, createInsertElement, explodeInsert, findBlockCycle, getDrawnElements, getInsertionPoint, makeBlock, setAttributes } from './Block'
 import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
 import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
 import type { InsertElement } from './EditorElement'
@@ -123,6 +123,12 @@ describe('block definitions', () => {
     ])
     expect(makeBlock(doc, [], 'x', at(0, 0))).toBeNull()
     expect(explodeInsert(doc, rect.id)).toBeNull()
+  })
+
+  it('sets and clears attributes', () => {
+    const tagged = setAttributes(documentWith(insert), id('i'), { number: 'P-1' })
+    expect(tagged.elements[0]).toMatchObject({ attributes: { number: 'P-1' } })
+    expect(setAttributes(tagged, id('i'), {}).elements[0]).not.toHaveProperty('attributes')
   })
 
   it('is written to DXF as what it draws, and says so', () => {

@@ -230,6 +230,22 @@ export function makeBlock(
   }
 }
 
+/** Gives an insert its attributes; with none, the field is removed. */
+export function setAttributes(
+  document: EditorDocument,
+  id: ElementId,
+  attributes: Readonly<Record<string, string>>,
+): EditorDocument {
+  return {
+    ...document,
+    elements: document.elements.map((element) => {
+      if (element.id !== id || element.type !== 'insert') return element
+      const { attributes: _, ...rest } = element
+      return Object.keys(attributes).length > 0 ? { ...rest, attributes: { ...attributes } } : rest
+    }),
+  }
+}
+
 /** EXPLODE: replaces an insert by its elements, one level deep, under new ids. */
 export function explodeInsert(document: EditorDocument, id: ElementId): { document: EditorDocument; ids: ElementId[] } | null {
   const insert = document.elements.find((element) => element.id === id)
