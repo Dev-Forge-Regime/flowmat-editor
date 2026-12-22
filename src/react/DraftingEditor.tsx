@@ -13,6 +13,8 @@ import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { findElementsInBox, findElementsWithin } from '../selection/SelectionManager'
 import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
 import { measureDistance, measureElement } from '../edit/Measure'
+import { joinElements } from '../edit/Join'
+import { arrayRectangular } from '../edit/Transforms'
 import { bringToFront, sendToBack } from '../edit/Order'
 import { formatDimensionValue } from '../geometry/Dimension'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
@@ -55,6 +57,9 @@ const DEFAULT_LABELS = {
   extend: 'Extend',
   fillet: 'Fillet',
   chamfer: 'Chamfer',
+  stretch: 'Stretch',
+  break: 'Break',
+  'array-polar': 'Polar array',
   'dimension-linear': 'Linear dimension',
   'dimension-aligned': 'Aligned dimension',
   'dimension-radius': 'Radius',
@@ -79,17 +84,24 @@ const DEFAULT_LABELS = {
   'to-back': 'To back',
   length: 'Length',
   area: 'Area',
+  join: 'Join',
+  array: 'Array',
+  rows: 'Rows',
+  columns: 'Columns',
+  'row-spacing': 'Row spacing',
+  'column-spacing': 'Column spacing',
+  count: 'Count',
 }
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const TOOLS: readonly DraftingTool[] = [
-  'select', 'measure', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer',
+  'select', 'measure', 'line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar',
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle',
 ]
 
@@ -107,6 +119,10 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next', 
   'text-position': 'Where the text starts',
   text: 'Type the text and press Enter',
   select: 'Click an object to act on',
+  'window-first': 'First corner of the box round the points to move',
+  'window-opposite': 'Opposite corner',
+  'break-second': 'Second break point (@: at the first)',
+  'array-center': 'Centre of the array',
   'base-point': 'Base point',
   destination: 'Destination',
   angle: 'Angle: click or type degrees',
@@ -174,6 +190,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [distance, setDistance] = useState('10')
   const [radius, setRadius] = useState('10')
   const [sides, setSides] = useState('6')
+  const [array, setArray] = useState({ rows: '2', columns: '3', 'row-spacing': '50', 'column-spacing': '50', count: '6' })
   const [textSize, setTextSize] = useState('14')
   const [showLayers, setShowLayers] = useState(false)
   /** DIST: the first point, and the second or where the pointer is. */
@@ -202,8 +219,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     commit({ ...insertElement(doc, placed), nextElementSeq: sequence + 1 })
   }
 
-  const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units))
-  const needsSelection = tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror'
+  const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units), Number(array.count))
+  const needsSelection = tool === 'array-polar' || tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror'
   /** Clicks choose objects: the select tool, and a command that still has nothing to act on. */
   const selecting = tool === 'select' || (needsSelection && selected.length === 0)
 
@@ -254,6 +271,49 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setMarquee(null)
     setMeasure(null)
     setTool(tools)
+  }
+
+  function join() {
+    const doc = history.current.current
+    const chosen = selected.flatMap((id) => doc.elements.filter((element) => element.id === id))
+    const allowed = new Set(pickable().map((element) => element.id))
+    const joined = joinElements(chosen.filter((element) => allowed.has(element.id)))
+    if (!joined) return
+    const gone = new Set(joined.used)
+    commit({
+      ...doc,
+      elements: doc.elements.flatMap((element) =>
+        element.id === joined.element.id ? [joined.element] : gone.has(element.id) ? [] : [element],
+      ),
+    })
+    setSelection([joined.element.id])
+  }
+
+  /** A rectangular array of the selection, spaced in drawing units; rows go down the canvas. */
+  function makeArray() {
+    const doc = history.current.current
+    const chosen = doc.elements.filter((element) => selected.includes(element.id))
+    const rowSpacing = parseLength(array['row-spacing'], document.units)
+    const columnSpacing = parseLength(array['column-spacing'], document.units)
+    const rows = Number(array.rows)
+    const columns = Number(array.columns)
+    if (chosen.length === 0 || rowSpacing === null || columnSpacing === null) return
+    if (!Number.isInteger(rows) || !Number.isInteger(columns) || rows < 1 || columns < 1 || rows * columns * chosen.length > 10_000) return
+    let sequence = Math.max(1, doc.nextElementSeq)
+    const taken = new Set(doc.elements.map((element) => element.id))
+    const nextId = () => {
+      while (taken.has(createElementId(sequence, 'shape'))) sequence += 1
+      const id = createElementId(sequence, 'shape')
+      taken.add(id)
+      return id
+    }
+    const copies = arrayRectangular(chosen, { rows, columns, rowSpacing, columnSpacing }, nextId)
+    const top = Math.max(0, ...doc.elements.map((element) => element.order))
+    commit({
+      ...doc,
+      elements: [...doc.elements, ...copies.map((copy, index) => ({ ...copy, order: top + index + 1 }))],
+      nextElementSeq: sequence + 1,
+    })
   }
 
   function cancel() {
@@ -421,6 +481,22 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
           {text.ortho}
         </label>
+        <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
+        {tool === 'select' && selected.length > 0 && (
+          <>
+            {(['rows', 'columns', 'row-spacing', 'column-spacing'] as const).map((field) => (
+              <label key={field}>
+                {text[field]} <input size={4} value={array[field]} onChange={(event) => setArray({ ...array, [field]: event.target.value })} />
+              </label>
+            ))}
+            <button type="button" onClick={makeArray}>{text.array}</button>
+          </>
+        )}
+        {tool === 'array-polar' && (
+          <label>
+            {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
+          </label>
+        )}
         {usesDistance && (
           <label>
             {text.distance} <input size={6} value={distance} onChange={(event) => setDistance(event.target.value)} />
@@ -505,8 +581,10 @@ function boxBetween(from: Vec2, to: Vec2): Box2 {
 }
 
 /** The edit command a tool runs, or null for other tools and while its value is not a usable number. */
-function modifyCommand(tool: DraftingTool, distance: number | null, radius: number | null): ModifyCommand | null {
+function modifyCommand(tool: DraftingTool, distance: number | null, radius: number | null, count: number): ModifyCommand | null {
   switch (tool) {
+    case 'array-polar':
+      return Number.isInteger(count) && count >= 2 && count <= 1000 ? { type: 'array-polar', count } : null
     case 'move':
     case 'copy':
     case 'rotate':
@@ -514,6 +592,8 @@ function modifyCommand(tool: DraftingTool, distance: number | null, radius: numb
     case 'mirror':
     case 'trim':
     case 'extend':
+    case 'break':
+    case 'stretch':
       return { type: tool }
     case 'offset':
       return distance !== null && distance > 0 ? { type: 'offset', distance } : null

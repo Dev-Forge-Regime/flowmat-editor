@@ -67,6 +67,42 @@ export function trimElement(
 }
 
 /**
+ * BREAK: opens a shape between two points on it; the same point twice splits it there. Returns what takes the target's
+ * place, or null when it cannot be broken there. A closed shape needs two different points, and loses the part that runs
+ * from the first to the second.
+ */
+export function breakElement(
+  target: EditorElement,
+  first: Vec2,
+  second: Vec2,
+  nextId: () => ElementId,
+): EditorElement[] | null {
+  const path = getElementPath(target)
+  if (!path || target.type === 'freehand') return null
+  const pieces = getPolylineSegments(path.points, path.closed)
+  const count = pieces.length
+  if (count === 0) return null
+  const a = nearestAlong(pieces, first)
+  const b = nearestAlong(pieces, second)
+
+  if (path.closed) {
+    if (Math.abs(a - b) <= SAME) return null
+    const to = a <= b ? a + count : a
+    return to - b > SAME ? [rebuild(target, subPath(pieces, b, to), target.id, false, false)] : null
+  }
+
+  const low = Math.min(a, b)
+  const high = Math.max(a, b)
+  const kept: EditorElement[] = []
+  if (low > SAME) kept.push(rebuild(target, subPath(pieces, 0, low), target.id, true, false))
+  if (high < count - SAME) {
+    kept.push(rebuild(target, subPath(pieces, high, count), kept.length ? nextId() : target.id, false, true))
+  }
+  // A split at an end would leave the target as it was.
+  return kept.length === 0 || (low === high && kept.length < 2) ? null : kept
+}
+
+/**
  * Lengthens the end of a line or open polyline nearest `pick` to the first boundary it would reach, straight on or along
  * its arc. Null when it reaches none.
  */
