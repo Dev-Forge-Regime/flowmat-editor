@@ -1,4 +1,4 @@
-import { createElement, type PointerEvent } from 'react'
+import { createElement, type PointerEvent, type ReactElement } from 'react'
 import { boxCenter } from '../geometry/Box2'
 import { getElementBounds } from '../geometry/Bounds'
 import { getAnchorPoints } from '../geometry/AnchorPoints'
@@ -11,7 +11,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import type { Box2 } from '../geometry/Box2'
 import { getSelectedElementBounds } from '../selection/SelectionManager'
 import { CONNECTOR_ARROW_MARKER_ID, toSvgRenderNodes } from '../renderer/svg/SvgRenderer'
-import { ARROW_MARKER, getSvgElementShape } from '../renderer/svg/SvgShapes'
+import { ARROW_MARKER, getSvgElementShape, type SvgShape } from '../renderer/svg/SvgShapes'
 
 export interface SvgEditorPointerEvent {
   point: Vec2
@@ -242,9 +242,14 @@ export function SvgElementView({
 
   return (
     <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-      {createElement(shape.tag, shape.attrs, shape.text)}
+      {renderShape(shape)}
     </g>
   )
+}
+
+function renderShape(shape: SvgShape, key?: number): ReactElement {
+  const children = shape.children ? shape.children.map(renderShape) : shape.text
+  return createElement(shape.tag, { ...shape.attrs, key }, children)
 }
 
 export function SelectionOutline({ element }: { element: EditorElement }) {

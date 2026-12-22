@@ -1,4 +1,5 @@
 import { unionBoxes, type Box2 } from '../../geometry/Box2'
+import { getDimensionGeometry } from '../../geometry/Dimension'
 import { toCanvasPoint } from '../../geometry/Placement'
 import type { Vec2 } from '../../geometry/Vec2'
 import type { EditorDocument } from '../../model/EditorDocument'
@@ -103,11 +104,13 @@ const SVG_ATTRIBUTE_NAMES: Record<string, string> = {
   strokeLinecap: 'stroke-linecap',
   strokeLinejoin: 'stroke-linejoin',
   strokeWidth: 'stroke-width',
+  textAnchor: 'text-anchor',
   vectorEffect: 'vector-effect',
 }
 
 function writeShape(shape: SvgShape): string {
-  return writeElement(shape.tag, shape.attrs, shape.text === undefined ? '' : escapeXml(shape.text))
+  const children = shape.children?.map(writeShape).join('') ?? (shape.text === undefined ? '' : escapeXml(shape.text))
+  return writeElement(shape.tag, shape.attrs, children)
 }
 
 /** `children` must already be SVG text; attribute values are escaped here. */
@@ -201,6 +204,23 @@ function toDrawableElement(element: EditorElement): EditorElement {
           opacity: opacity(element.style.opacity),
         },
       }
+    case 'dimension': {
+      const style = drawableStroke(element.style)
+      return {
+        ...element,
+        ...base,
+        from: point(element.from),
+        to: point(element.to),
+        offset: finite(element.offset),
+        text: typeof element.text === 'string' ? element.text : undefined,
+        style: {
+          ...style,
+          color: asString(style.color, DEFAULT_TEXT_STYLE.color),
+          fontFamily: asString(style.fontFamily, DEFAULT_TEXT_STYLE.fontFamily),
+          fontSize: length(style.fontSize, DEFAULT_TEXT_STYLE.fontSize),
+        },
+      }
+    }
     default:
       return { ...element, ...base }
   }
@@ -278,6 +298,20 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
         corners(0, 0, Math.max(element.width, estimateTextWidth(element.text, fontSize)), Math.max(element.height, fontSize * 1.3)),
         0,
       )
+    }
+    case 'dimension': {
+      const { line, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
+      const { fontSize } = element.style
+      const lines = around([...line, ...extensions.flat()], strokeReach(element.style))!
+      const heads = arrows.length > 0 ? [around(arrows.flat(), 0)!] : []
+      const radians = (textAngle * Math.PI) / 180
+      const half = estimateTextWidth(text, fontSize) / 2
+      // The text box, turned about the middle of its baseline.
+      const textBox = corners(-half, -fontSize, half * 2, fontSize * 1.3).map(({ x, y }) => ({
+        x: textAt.x + x * Math.cos(radians) - y * Math.sin(radians),
+        y: textAt.y + x * Math.sin(radians) + y * Math.cos(radians),
+      }))
+      return unionBoxes([lines, ...heads, around(textBox, 0)!])
     }
     default:
       return null

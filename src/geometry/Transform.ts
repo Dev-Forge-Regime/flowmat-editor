@@ -1,9 +1,10 @@
 import type { Vec2 } from './Vec2'
 import { createLineElement } from '../elements/LineElement'
 import type { EditorElement } from '../model/EditorElement'
-import type { LineElement } from '../model/EditorElement'
+import type { DimensionElement, LineElement } from '../model/EditorElement'
 import { getElementBounds } from './Bounds'
-import { boxCenter, normalizeBox, type Box2 } from './Box2'
+import { boxCenter, boxFromPoints, normalizeBox, type Box2 } from './Box2'
+import { getDimensionLine } from './Dimension'
 
 export function translateElement<T extends EditorElement>(element: T, delta: Vec2): T {
   return {
@@ -64,6 +65,8 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         height: nextBox.height,
         points: element.points.map((point) => ({ x: point.x * widthScale, y: point.y * heightScale })),
       } as T
+    case 'dimension':
+      return resizeDimension(element, nextBox, widthScale, heightScale) as T
     case 'line':
       return {
         ...element,
@@ -74,6 +77,25 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         start: { x: element.start.x * widthScale, y: element.start.y * heightScale },
         end: { x: element.end.x * widthScale, y: element.end.y * heightScale },
       } as T
+  }
+}
+
+/** The points scale with the box and the offset across its line; the box then follows the new geometry. */
+function resizeDimension(element: DimensionElement, nextBox: Box2, widthScale: number, heightScale: number): DimensionElement {
+  const [start] = getDimensionLine({ ...element, offset: 1 })
+  const across = { x: start.x - element.from.x, y: start.y - element.from.y }
+  const offsetScale = Math.hypot(across.x * widthScale, across.y * heightScale)
+  const scale = (point: Vec2) => ({ x: point.x * widthScale, y: point.y * heightScale })
+  const scaled = { ...element, from: scale(element.from), to: scale(element.to), offset: element.offset * offsetScale }
+  const bounds = boxFromPoints([scaled.from, scaled.to, ...getDimensionLine(scaled)])
+  return {
+    ...scaled,
+    from: { x: scaled.from.x - bounds.x, y: scaled.from.y - bounds.y },
+    to: { x: scaled.to.x - bounds.x, y: scaled.to.y - bounds.y },
+    x: nextBox.x,
+    y: nextBox.y,
+    width: bounds.width,
+    height: bounds.height,
   }
 }
 
