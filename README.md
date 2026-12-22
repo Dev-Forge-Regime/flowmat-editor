@@ -96,6 +96,8 @@ React: `startModify`, `modifyAt`, `modifyTyped`.
 
 `useDimensionTool({ document, kind, onDimension, nextId })` places them on the surface.
 
+A closed shape's `style.hatch` (`{ pattern: 'lines' | 'cross', angle, spacing, color }`) hatches it.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

@@ -12,24 +12,25 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 
 ## 지금 있는 것과 없는 것
 
-명령 이름은 AutoCAD의 것이다. **있음**은 Core 함수로 되는 것, **일부**는 모델이나 일부 동작만 있는 것이다.
-"Core에 있음"은 화면 조작까지 있다는 뜻이 아니다. 지금 React 바인딩은 그리기와 선택 표시, 포인터 좌표 전달만 한다.
+명령 이름은 AutoCAD의 것이다. **일부**는 모델이나 일부 동작만 있는 것이다.
+**있음**은 React 바인딩의 선 도구, 고치기 도구, 치수 도구로 화면에서 되는 것까지 포함한다. 선택, 실행 취소 기록,
+명령 단추는 호스트(제품)의 몫이다.
 크기는 S(작은 PR 하나), M(PR 한두 개), L(여러 PR)이다. 쓰임의 공정은 공정도, 배치는 공장 배치도다.
 
 ### 그리기
 
 | 명령 | 지금 | 쓰임 | 크기 | 단계 | 비고 |
 |---|---|---|---|---|---|
-| LINE | 일부 | 공정·배치 | S | 1 | 선 요소는 있고 점을 찍어 그리는 도구가 없다 |
+| LINE | 있음 | 공정·배치 | S | 1 | 점·스냅·숫자 입력으로 그린다 |
 | RECTANG | 있음 | 공정·배치 | - | - | `createRectangleFromDrag` |
 | CIRCLE | 일부 | 배치 | S | 2 | 타원으로만. 중심·반지름이 없다 |
 | ELLIPSE | 있음 | 배치 | - | - | |
 | POLYGON | 일부 | 배치 | S | 2 | 점 목록 다각형만. 정다각형 만들기가 없다 |
-| PLINE, PEDIT | 일부 | 배치 | L | 2 | 호가 섞인 폴리라인이 없다. 열린 다각형(`closed: false`)도 지금은 닫혀 그려진다 |
-| ARC | 없음 | 배치 | M | 2 | |
+| PLINE, PEDIT | 일부 | 배치 | L | 2 | 호가 섞인 폴리라인 요소가 있다. 그리는 도구와 꼭짓점 편집이 없다. 열린 다각형(`closed: false`)은 닫혀 그려진다 |
+| ARC | 일부 | 배치 | M | 2 | 세 점으로 만드는 함수만. 그리는 도구가 없다 |
 | SPLINE | 없음 | 드묾 | M | 뒤 | |
 | XLINE, RAY, POINT | 없음 | 배치 | S | 뒤 | |
-| HATCH | 없음 | 배치 | M | 2 | 구역 표시 |
+| HATCH | 일부 | 배치 | M | 2 | 닫힌 도형의 평행선·격자선. 경계를 골라 채우지 않는다 |
 | TEXT | 일부 | 공정·배치 | S | 2 | 한 줄만 |
 | MTEXT, TABLE | 없음 | 공정·배치 | M | 3 | |
 | SKETCH | 있음 | 공정 | - | - | 자유 곡선 |
@@ -39,14 +40,14 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | 명령 | 지금 | 쓰임 | 크기 | 단계 | 비고 |
 |---|---|---|---|---|---|
 | ERASE, MOVE, COPY | 있음 | 공정·배치 | - | - | |
-| ROTATE | 일부 | 배치 | S | 2 | 자기 중심 회전만. 기준점이 없다 |
-| SCALE | 일부 | 배치 | S | 2 | 손잡이 크기 조절만. 기준점·배율 입력이 없다 |
+| ROTATE | 있음 | 배치 | S | 2 | |
+| SCALE | 있음 | 배치 | S | 2 | |
 | STRETCH | 없음 | 배치 | M | 2 | |
-| MIRROR | 없음 | 배치 | S | 2 | |
-| OFFSET | 없음 | 배치 | M | 2 | 벽·통로 |
-| TRIM, EXTEND | 없음 | 배치 | M | 2 | 1단계의 교차 계산을 쓴다 |
-| FILLET, CHAMFER | 일부 | 배치 | M | 2 | 사각형 둥근 모서리만 |
-| ARRAY | 없음 | 배치 | S | 2 | 설비 줄 세우기 |
+| MIRROR | 있음 | 배치 | S | 2 | |
+| OFFSET | 있음 | 배치 | M | 2 | 꼬인 윤곽의 고리는 잘라내지 않는다 |
+| TRIM, EXTEND | 있음 | 배치 | M | 2 | 찌그러진 타원은 빠진다 |
+| FILLET, CHAMFER | 있음 | 배치 | M | 2 | |
+| ARRAY | 일부 | 배치 | S | 2 | 함수만. 값을 넣는 화면이 없다 |
 | BREAK, JOIN | 없음 | 배치 | M | 2 | 폴리라인 뒤 |
 | GROUP, UNGROUP | 있음 | 공정·배치 | - | - | |
 | DRAWORDER | 일부 | 공정·배치 | S | 2 | `order` 값만 있고 앞·뒤로 보내기가 없다 |
@@ -57,15 +58,15 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 
 | 명령 | 지금 | 쓰임 | 크기 | 단계 | 비고 |
 |---|---|---|---|---|---|
-| UNITS, 축척 | 없음 | 배치 | S | 1 | |
-| LAYER | 없음 | 공정·배치 | M | 1 | 보이기, 잠금, 색, 선 굵기·종류 |
+| UNITS, 축척 | 일부 | 배치 | S | 1 | 문서에 담는다. 축척에 맞춘 출력이 없다 |
+| LAYER | 일부 | 공정·배치 | M | 1 | 모델과 그리기. 층 관리 화면은 호스트 몫 |
 | COLOR | 있음 | 공정·배치 | - | - | 요소 스타일 |
 | LTYPE | 일부 | 공정·배치 | S | 1 | 실선·파선·점선. 일점쇄선(중심선)이 없다 |
 | LWEIGHT | 일부 | 배치 | S | 1 | 화면 px 굵기만. mm 굵기가 없다 |
 | SNAP, GRID | 일부 | 공정·배치 | S | 1 | 격자 맞춤 함수와 편집 화면의 배경 격자 |
-| OSNAP | 일부 | 공정·배치 | M | 1 | 네 방향 연결점만. 끝점·중간점·중심·교차점·수직점 |
-| ORTHO, POLAR | 없음 | 배치 | S | 1 | |
-| 좌표·길이·각도 입력 | 없음 | 배치 | M | 1 | `x,y`, `@dx,dy`, `@길이<각도` |
+| OSNAP | 있음 | 공정·배치 | M | 1 | |
+| ORTHO, POLAR | 있음 | 배치 | S | 1 | |
+| 좌표·길이·각도 입력 | 있음 | 배치 | M | 1 | `x,y`, `@dx,dy`, `@길이<각도` |
 | SELECT | 일부 | 공정·배치 | S | 1 | 클릭과 걸침 상자. 완전히 든 것만 고르는 창 선택이 없다 |
 | UNDO, REDO | 있음 | 공정·배치 | - | - | |
 | ZOOM, PAN | 일부 | 공정·배치 | S | 1 | 카메라 계산만. 전체 보기(ZOOM E)가 없다 |
@@ -75,8 +76,8 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 
 | 명령 | 지금 | 쓰임 | 크기 | 단계 | 비고 |
 |---|---|---|---|---|---|
-| DIMLINEAR, DIMALIGNED | 없음 | 배치 | M | 1 | |
-| DIMRADIUS, DIMANGULAR | 없음 | 배치 | M | 2 | |
+| DIMLINEAR, DIMALIGNED | 있음 | 배치 | M | 1 | 재는 도형을 따라가지 않는다 |
+| DIMRADIUS, DIMANGULAR | 있음 | 배치 | M | 2 | |
 | LEADER | 없음 | 배치 | S | 2 | |
 | BLOCK, INSERT, ATTDEF | 없음 | 공정·배치 | L | 3 | 설비 심볼과 속성 |
 | DXFOUT | 없음 | 배치 | M | 3 | |
@@ -142,7 +143,9 @@ FlowMat은 문서를 자기 어댑터(`editorDocumentBackendAdapter`)와 서버�
 | 문서 | `layers` | `{id, name: 빈 문자열 아님, visible, locked: 참·거짓, color?: 문자열, lineType?: 'solid'\|'dashed'\|'dotted', lineWeight?: 0 이상 mm}` 목록, 선택 |
 | 요소 | `layerId` | 문자열 또는 null, 선택 |
 | 요소 | `byLayer` | `{color?, lineType?, lineWeight?: 참·거짓}`, 선택 |
-| 요소 종류 | `dimension` | `kind: 'linear'\|'aligned'`, `axis?: 'horizontal'\|'vertical'`(linear만), `from`, `to: {x, y}`, `offset: 수`, `text?: 문자열`, `precision?: 0 이상 수` |
+| 요소 종류 | `dimension` | `kind: 'linear'\|'aligned'\|'radius'\|'angular'`, `axis?: 'horizontal'\|'vertical'`(linear만), `vertex?: {x, y}`(angular만), `from`, `to: {x, y}`, `offset: 수`, `text?: 문자열`, `precision?: 0 이상 수` |
+| 요소 종류 | `polyline` | `points: {x, y, bulge?: 수}` 2개 이상, `closed`, `style`은 다각형과 같음 |
+| 닫힌 도형 스타일 | `style.hatch` | `{pattern: 'lines'\|'cross', angle: 수, spacing: 0보다 큰 수, color?: 문자열}`, 선택 |
 | 치수 스타일 | `style` | `{stroke, color, fontFamily: 문자열, strokeWidth, fontSize: 0 이상, strokeStyle, opacity: 0~1}` |
 
 서버가 모르는 필드도 잃지 않으려면 문서와 요소에 그대로 담아 돌려주는 자리(JSON)를 두는 것이 좋다. 요소 단위 변경

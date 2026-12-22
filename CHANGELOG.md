@@ -27,3 +27,5 @@
 - Edit commands on the surface: `useModifyTool`, and `startModify`, `modifyAt`, `modifyTyped` in the core.
 - Radius and angular dimensions.
 - `useDimensionTool`; `startDimension`, `dimensionAt` and `dimensionPreview` in the core.
+- `style.hatch` (lines or crossed lines) on closed shapes, on screen and in SVG export. A hatched document is written with
+  `schemaVersion` 2.
