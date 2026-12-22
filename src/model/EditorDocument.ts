@@ -22,7 +22,8 @@ export function requiredSchemaVersion(doc: EditorDocument): number {
     doc.drawingScale !== undefined ||
     (doc.layers?.length ?? 0) > 0 ||
     doc.elements.some(
-      (element) => element.type === 'dimension' || element.layerId != null || element.byLayer !== undefined,
+      (element) =>
+        element.type === 'dimension' || element.type === 'polyline' || element.layerId != null || element.byLayer !== undefined,
     )
   return drafting ? EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION : EDITOR_DOCUMENT_SCHEMA_VERSION
 }

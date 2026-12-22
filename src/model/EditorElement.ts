@@ -1,7 +1,8 @@
+import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted'
 
@@ -134,6 +135,14 @@ export interface DimensionElement extends BaseElement {
   style: DimensionStyle
 }
 
+/** A run of straight and arc segments. */
+export interface PolylineElement extends BaseElement {
+  type: 'polyline'
+  points: readonly PolylineVertex[]
+  closed: boolean
+  style: ShapeStyle
+}
+
 export type EditorElement =
   | RectangleElement
   | EllipseElement
@@ -143,6 +152,7 @@ export type EditorElement =
   | TextElement
   | GroupElement
   | DimensionElement
+  | PolylineElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',

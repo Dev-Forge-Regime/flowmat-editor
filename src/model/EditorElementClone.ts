@@ -16,6 +16,7 @@ export function cloneEditorElement(
     case 'text':
       return { ...element, id, x: element.x + offset.x, y: element.y + offset.y, order, parentId: null }
     case 'polygon':
+    case 'polyline':
       return {
         ...element,
         id,

@@ -1,3 +1,13 @@
+import {
+  arcContainsAngle,
+  arcFromBulge,
+  distanceToArc,
+  intersectArcs,
+  intersectSegmentArc,
+  pointOnArc,
+  type Arc,
+  type PolylineVertex,
+} from '../geometry/Arc'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorElement } from '../model/EditorElement'
@@ -24,14 +34,12 @@ export interface ObjectSnapOptions {
   excludeIds?: readonly ElementId[]
 }
 
+/** One piece of an outline, straight or an arc, on the canvas. */
 interface Segment {
   a: Vec2
   b: Vec2
+  arc: Arc | null
   id: ElementId
-  /** Position along its element, to tell neighbouring segments apart. */
-  index: number
-  /** Number of segments of a closed outline, whose last one neighbours the first; 0 for an open one. */
-  ring: number
 }
 
 interface Ellipse {
@@ -114,22 +122,30 @@ export function findObjectSnap(
     for (let index = 0; index < count; index += 1) {
       const a = points[index]
       const b = points[(index + 1) % points.length]
-      if (outline.corners) offer('midpoint', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, element.id)
+      // Placing only moves and turns, which leaves a bulge as it is.
+      const arc = arcFromBulge(a, b, outline.points[index].bulge)
+      if (arc) offer('center', arc.center, element.id)
+      if (outline.corners) offer('midpoint', arc ? pointOnArc(arc, 0.5) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, element.id)
       if (from) {
-        const foot = perpendicularFoot(a, b, from)
-        if (foot) offer('perpendicular', foot, element.id)
+        for (const foot of arc ? arcFeet(arc, from) : [perpendicularFoot(a, b, from)]) {
+          if (foot) offer('perpendicular', foot, element.id)
+        }
       }
-      if (distanceToSegment(cursor, a, b) <= radius) nearSegments.push({ a, b, id: element.id, index, ring: outline.closed ? count : 0 })
+      const distance = arc ? distanceToArc(cursor, arc) : distanceToSegment(cursor, a, b)
+      if (distance <= radius) nearSegments.push({ a, b, arc, id: element.id })
     }
   }
 
   if (wanted.has('intersection')) {
     nearSegments.forEach((first, position) => {
       for (const second of nearSegments.slice(position + 1)) {
-        if (areNeighbours(first, second)) continue
-        const point = intersectSegments(first.a, first.b, second.a, second.b)
-        if (point) offer('intersection', point, ...new Set([first.id, second.id]))
+        for (const point of intersect(first, second)) {
+          // Where two pieces of one element merely join is not an intersection.
+          if (first.id === second.id && isSharedEnd(first, second, point)) continue
+          offer('intersection', point, ...new Set([first.id, second.id]))
+        }
       }
+      if (first.arc) return
       for (const ellipse of ellipses) {
         for (const point of intersectSegmentEllipse(first, ellipse)) offer('intersection', point, first.id, ellipse.id)
       }
@@ -145,7 +161,7 @@ export function findObjectSnap(
  * The straight edges of an element, in local coordinates. `corners` says every vertex and edge middle is a snap point;
  * a freehand stroke only offers its two ends.
  */
-function getOutline(element: EditorElement): { points: readonly Vec2[]; closed: boolean; corners: boolean; center?: Vec2 } | null {
+function getOutline(element: EditorElement): { points: readonly PolylineVertex[]; closed: boolean; corners: boolean; center?: Vec2 } | null {
   switch (element.type) {
     case 'rectangle': {
       const { width, height } = element
@@ -167,6 +183,8 @@ function getOutline(element: EditorElement): { points: readonly Vec2[]; closed: 
         center: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
       }
     }
+    case 'polyline':
+      return { points: element.points, closed: element.closed, corners: true }
     case 'line':
       return { points: [element.start, element.end], closed: false, corners: true }
     case 'freehand':
@@ -176,10 +194,28 @@ function getOutline(element: EditorElement): { points: readonly Vec2[]; closed: 
   }
 }
 
-function areNeighbours(first: Segment, second: Segment): boolean {
-  if (first.id !== second.id) return false
-  const gap = Math.abs(first.index - second.index)
-  return gap <= 1 || (first.ring > 0 && gap === first.ring - 1)
+function intersect(first: Segment, second: Segment): Vec2[] {
+  if (first.arc && second.arc) return intersectArcs(first.arc, second.arc)
+  if (first.arc) return intersectSegmentArc(second.a, second.b, first.arc)
+  if (second.arc) return intersectSegmentArc(first.a, first.b, second.arc)
+  const point = intersectSegments(first.a, first.b, second.a, second.b)
+  return point ? [point] : []
+}
+
+function isSharedEnd(first: Segment, second: Segment, point: Vec2): boolean {
+  const slack = 1e-7 * Math.hypot(first.b.x - first.a.x, first.b.y - first.a.y)
+  const at = (end: Vec2) => Math.hypot(end.x - point.x, end.y - point.y) <= slack
+  return [first.a, first.b].some(at) && [second.a, second.b].some(at)
+}
+
+function arcFeet(arc: Arc, from: Vec2): Vec2[] {
+  const angle = Math.atan2(from.y - arc.center.y, from.x - arc.center.x)
+  return [angle, angle + Math.PI]
+    .filter((direction) => arcContainsAngle(arc, direction))
+    .map((direction) => ({
+      x: arc.center.x + arc.radius * Math.cos(direction),
+      y: arc.center.y + arc.radius * Math.sin(direction),
+    }))
 }
 
 /** How far outside a segment's ends, as a share of its length, still counts as on it. */

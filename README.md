@@ -72,6 +72,12 @@ const tool = useLineTool({ document, ortho, onSegment: ({ start, end }) => addLi
 Each click or typed point ends a segment and starts the next, until Escape in the field (`cancel`). The pointer snaps to
 objects first, then follows ortho or polar tracking, then the grid; `resolveDrawingPoint` does the same without React.
 
+## Polylines and arcs
+
+`createPolylineElement({ id, points, closed })` draws straight and arc segments: a vertex's `bulge` (as in DXF: the
+tangent of a quarter of the arc's angle, positive counterclockwise on screen) curves the segment after it.
+`createArcElement({ id, start, through, end })` makes a single arc. Uneven resizing keeps arcs circular.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

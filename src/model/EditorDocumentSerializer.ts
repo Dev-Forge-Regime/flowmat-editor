@@ -222,6 +222,16 @@ function readElement(value: unknown): EditorElement {
         style: readDimensionStyle(record, 'style'),
       }
     }
+    case 'polyline': {
+      const points = readPoints(record, 'points')
+      if (points.length < 2) {
+        throw new Error('PolylineElement requires at least 2 points.')
+      }
+      for (const point of points as unknown as Record<string, unknown>[]) {
+        if (point.bulge !== undefined) readNumber(point, 'bulge')
+      }
+      return { ...base, type, points, closed: readBoolean(record, 'closed'), style: readShapeStyle(record, 'style') }
+    }
     case 'group':
       return { ...base, type, childIds: readArray(record, 'childIds').map((id) => toElementId(readStringValue(id, 'childIds[]'))) }
   }
@@ -237,7 +247,8 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'freehand' ||
     type === 'text' ||
     type === 'group' ||
-    type === 'dimension'
+    type === 'dimension' ||
+    type === 'polyline'
   ) {
     return type
   }
