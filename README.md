@@ -110,6 +110,18 @@ const { dxf, notes } = toDxf(document) // R12 ASCII, in the document's units
 Layers keep their names (made safe for DXF); colours become the nearest of the nine standard ones. Dimensions are written
 as lines, arrowheads and text. `notes` lists what was approximated (uneven ellipses) or left out (hatching).
 
+## The editor in one component
+
+```tsx
+import { DraftingEditor } from '@dev-forge-regime/flowmat-editor/react'
+
+const [document, setDocument] = useState(createEmptyEditorDocument)
+<DraftingEditor document={document} onChange={setDocument} />
+```
+
+Tool buttons, selection (click, Shift-click, box), previews, typed input, dimensions, erase and undo/redo (Ctrl+Z,
+Ctrl+Y). `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
