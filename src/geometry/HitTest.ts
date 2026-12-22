@@ -1,9 +1,10 @@
 import { getElementBounds } from './Bounds'
+import { getElementPath } from '../edit/Path'
 import { distanceToArc, getPolylineSegments, pointOnArc } from './Arc'
 import { containsPointInBox } from './Box2'
 import { getDimensionGeometry } from './Dimension'
 import type { Vec2 } from './Vec2'
-import type { EditorElement, LineElement } from '../model/EditorElement'
+import type { EditorElement, LineElement, RectangleElement, ShapeStyle } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
 export interface HitTestOptions {
@@ -20,16 +21,22 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
 
   switch (element.type) {
     case 'rectangle':
+      return isHollow(element.style)
+        ? hitTestOutline(element, localPoint, tolerance)
+        : containsPointInBox({ x: 0, y: 0, width: element.width, height: element.height }, localPoint)
     case 'text':
     case 'group':
     case 'insert':
       return containsPointInBox({ x: 0, y: 0, width: element.width, height: element.height }, localPoint)
     case 'ellipse':
-      return hitTestEllipse(element.width, element.height, localPoint)
-    case 'polygon':
-      return element.closed
-        ? hitTestClosedPolygon(element.points, localPoint)
-        : hitTestPolyline(element.points, localPoint, tolerance)
+      return isHollow(element.style)
+        ? hitTestEllipseOutline(element.width, element.height, localPoint, tolerance)
+        : hitTestEllipse(element.width, element.height, localPoint)
+    case 'polygon': {
+      if (element.closed && !isHollow(element.style)) return hitTestClosedPolygon(element.points, localPoint)
+      const outline = element.closed ? [...element.points, ...element.points.slice(0, 1)] : element.points
+      return hitTestPolyline(outline, localPoint, tolerance)
+    }
     case 'line':
       return hitTestLine(element, localPoint, tolerance)
     case 'dimension': {
@@ -45,7 +52,7 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
       const near = segments.some(
         ({ start, end, arc }) => (arc ? distanceToArc(localPoint, arc) : distanceToSegment(localPoint, start, end)) <= tolerance,
       )
-      if (near || !element.closed || element.style.fill === 'none') return near
+      if (near || !element.closed || isHollow(element.style)) return near
       // A filled outline is hit inside too; arcs are followed by short chords.
       const outline = segments.flatMap(({ start, arc }) =>
         arc ? Array.from({ length: 16 }, (_, index) => pointOnArc(arc, index / 16)) : [start],
@@ -62,7 +69,8 @@ export function findTopmostElementAtPoint(
   point: Vec2,
   options: HitTestOptions = {},
 ): EditorElement | null {
-  const ordered = [...elements].sort((a, b) => b.order - a.order)
+  // Of two with the same order the later one is drawn on top, so it is looked at first.
+  const ordered = [...elements].reverse().sort((a, b) => b.order - a.order)
   return ordered.find((element) => hitTestElement(element, point, options)) ?? null
 }
 
@@ -72,6 +80,31 @@ export function findTopmostElementIdAtPoint(
   options: HitTestOptions = {},
 ): ElementId | null {
   return findTopmostElementAtPoint(elements, point, options)?.id ?? null
+}
+
+/** A shape with no fill and no hatch is only its outline: what lies inside it can be picked. */
+function isHollow(style: ShapeStyle): boolean {
+  return (style.fill === 'none' || style.fill === 'transparent') && !style.hatch
+}
+
+/** Near a rectangle's outline, rounded corners included. */
+function hitTestOutline(element: RectangleElement, local: Vec2, tolerance: number): boolean {
+  const path = getElementPath({ ...element, x: 0, y: 0, rotation: 0 })!
+  return getPolylineSegments(path.points, path.closed).some(
+    ({ start, end, arc }) => (arc ? distanceToArc(local, arc) : distanceToSegment(local, start, end)) <= tolerance,
+  )
+}
+
+/** Uneven ellipses are followed by short chords. */
+function hitTestEllipseOutline(width: number, height: number, point: Vec2, tolerance: number): boolean {
+  const rx = width / 2
+  const ry = height / 2
+  if (rx === ry) return Math.abs(Math.hypot(point.x - rx, point.y - ry) - rx) <= tolerance
+  const outline = Array.from({ length: 97 }, (_, index) => {
+    const angle = (index / 96) * 2 * Math.PI
+    return { x: rx + rx * Math.cos(angle), y: ry + ry * Math.sin(angle) }
+  })
+  return hitTestPolyline(outline, point, tolerance)
 }
 
 function toLocalPoint(element: EditorElement, point: Vec2): Vec2 {

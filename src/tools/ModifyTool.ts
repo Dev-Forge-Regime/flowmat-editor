@@ -4,7 +4,6 @@ import { arrayPolar, mirrorElements, rotateElementsAbout, scaleElementsAbout } f
 import { breakElement, extendElement, trimElement } from '../edit/Trim'
 import { stretchElements } from '../edit/Stretch'
 import { normalizeBox } from '../geometry/Box2'
-import { findTopmostElementAtPoint } from '../geometry/HitTest'
 import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
 import { parseLength, parsePointInput } from '../input/PointInput'
@@ -12,7 +11,7 @@ import { recomputeBoundLines } from '../model/ConnectorSync'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement, ElementBinding } from '../model/EditorElement'
 import { cloneEditorElement } from '../model/EditorElementClone'
-import { getDrawnElements } from '../model/Block'
+import { getDrawnElements, pickElement } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import { createElementId, type ElementId } from '../model/ElementId'
 
@@ -336,8 +335,7 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
     return { state: finished(state), document: next }
   }
 
-  const hit = findTopmostElementAtPoint(editable(document), point, { tolerance })
-  const target = hit && byId(hit.id)
+  const target = pickElement(document, point, tolerance)
   if (!target) return unchanged
   const replace = (made: readonly EditorElement[]): EditorDocument => ({
     ...document,
