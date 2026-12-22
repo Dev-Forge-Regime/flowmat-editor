@@ -127,7 +127,8 @@ width. `labels` and `prompt` replace the English texts. A document that arrives 
 ## Blocks
 
 `document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,
-`scale`, `rotation` and optional `attributes`. `makeBlock` turns elements into one, `createInsertElement` places it and
+`scale`, `rotation`, optional `mirrored` (flipped left to right before the turn; text stays readable) and optional
+`attributes`. `makeBlock` turns elements into one, `createInsertElement` places it and
 `explodeInsert` takes it apart. A block may hold other blocks but not itself; an insert whose block is missing is drawn as
 a crossed box. `DraftingEditor` places blocks and generic built-in symbols (`createSymbolBlock`: tank, pump, valve,
 motor, conveyor, workbench, rack, column, door), makes blocks from a selection, explodes them and edits attributes.
@@ -142,7 +143,7 @@ const { document, skipped } = fromDxf(decodeDxf(bytes)) // throws for a broken o
 
 Reads ASCII DXF: lines, circles, arcs, full ellipses, polylines, text and MTEXT (one element per line), blocks with
 their inserts and attributes, layers and units. `skipped` counts the rest by type (dimensions, hatches, splines,
-mirrored or unevenly scaled inserts and so on). Limits default to 30 million characters, 50,000 entities and 16 levels of
+unevenly scaled inserts and so on). Limits default to 30 million characters, 50,000 entities and 16 levels of
 blocks. `DraftingEditor` has an Open DXF button.
 
 ## Print to scale

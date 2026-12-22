@@ -146,7 +146,7 @@ FlowMat은 문서를 자기 어댑터(`editorDocumentBackendAdapter`)와 서버�
 | 요소 종류 | `dimension` | `kind: 'linear'\|'aligned'\|'radius'\|'angular'`, `axis?: 'horizontal'\|'vertical'`(linear만), `vertex?: {x, y}`(angular만), `from`, `to: {x, y}`, `offset: 수`, `text?: 문자열`, `precision?: 0 이상 수` |
 | 요소 종류 | `polyline` | `points: {x, y, bulge?: 수}` 2개 이상, `closed`, `style`은 다각형과 같음 |
 | 문서 | `blocks` | `{id, name, base: {x, y}, elements}` 목록, 선택. 안의 좌표는 놓인 상자의 왼쪽 위가 원점 |
-| 요소 종류 | `insert` | `blockId`, `scale`(0보다 큼), `attributes?: {이름: 문자열}`. `x, y, width, height`는 놓인 상자 |
+| 요소 종류 | `insert` | `blockId`, `scale`(0보다 큼), `mirrored?: 참`(상자 가운데 세로축으로 뒤집은 뒤 회전), `attributes?: {이름: 문자열}`. `x, y, width, height`는 놓인 상자 |
 | 선이 있는 요소의 스타일 | `style.lineWeight`, `style.strokeStyle` | 0 이상 mm(선택), `'dashdot'` 추가 |
 | 닫힌 도형 스타일 | `style.hatch` | `{pattern: 'lines'\|'cross', angle: 수, spacing: 0보다 큰 수, color?: 문자열}`, 선택 |
 | 치수 스타일 | `style` | `{stroke, color, fontFamily: 문자열, strokeWidth, fontSize: 0 이상, strokeStyle, opacity: 0~1}` |

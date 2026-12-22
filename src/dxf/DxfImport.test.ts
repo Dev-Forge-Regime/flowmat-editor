@@ -75,11 +75,11 @@ describe('fromDxf', () => {
         0, 'INSERT', 2, 'desk', 10, 100, 20, 50, 41, 2, 42, 2, 50, 90, 66, 1,
         0, 'ATTRIB', 2, 'NUMBER', 1, 'D-7', 10, 100, 20, 50, 40, 2,
         0, 'SEQEND',
-        0, 'INSERT', 2, 'DESK', 10, 0, 20, 0, 41, -1, 42, 1,
+        0, 'INSERT', 2, 'DESK', 10, 0, 20, 0, 41, -1, 42, 2,
         0, 'INSERT', 2, 'NOPE', 10, 0, 20, 0,
       ],
     }))
-    expect(skipped).toEqual({ 'INSERT (mirrored or uneven scale)': 1, 'INSERT (no readable block)': 1 })
+    expect(skipped).toEqual({ 'INSERT (uneven scale)': 1, 'INSERT (no readable block)': 1 })
     expect(document.blocks).toHaveLength(1)
     const insert = document.elements[0] as InsertElement
     expect(insert).toMatchObject({ type: 'insert', scale: 2, attributes: { NUMBER: 'D-7' } })
@@ -87,6 +87,26 @@ describe('fromDxf', () => {
     const [long, short] = getDrawnElements(document)
     expect(points(long)).toEqual([[100, -50], [100, -70]])
     expect(points(short)).toEqual([[100, -50], [90, -50]])
+  })
+
+  it('reads mirrored inserts, whichever axis or extrusion says so', () => {
+    const desk = [0, 'BLOCK', 2, 'D', 10, 0, 20, 0, 0, 'LINE', 11, 10, 0, 'LINE', 11, 0, 21, 5, 0, 'ENDBLK']
+    const ends = (...codes: (string | number)[]) => {
+      const { document, blockBytes } = read(dxf({ BLOCKS: desk, ENTITIES: [0, 'INSERT', 2, 'D', 10, 100, 20, 0, ...codes] }))
+      expect(blockBytes).toBeGreaterThan(100)
+      const [long, short] = getDrawnElements(document)
+      // The far end of each arm, from the insertion point at (100, 0).
+      return [long, short].map((element) => points(element).find(([x, y]) => x !== 100 || y !== 0))
+    }
+    expect(ends()).toEqual([[110, 0], [100, -5]])
+    expect(ends(41, -1)).toEqual([[90, 0], [100, -5]])
+    expect(ends(42, -1)).toEqual([[110, 0], [100, 5]])
+    expect(ends(41, -1, 42, -1)).toEqual([[90, 0], [100, 5]])
+    // A quarter turn counterclockwise, after mirroring.
+    expect(ends(41, -1, 50, 90)).toEqual([[100, 10], [95, 0]])
+    // Drawn from below: x runs the other way, the insertion point with it.
+    const below = read(dxf({ BLOCKS: desk, ENTITIES: [0, 'INSERT', 2, 'D', 10, -100, 20, 0, 230, -1] })).document
+    expect(points(getDrawnElements(below)[0])).toEqual(expect.arrayContaining([[90, 0]]))
   })
 
   it('counts what it does not read', () => {

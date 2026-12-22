@@ -31,29 +31,69 @@ export function getBlockById(blocks: readonly BlockDefinition[] | undefined, id:
   return blocks?.find((block) => block.id === id)
 }
 
-/** The first block that holds itself, directly or through others, or null. Also null-safe for missing blocks. */
+/**
+ * A block that holds itself, directly or through others, or starts a chain of more than `MAX_BLOCK_DEPTH` blocks; null when
+ * there is none. Whether there is one does not depend on the order of the blocks. Missing blocks count for nothing.
+ */
 export function findBlockCycle(blocks: readonly BlockDefinition[]): string | null {
   const byId = new Map(blocks.map((block) => [block.id, block]))
-  const safe = new Set<string>()
+  /** The longest chain of blocks starting at each one already looked at. */
+  const heights = new Map<string, number>()
   const open = new Set<string>()
-  const walk = (id: string, depth: number): string | null => {
-    if (safe.has(id)) return null
-    if (open.has(id) || depth > MAX_BLOCK_DEPTH) return id
+  let offending: string | null = null
+
+  const height = (id: string): number => {
+    const known = heights.get(id)
+    if (known !== undefined) return known
+    const block = byId.get(id)
+    if (!block || offending !== null) return 0
+    // Open already: it holds itself. More open than the limit: too deep, and no need to walk on.
+    if (open.has(id) || open.size >= MAX_BLOCK_DEPTH) {
+      offending = id
+      return 0
+    }
     open.add(id)
-    for (const element of byId.get(id)?.elements ?? []) {
-      if (element.type !== 'insert') continue
-      const found = walk(element.blockId, depth + 1)
-      if (found !== null) return found
+    let below = 0
+    for (const element of block.elements) {
+      if (element.type === 'insert') below = Math.max(below, height(element.blockId))
     }
     open.delete(id)
-    safe.add(id)
-    return null
+    heights.set(id, below + 1)
+    if (below + 1 > MAX_BLOCK_DEPTH && offending === null) offending = id
+    return below + 1
   }
+
   for (const block of blocks) {
-    const found = walk(block.id, 1)
-    if (found !== null) return found
+    height(block.id)
+    if (offending !== null) return offending
   }
   return null
+}
+
+/** Where a point of an insert's block, already scaled, lands on the canvas. */
+function placeInBox(insert: Pick<InsertElement, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'mirrored'>): (point: Vec2) => Vec2 {
+  const place = toCanvasPoint(insert)
+  return insert.mirrored ? (point) => place({ x: insert.width - point.x, y: point.y }) : place
+}
+
+/** The elements of an insert's block where the insert puts them. */
+function placeBlock(insert: InsertElement, elements: readonly EditorElement[]): EditorElement[] {
+  const scale = Number.isFinite(insert.scale) && insert.scale > 0 ? insert.scale : 1
+  const place = placeInBox(insert)
+  const placed = placeElements(elements, {
+    map: (point) => place({ x: point.x * scale, y: point.y * scale }),
+    // Flipping left to right is flipping top to bottom and turning half round.
+    turn: (rotation) => (insert.mirrored ? insert.rotation + 180 - rotation : insert.rotation + rotation),
+    scale,
+    mirrored: insert.mirrored === true,
+  })
+  if (!insert.mirrored) return placed
+  // A symbol flips whole, hatching included.
+  return placed.map((element) =>
+    'style' in element && 'hatch' in element.style && element.style.hatch
+      ? ({ ...element, style: { ...element.style, hatch: { ...element.style.hatch, angle: -element.style.hatch.angle } } } as EditorElement)
+      : element,
+  )
 }
 
 /**
@@ -83,14 +123,7 @@ export function explodeInserts(
       .flatMap((child) => expand(child, inner))
       .slice(0, Math.max(0, budget.left))
     budget.left -= children.length
-    const scale = Number.isFinite(element.scale) && element.scale > 0 ? element.scale : 1
-    const place = toCanvasPoint(element)
-    return placeElements(children, {
-      map: (point) => place({ x: point.x * scale, y: point.y * scale }),
-      turn: (rotation) => rotation + element.rotation,
-      scale,
-      mirrored: false,
-    }).map((child) => ({
+    return placeBlock(element, children).map((child) => ({
       ...child,
       id: element.id,
       order: element.order,
@@ -168,6 +201,7 @@ export interface InsertOptions {
   scale?: number
   rotation?: number
   attributes?: Readonly<Record<string, string>>
+  mirrored?: boolean
   order?: number
   layerId?: string | null
 }
@@ -184,13 +218,17 @@ export function createInsertElement(
   const width = Math.max(0, box.x + box.width) * scale
   const height = Math.max(0, box.y + box.height) * scale
   // The turn is about the box's middle, so find the corner that leaves the base point where it was asked for.
-  const turned = toCanvasPoint({ x: 0, y: 0, width, height, rotation })({ x: block.base.x * scale, y: block.base.y * scale })
+  const turned = placeInBox({ x: 0, y: 0, width, height, rotation, mirrored: options.mirrored })({
+    x: block.base.x * scale,
+    y: block.base.y * scale,
+  })
   return {
     id: options.id,
     type: 'insert',
     blockId: block.id,
     scale,
     ...(options.attributes ? { attributes: { ...options.attributes } } : null),
+    ...(options.mirrored ? { mirrored: true } : null),
     x: options.at.x - turned.x,
     y: options.at.y - turned.y,
     width,
@@ -207,7 +245,7 @@ export function createInsertElement(
 
 /** Where an insert's base point is on the canvas. */
 export function getInsertionPoint(element: InsertElement, block: BlockDefinition): Vec2 {
-  return toCanvasPoint(element)({ x: block.base.x * element.scale, y: block.base.y * element.scale })
+  return placeInBox(element)({ x: block.base.x * element.scale, y: block.base.y * element.scale })
 }
 
 /** BLOCK: makes the chosen elements into a definition and puts one insert of it where they were. */
@@ -264,16 +302,9 @@ export function explodeInsert(document: EditorDocument, id: ElementId): { docume
   const block = getBlockById(document.blocks, insert.blockId)
   if (!block) return null
 
-  const scale = insert.scale
-  const place = toCanvasPoint(insert)
   let sequence = Math.max(1, document.nextElementSeq)
   const taken = new Set(document.elements.map((element) => element.id))
-  const placed = placeElements(block.elements, {
-    map: (point) => place({ x: point.x * scale, y: point.y * scale }),
-    turn: (rotation) => rotation + insert.rotation,
-    scale,
-    mirrored: false,
-  }).map((child) => {
+  const placed = placeBlock(insert, block.elements).map((child) => {
     while (taken.has(createElementId(sequence, 'shape'))) sequence += 1
     const childId = createElementId(sequence, 'shape')
     taken.add(childId)

@@ -53,3 +53,5 @@
   anywhere inside). Of two elements with the same `order`, the one drawn on top is picked.
 - `DraftingEditor`: Enter finishes and `a`, `l`, `c` work with the focus on the drawing; the toolbar is in named groups and
   fields show only when they apply. `pickElement` picks a block by what it draws.
+- `insert.mirrored`: MIRROR now flips a block; DXF import reads mirrored inserts. `fromDxf` also returns `blockBytes`.
+- Fix: whether blocks nest too deep no longer depends on their order.
