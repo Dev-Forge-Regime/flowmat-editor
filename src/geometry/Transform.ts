@@ -2,6 +2,7 @@ import type { Vec2 } from './Vec2'
 import { createLineElement } from '../elements/LineElement'
 import type { EditorElement } from '../model/EditorElement'
 import type { DimensionElement, LineElement } from '../model/EditorElement'
+import { getPolylineBounds } from './Arc'
 import { getElementBounds } from './Bounds'
 import { boxCenter, boxFromPoints, normalizeBox, type Box2 } from './Box2'
 import { getDimensionLine } from './Dimension'
@@ -65,6 +66,19 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         height: nextBox.height,
         points: element.points.map((point) => ({ x: point.x * widthScale, y: point.y * heightScale })),
       } as T
+    case 'polyline': {
+      // Arcs stay circular: a bulge is kept, so uneven scaling changes an arc's radius rather than making an ellipse.
+      const points = element.points.map((point) => ({ ...point, x: point.x * widthScale, y: point.y * heightScale }))
+      const bounds = getPolylineBounds(points, element.closed)
+      return {
+        ...element,
+        x: nextBox.x,
+        y: nextBox.y,
+        width: bounds.width,
+        height: bounds.height,
+        points: points.map((point) => ({ ...point, x: point.x - bounds.x, y: point.y - bounds.y })),
+      } as T
+    }
     case 'dimension':
       return resizeDimension(element, nextBox, widthScale, heightScale) as T
     case 'line':

@@ -1,4 +1,5 @@
 import { unionBoxes, type Box2 } from '../../geometry/Box2'
+import { getPolylineSegments, pointOnArc } from '../../geometry/Arc'
 import { getDimensionGeometry } from '../../geometry/Dimension'
 import { toCanvasPoint } from '../../geometry/Placement'
 import type { Vec2 } from '../../geometry/Vec2'
@@ -187,6 +188,13 @@ function toDrawableElement(element: EditorElement): EditorElement {
       return { ...element, ...base, style: drawableStroke(element.style, 'fill') }
     case 'polygon':
       return { ...element, ...base, points: (element.points ?? []).map(point), style: drawableStroke(element.style, 'fill') }
+    case 'polyline':
+      return {
+        ...element,
+        ...base,
+        points: (element.points ?? []).map((vertex) => ({ ...point(vertex), bulge: finite(vertex?.bulge) })),
+        style: drawableStroke(element.style, 'fill'),
+      }
     case 'line':
       return { ...element, ...base, start: point(element.start), end: point(element.end), style: drawableStroke(element.style) }
     case 'freehand':
@@ -277,6 +285,15 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
     case 'polygon':
       // A mitred corner reaches at most four half stroke widths (the default miter limit).
       return around(element.points, strokeReach(element.style) * 4)
+    case 'polyline': {
+      if (element.points.length < 2) return null
+      const half = strokeReach(element.style)
+      const outline = getPolylineSegments(element.points, element.closed).flatMap(({ start, end, arc }) =>
+        // Short chords along an arc are enough for a box, and they turn with the element.
+        arc ? Array.from({ length: 33 }, (_, index) => pointOnArc(arc, index / 32)) : [start, end],
+      )
+      return around(outline, half)
+    }
     case 'line':
     case 'freehand': {
       const points = element.type === 'line' ? [element.start, element.end] : element.points

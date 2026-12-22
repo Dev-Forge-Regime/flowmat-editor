@@ -1,6 +1,6 @@
 import { getDimensionGeometry } from '../../geometry/Dimension'
 import type { DimensionElement, EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
-import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints } from './SvgRenderer'
+import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
  * What one element draws, independent of who draws it. The React binding renders it on screen and the SVG export writes
@@ -57,6 +57,16 @@ export function getSvgElementShape(element: EditorElement): SvgShape | null {
       }
     case 'polygon':
       return { tag: 'polygon', attrs: { points: pointsToSvgPoints(element.points), ...shapeStyleAttrs(element.style) } }
+    case 'polyline':
+      return {
+        tag: 'path',
+        attrs: {
+          d: polylineToPath(element.points, element.closed),
+          ...shapeStyleAttrs(element.style),
+          strokeLinejoin: 'round',
+          strokeLinecap: 'round',
+        },
+      }
     case 'line':
       return {
         tag: 'line',

@@ -17,3 +17,5 @@
 - Line tool: `useLineTool`, `SnapMarker`, `PointInputField`; `resolveDrawingPoint` and `placeLinePoint` in the core.
   `SvgEditorSurface` takes `children`.
 - Fix: `SvgEditorSurface` pointer positions are right when its size differs from `width` × `height`.
+- New element type `polyline` with arc segments (`createPolylineElement`, `createArcElement`, `Arc` geometry), with
+  drawing, export, hit testing and object snap.

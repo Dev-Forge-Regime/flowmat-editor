@@ -1,4 +1,5 @@
 import { getElementBounds } from './Bounds'
+import { distanceToArc, getPolylineSegments, pointOnArc } from './Arc'
 import { containsPointInBox } from './Box2'
 import { getDimensionGeometry } from './Dimension'
 import type { Vec2 } from './Vec2'
@@ -36,6 +37,18 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
         [line, ...extensions].some(([a, b]) => distanceToSegment(localPoint, a, b) <= tolerance) ||
         Math.hypot(localPoint.x - textAt.x, localPoint.y - textAt.y) <= element.style.fontSize
       )
+    }
+    case 'polyline': {
+      const segments = getPolylineSegments(element.points, element.closed)
+      const near = segments.some(
+        ({ start, end, arc }) => (arc ? distanceToArc(localPoint, arc) : distanceToSegment(localPoint, start, end)) <= tolerance,
+      )
+      if (near || !element.closed || element.style.fill === 'none') return near
+      // A filled outline is hit inside too; arcs are followed by short chords.
+      const outline = segments.flatMap(({ start, arc }) =>
+        arc ? Array.from({ length: 16 }, (_, index) => pointOnArc(arc, index / 16)) : [start],
+      )
+      return hitTestClosedPolygon(outline, localPoint)
     }
     case 'freehand':
       return hitTestPolyline(element.points, localPoint, tolerance)

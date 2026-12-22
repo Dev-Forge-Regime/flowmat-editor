@@ -1,4 +1,5 @@
 import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
+import { getPolylineSegments, type PolylineVertex } from '../../geometry/Arc'
 import type { Vec2 } from '../../geometry/Vec2'
 import type { EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
 
@@ -63,4 +64,22 @@ export function getLineMarkerAttrs(
 export function formatNumber(value: number): string {
   if (Object.is(value, -0)) return '0'
   return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+export function polylineToPath(points: readonly PolylineVertex[], closed: boolean): string {
+  const segments = getPolylineSegments(points, closed)
+  if (segments.length === 0) return ''
+  const commands = [`M ${formatNumber(points[0].x)} ${formatNumber(points[0].y)}`]
+  for (const { end, arc } of segments) {
+    const to = `${formatNumber(end.x)} ${formatNumber(end.y)}`
+    if (!arc) {
+      commands.push(`L ${to}`)
+      continue
+    }
+    const radius = formatNumber(arc.radius)
+    const large = Math.abs(arc.sweep) > Math.PI ? 1 : 0
+    commands.push(`A ${radius} ${radius} 0 ${large} ${arc.sweep > 0 ? 1 : 0} ${to}`)
+  }
+  if (closed) commands.push('Z')
+  return commands.join(' ')
 }
