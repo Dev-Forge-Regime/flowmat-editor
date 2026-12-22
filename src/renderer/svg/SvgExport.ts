@@ -4,7 +4,7 @@ import { getDimensionGeometry } from '../../geometry/Dimension'
 import { toCanvasPoint } from '../../geometry/Placement'
 import type { Vec2 } from '../../geometry/Vec2'
 import type { EditorDocument } from '../../model/EditorDocument'
-import { DEFAULT_TEXT_STYLE, type EditorElement } from '../../model/EditorElement'
+import { DEFAULT_TEXT_STYLE, strokeWidthOf, type EditorElement } from '../../model/EditorElement'
 import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
 import { CONNECTOR_ARROW_MARKER_ID, formatNumber, toSvgRenderNodes } from './SvgRenderer'
 import { ARROW_MARKER, getSvgElementShape, toIdPart, type SvgShape } from './SvgShapes'
@@ -252,6 +252,9 @@ function drawableStroke<T extends { stroke: string; strokeWidth: number; opacity
     ...(fill ? { fill: asString(style.fill, 'none') } : null),
     stroke: asString(style.stroke, 'none'),
     strokeWidth: length(style.strokeWidth, 1),
+    ...((style as { lineWeight?: unknown }).lineWeight === undefined
+      ? null
+      : { lineWeight: length((style as { lineWeight?: unknown }).lineWeight) }),
     opacity: opacity(style.opacity),
   }
 }
@@ -310,8 +313,8 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
       if (points.length < 2) return null
       const { style } = element
       const arrows = [
-        ...(style.startArrow === 'arrow' ? arrowCorners(points[0], points[1], style.strokeWidth) : []),
-        ...(style.endArrow === 'arrow' ? arrowCorners(points[points.length - 1], points[points.length - 2], style.strokeWidth) : []),
+        ...(style.startArrow === 'arrow' ? arrowCorners(points[0], points[1], strokeWidthOf(style)) : []),
+        ...(style.endArrow === 'arrow' ? arrowCorners(points[points.length - 1], points[points.length - 2], strokeWidthOf(style)) : []),
       ]
       const line = around(points, strokeReach(style))!
       const heads = around(arrows, 0)
@@ -345,8 +348,8 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
   }
 }
 
-function strokeReach(style: { stroke: string; strokeWidth: number }): number {
-  return style.stroke === 'none' ? 0 : style.strokeWidth / 2
+function strokeReach(style: { stroke: string; strokeWidth: number; lineWeight?: number }): number {
+  return style.stroke === 'none' ? 0 : strokeWidthOf(style) / 2
 }
 
 /** The corners of the arrowhead at `tip` of a segment coming from `from`. */

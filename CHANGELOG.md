@@ -41,3 +41,6 @@
   area (`measureDistance`, `measureElement`), draw order (`bringToFront`, `sendToBack`).
 - STRETCH (`stretchElements`), BREAK (`breakElement`), JOIN (`joinElements`), rectangular and polar arrays in
   `DraftingEditor`.
+- Dash-dot line type (`strokeStyle: 'dashdot'`) and `style.lineWeight` in millimetres, set for a selection with
+  `setLineStyle`. Documents using them are `schemaVersion` 2.
+- Fix: a polygon with `closed: false` is no longer drawn closed, and snapping, editing and export treat it as open.

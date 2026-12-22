@@ -1,6 +1,6 @@
 import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import type { DimensionElement, EditorElement, LineStyle, Hatch, ShapeStyle } from '../../model/EditorElement'
+import { strokeWidthOf, type DimensionElement, EditorElement, LineStyle, Hatch, ShapeStyle } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -8,7 +8,7 @@ import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeD
  * it as text, so both follow the same rules.
  */
 export interface SvgShape {
-  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern'
+  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern' | 'polyline'
   /** Keyed by React prop name. Coordinates are local to the element. */
   attrs: Record<string, string | number | undefined>
   /** Text content, for `text` only. */
@@ -33,8 +33,8 @@ export const ARROW_MARKER = Object.freeze({
 export function getSvgElementShape(element: EditorElement): SvgShape | null {
   const outline = getPlainShape(element)
   const closed =
-    element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'polygon' ||
-    (element.type === 'polyline' && element.closed)
+    element.type === 'rectangle' || element.type === 'ellipse' ||
+    ((element.type === 'polygon' || element.type === 'polyline') && element.closed)
   return outline && closed && element.style.hatch ? hatched(outline, element.style, element.style.hatch) : outline
 }
 
@@ -109,7 +109,11 @@ function getPlainShape(element: EditorElement): SvgShape | null {
         },
       }
     case 'polygon':
-      return { tag: 'polygon', attrs: { points: pointsToSvgPoints(element.points), ...shapeStyleAttrs(element.style) } }
+      return {
+        // An open one is not joined back to its start.
+        tag: element.closed ? 'polygon' : 'polyline',
+        attrs: { points: pointsToSvgPoints(element.points), ...shapeStyleAttrs(element.style) },
+      }
     case 'polyline':
       return {
         tag: 'path',
@@ -162,7 +166,7 @@ function getDimensionShape(element: DimensionElement): SvgShape {
   const { line, arc, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
   const stroke = {
     stroke: style.stroke,
-    strokeWidth: style.strokeWidth,
+    strokeWidth: strokeWidthOf(style),
     strokeDasharray: getShapeStrokeDashArray(style),
     vectorEffect: 'non-scaling-stroke',
   }
@@ -205,7 +209,7 @@ function shapeStyleAttrs(style: ShapeStyle) {
   return {
     fill: style.fill,
     stroke: style.stroke,
-    strokeWidth: style.strokeWidth,
+    strokeWidth: strokeWidthOf(style),
     strokeDasharray: getShapeStrokeDashArray(style),
     opacity: style.opacity,
     vectorEffect: 'non-scaling-stroke',
@@ -215,7 +219,7 @@ function shapeStyleAttrs(style: ShapeStyle) {
 function lineStyleAttrs(style: LineStyle) {
   return {
     stroke: style.stroke,
-    strokeWidth: style.strokeWidth,
+    strokeWidth: strokeWidthOf(style),
     strokeDasharray: getShapeStrokeDashArray(style),
     opacity: style.opacity,
     strokeLinecap: 'round',

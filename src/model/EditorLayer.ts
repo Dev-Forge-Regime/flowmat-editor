@@ -1,5 +1,5 @@
 import type { EditorDocument } from './EditorDocument'
-import type { EditorElement, StrokeStyle } from './EditorElement'
+import { PIXELS_PER_MILLIMETRE, type EditorElement, type StrokeStyle } from './EditorElement'
 import type { ElementId } from './ElementId'
 
 export interface EditorLayer {
@@ -78,9 +78,6 @@ export function applyLayers(
   })
 }
 
-/** CSS pixels in a millimetre. */
-const PIXELS_PER_MILLIMETRE = 96 / 25.4
-
 function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
   const state = { hidden: element.hidden || !layer.visible, locked: element.locked || layer.locked }
   const color = element.byLayer?.color ? layer.color : undefined
@@ -94,12 +91,42 @@ function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
     ...(color === undefined ? null : { stroke: color }),
     ...(element.byLayer?.lineType && layer.lineType !== undefined ? { strokeStyle: layer.lineType } : null),
     ...(element.byLayer?.lineWeight && layer.lineWeight !== undefined
-      ? { strokeWidth: layer.lineWeight * PIXELS_PER_MILLIMETRE }
+      ? { strokeWidth: layer.lineWeight * PIXELS_PER_MILLIMETRE, lineWeight: layer.lineWeight }
       : null),
   }
   // A dimension's text takes the layer colour with its lines.
   const textColor = element.type === 'dimension' && color !== undefined ? { color } : null
   return { ...element, ...state, style: { ...element.style, ...stroke, ...textColor } } as EditorElement
+}
+
+/**
+ * Gives elements their own line type or millimetre width, which then no longer come from their layer. An undefined width
+ * goes back to the element's `strokeWidth`. Text and groups have no stroke and are left as they are.
+ */
+export function setLineStyle(
+  doc: EditorDocument,
+  ids: readonly ElementId[],
+  changes: { lineType?: StrokeStyle; lineWeight?: number | null },
+): EditorDocument {
+  const chosen = new Set(ids)
+  return {
+    ...doc,
+    elements: doc.elements.map((element) => {
+      if (!chosen.has(element.id) || element.type === 'text' || element.type === 'group') return element
+      const style: Record<string, unknown> = { ...element.style }
+      const byLayer = { ...element.byLayer }
+      if (changes.lineType !== undefined) {
+        style.strokeStyle = changes.lineType
+        delete byLayer.lineType
+      }
+      if (changes.lineWeight !== undefined) {
+        if (changes.lineWeight === null) delete style.lineWeight
+        else style.lineWeight = changes.lineWeight
+        delete byLayer.lineWeight
+      }
+      return { ...element, style, ...(element.byLayer ? { byLayer } : null) } as unknown as EditorElement
+    }),
+  }
 }
 
 function requireLayer(doc: EditorDocument, id: string): void {

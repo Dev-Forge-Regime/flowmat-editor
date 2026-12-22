@@ -6,7 +6,7 @@ import {
   EDITOR_DOCUMENT_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
-import type { AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
+import type { AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { toElementId } from './ElementId'
@@ -263,6 +263,7 @@ function readShapeStyle(record: Record<string, unknown>, key: string): ShapeStyl
     fill: readString(style, 'fill'),
     stroke: readString(style, 'stroke'),
     strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
+    ...(style.lineWeight === undefined ? null : { lineWeight: readNonNegativeNumber(style, 'lineWeight') }),
     strokeStyle: readStrokeStyle(style),
     opacity: readOpacity(style),
     ...(style.hatch === undefined ? null : { hatch: readHatch(style) }),
@@ -294,6 +295,7 @@ function readLineStyle(record: Record<string, unknown>, key: string): LineStyle 
     ...style,
     stroke: readString(style, 'stroke'),
     strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
+    ...(style.lineWeight === undefined ? null : { lineWeight: readNonNegativeNumber(style, 'lineWeight') }),
     strokeStyle: readStrokeStyle(style),
     opacity: readOpacity(style),
     startArrow: readArrow(style, 'startArrow'),
@@ -319,6 +321,7 @@ function readDimensionStyle(record: Record<string, unknown>, key: string): Dimen
     ...style,
     stroke: readString(style, 'stroke'),
     strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
+    ...(style.lineWeight === undefined ? null : { lineWeight: readNonNegativeNumber(style, 'lineWeight') }),
     strokeStyle: readStrokeStyle(style),
     color: readString(style, 'color'),
     fontFamily: readString(style, 'fontFamily'),
@@ -352,12 +355,12 @@ function readVec2Value(value: unknown, key: string): Vec2 {
   return { ...record, x: readNumber(record, 'x'), y: readNumber(record, 'y') }
 }
 
-function readStrokeStyle(record: Record<string, unknown>): 'solid' | 'dashed' | 'dotted' {
+function readStrokeStyle(record: Record<string, unknown>): StrokeStyle {
   return readStrokeStyleValue(readString(record, 'strokeStyle'), 'strokeStyle')
 }
 
-function readStrokeStyleValue(value: string, key: string): 'solid' | 'dashed' | 'dotted' {
-  if (value === 'solid' || value === 'dashed' || value === 'dotted') return value
+function readStrokeStyleValue(value: string, key: string): StrokeStyle {
+  if (value === 'solid' || value === 'dashed' || value === 'dotted' || value === 'dashdot') return value
   throw new Error(`Unsupported ${key}: ${value}`)
 }
 

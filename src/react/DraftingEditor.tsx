@@ -6,8 +6,9 @@ import type { Vec2 } from '../geometry/Vec2'
 import { parseLength } from '../input/PointInput'
 import { deleteElements, insertElement, type EditorDocument } from '../model/EditorDocument'
 import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorGroupOperations'
-import { applyLayers } from '../model/EditorLayer'
+import { applyLayers, setLineStyle } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
+import type { StrokeStyle } from '../model/EditorElement'
 import { createElementId, type ElementId } from '../model/ElementId'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { findElementsInBox, findElementsWithin } from '../selection/SelectionManager'
@@ -20,7 +21,7 @@ import { formatDimensionValue } from '../geometry/Dimension'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
 import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
-import { LayerPanel, type LayerLabels } from './LayerPanel'
+import { LayerPanel, LINE_WEIGHTS, type LayerLabels } from './LayerPanel'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
 import { useDimensionTool } from './useDimensionTool'
@@ -91,11 +92,18 @@ const DEFAULT_LABELS = {
   'row-spacing': 'Row spacing',
   'column-spacing': 'Column spacing',
   count: 'Count',
+  'line-type': 'Line type',
+  'line-width': 'Line width (mm)',
+  solid: 'Solid',
+  dashed: 'Dashed',
+  dotted: 'Dotted',
+  dashdot: 'Dash-dot',
+  'default-width': 'Default',
 }
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -484,6 +492,39 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
         {tool === 'select' && selected.length > 0 && (
           <>
+            <label>
+              {text['line-type']}{' '}
+              <select
+                value=""
+                onChange={(event) =>
+                  commit(setLineStyle(history.current.current, selected, { lineType: event.target.value as StrokeStyle }))
+                }
+              >
+                <option value="" disabled />
+                {(['solid', 'dashed', 'dotted', 'dashdot'] as const).map((type) => (
+                  <option key={type} value={type}>{text[type]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {text['line-width']}{' '}
+              <select
+                value=""
+                onChange={(event) =>
+                  commit(
+                    setLineStyle(history.current.current, selected, {
+                      lineWeight: event.target.value === 'default' ? null : Number(event.target.value),
+                    }),
+                  )
+                }
+              >
+                <option value="" disabled />
+                <option value="default">{text['default-width']}</option>
+                {LINE_WEIGHTS.map((weight) => (
+                  <option key={weight} value={weight}>{weight}</option>
+                ))}
+              </select>
+            </label>
             {(['rows', 'columns', 'row-spacing', 'column-spacing'] as const).map((field) => (
               <label key={field}>
                 {text[field]} <input size={4} value={array[field]} onChange={(event) => setArray({ ...array, [field]: event.target.value })} />

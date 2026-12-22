@@ -26,7 +26,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | CIRCLE | 있음 | 배치 | S | 2 | 중심과 반지름. 저장은 타원 요소 |
 | ELLIPSE | 있음 | 배치 | - | - | |
 | POLYGON | 있음 | 배치 | S | 2 | 정다각형과 점 목록 |
-| PLINE, PEDIT | 일부 | 배치 | L | 2 | 호가 섞인 폴리라인을 그린다. 꼭짓점 편집이 없다. 열린 다각형(`closed: false`)은 닫혀 그려진다 |
+| PLINE, PEDIT | 일부 | 배치 | L | 2 | 호가 섞인 폴리라인을 그린다. 꼭짓점 편집이 없다 |
 | ARC | 있음 | 배치 | M | 2 | 세 점 |
 | SPLINE | 없음 | 드묾 | M | 뒤 | |
 | XLINE, RAY, POINT | 없음 | 배치 | S | 뒤 | |
@@ -61,8 +61,8 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | UNITS, 축척 | 일부 | 배치 | S | 1 | 문서에 담는다. 축척에 맞춘 출력이 없다 |
 | LAYER | 있음 | 공정·배치 | M | 1 | 추가, 이름, 색, 선 종류·굵기, 보이기, 잠금, 현재 층 |
 | COLOR | 있음 | 공정·배치 | - | - | 요소 스타일 |
-| LTYPE | 일부 | 공정·배치 | S | 1 | 실선·파선·점선. 일점쇄선(중심선)이 없다 |
-| LWEIGHT | 일부 | 배치 | S | 1 | 화면 px 굵기만. mm 굵기가 없다 |
+| LTYPE | 있음 | 공정·배치 | S | 1 | 실선, 파선, 점선, 일점쇄선 |
+| LWEIGHT | 있음 | 배치 | S | 1 | mm 굵기(요소와 층) |
 | SNAP, GRID | 일부 | 공정·배치 | S | 1 | 격자 맞춤 함수와 편집 화면의 배경 격자 |
 | OSNAP | 있음 | 공정·배치 | M | 1 | |
 | ORTHO, POLAR | 있음 | 배치 | S | 1 | |
@@ -140,11 +140,12 @@ FlowMat은 문서를 자기 어댑터(`editorDocumentBackendAdapter`)와 서버�
 | 문서 | `schemaVersion` | 1 또는 2 |
 | 문서 | `units` | `'mm' \| 'cm' \| 'm' \| 'in' \| 'ft'`, 선택 |
 | 문서 | `drawingScale` | 0보다 큰 수, 선택 |
-| 문서 | `layers` | `{id, name: 빈 문자열 아님, visible, locked: 참·거짓, color?: 문자열, lineType?: 'solid'\|'dashed'\|'dotted', lineWeight?: 0 이상 mm}` 목록, 선택 |
+| 문서 | `layers` | `{id, name: 빈 문자열 아님, visible, locked: 참·거짓, color?: 문자열, lineType?: 'solid'\|'dashed'\|'dotted'\|'dashdot', lineWeight?: 0 이상 mm}` 목록, 선택 |
 | 요소 | `layerId` | 문자열 또는 null, 선택 |
 | 요소 | `byLayer` | `{color?, lineType?, lineWeight?: 참·거짓}`, 선택 |
 | 요소 종류 | `dimension` | `kind: 'linear'\|'aligned'\|'radius'\|'angular'`, `axis?: 'horizontal'\|'vertical'`(linear만), `vertex?: {x, y}`(angular만), `from`, `to: {x, y}`, `offset: 수`, `text?: 문자열`, `precision?: 0 이상 수` |
 | 요소 종류 | `polyline` | `points: {x, y, bulge?: 수}` 2개 이상, `closed`, `style`은 다각형과 같음 |
+| 선이 있는 요소의 스타일 | `style.lineWeight`, `style.strokeStyle` | 0 이상 mm(선택), `'dashdot'` 추가 |
 | 닫힌 도형 스타일 | `style.hatch` | `{pattern: 'lines'\|'cross', angle: 수, spacing: 0보다 큰 수, color?: 문자열}`, 선택 |
 | 치수 스타일 | `style` | `{stroke, color, fontFamily: 문자열, strokeWidth, fontSize: 0 이상, strokeStyle, opacity: 0~1}` |
 

@@ -23,7 +23,7 @@ export function getElementPath(element: EditorElement): Path | null {
     case 'polyline':
       return { points: placed(element.points), closed: element.closed }
     case 'polygon':
-      return { points: placed(element.points), closed: true }
+      return { points: placed(element.points), closed: element.closed }
     case 'freehand':
       return { points: placed(element.points), closed: false }
     case 'rectangle': {
