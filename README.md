@@ -55,7 +55,9 @@ npm run build
 ```
 
 Bump `version` in `package.json` and merge. Then either push the matching tag (`vX.Y.Z`), or run the Publish workflow on
-`main` from the Actions tab: it tests, builds, publishes to npm with provenance and tags the commit itself. It needs the
-repository secret `NPM_TOKEN` (an npm automation or granular token that may publish `@dev-forge-regime` packages).
+`main` from the Actions tab: it tests, builds, publishes to npm with provenance and tags the commit itself. npm accepts
+the upload because the package names this workflow as its Trusted Publisher (npmjs.com → package settings: organization
+`Dev-Forge-Regime`, repository `flowmat-editor`, workflow `publish.yml`, with `npm publish` allowed). Without that entry
+it falls back to the repository secret `NPM_TOKEN`; npm removes direct publishing with such tokens in January 2027.
 Publishing a version that already exists fails, so each release needs a new version. npm keeps a published version for
 good once 72 hours have passed, so check the version and contents before running it.
