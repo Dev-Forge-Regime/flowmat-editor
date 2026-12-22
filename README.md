@@ -94,6 +94,8 @@ part in either.
 fillet and chamfer on the surface, by clicks and typed input; `step` says what it waits for. The same commands without
 React: `startModify`, `modifyAt`, `modifyTyped`.
 
+`useDimensionTool({ document, kind, onDimension, nextId })` places them on the surface.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

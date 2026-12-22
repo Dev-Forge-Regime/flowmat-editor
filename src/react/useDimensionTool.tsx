@@ -1,0 +1,92 @@
+import { useRef, useState } from 'react'
+import type { Vec2 } from '../geometry/Vec2'
+import type { EditorDocument } from '../model/EditorDocument'
+import type { DimensionElement, DimensionStyle } from '../model/EditorElement'
+import { applyLayers } from '../model/EditorLayer'
+import { toElementId, type ElementId } from '../model/ElementId'
+import type { ObjectSnap } from '../snapping/ObjectSnap'
+import { dimensionAt, dimensionPreview, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
+import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { SnapMarker } from './SnapMarker'
+import type { SvgEditorPointerEvent } from './SvgEditorSurface'
+
+export interface UseDimensionToolOptions {
+  document: EditorDocument
+  /** The kind being placed, or null when the tool is off. */
+  kind: DimensionElement['kind'] | null
+  /** Called with a finished dimension; add it to the document here. */
+  onDimension: (dimension: DimensionElement) => void
+  /** An id for the next dimension. */
+  nextId: () => ElementId
+  style?: Partial<DimensionStyle>
+  layerId?: string | null
+  snapPixels?: number
+  pickPixels?: number
+}
+
+interface Running {
+  state: DimensionToolState
+  cursor: Vec2 | null
+  snap: ObjectSnap | null
+}
+
+/** Places dimensions on an `SvgEditorSurface`: pass it `previewElement`, the pointer handlers and `overlay`. */
+export function useDimensionTool(options: UseDimensionToolOptions) {
+  const { document, kind, onDimension, nextId, style, layerId, snapPixels = 10, pickPixels = 6 } = options
+  const fresh = (): Running => ({ state: startDimension(kind ?? 'aligned'), cursor: null, snap: null })
+  const [stored, setStored] = useState<Running>(fresh)
+  // Events can arrive faster than renders, so handlers read the latest state from here.
+  const latest = useRef(stored)
+  if (latest.current.state.kind !== (kind ?? 'aligned')) latest.current = fresh()
+  const running = stored.state.kind === (kind ?? 'aligned') ? stored : latest.current
+
+  const elements = () => applyLayers(document.elements, document.layers)
+  const toolOptions = (id: ElementId) => ({
+    id,
+    style,
+    layerId,
+    order: Math.max(0, ...document.elements.map((element) => element.order)) + 1,
+    tolerance: pickPixels / document.camera.zoom,
+  })
+
+  function update(next: Running) {
+    latest.current = next
+    setStored(next)
+  }
+
+  /** The pointer, snapped while a measured point is awaited. */
+  function follow(pointer: Vec2): Vec2 {
+    const step = getDimensionStep(latest.current.state)
+    const snapping = step === 'first-point' || step === 'second-point'
+    const found = snapping
+      ? resolveDrawingPoint(elements(), pointer, { snapRadius: snapPixels / document.camera.zoom })
+      : { point: pointer, snap: null }
+    update({ ...latest.current, cursor: found.point, snap: found.snap })
+    return found.point
+  }
+
+  const preview = kind && running.cursor ? dimensionPreview(running.state, running.cursor, toolOptions(toElementId('dimension-preview'))) : null
+
+  return {
+    step: kind ? getDimensionStep(running.state) : null,
+    previewElement: preview,
+    overlay: kind && running.snap ? <SnapMarker snap={running.snap} size={6 / document.camera.zoom} /> : null,
+    onPointerDown(event: SvgEditorPointerEvent) {
+      if (!kind || event.originalEvent.button !== 0) return
+      const point = follow(event.point)
+      const state = latest.current.state
+      // An id is taken only when this click can finish a dimension.
+      const step = getDimensionStep(state)
+      const id = step === 'position' || step === 'circle' ? nextId() : toElementId('dimension-preview')
+      const result = dimensionAt(state, elements(), point, toolOptions(id))
+      update({ ...latest.current, state: result.state, snap: null })
+      if (result.dimension) onDimension(result.dimension)
+    },
+    onPointerMove(event: SvgEditorPointerEvent) {
+      if (kind) follow(event.point)
+    },
+    cancel() {
+      update(fresh())
+    },
+  }
+}

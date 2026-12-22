@@ -26,3 +26,4 @@
 - `filletLines`, `chamferLines` and `filletCorners`.
 - Edit commands on the surface: `useModifyTool`, and `startModify`, `modifyAt`, `modifyTyped` in the core.
 - Radius and angular dimensions.
+- `useDimensionTool`; `startDimension`, `dimensionAt` and `dimensionPreview` in the core.
