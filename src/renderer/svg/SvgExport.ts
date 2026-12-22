@@ -1,4 +1,5 @@
 import { unionBoxes, type Box2 } from '../../geometry/Box2'
+import { toCanvasPoint } from '../../geometry/Placement'
 import type { Vec2 } from '../../geometry/Vec2'
 import type { EditorDocument } from '../../model/EditorDocument'
 import { DEFAULT_TEXT_STYLE, type EditorElement } from '../../model/EditorElement'
@@ -225,11 +226,7 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
   const sin = Math.sin(radians)
   const centerX = element.width / 2
   const centerY = element.height / 2
-  // The same translate and rotation as getElementSvgTransform.
-  const toCanvas = ({ x, y }: Vec2): Vec2 => ({
-    x: element.x + centerX + (x - centerX) * cos - (y - centerY) * sin,
-    y: element.y + centerY + (x - centerX) * sin + (y - centerY) * cos,
-  })
+  const toCanvas = toCanvasPoint(element)
   const around = (points: readonly Vec2[], margin: number): Box2 | null => {
     if (points.length === 0) return null
     const placed = points.map(toCanvas)

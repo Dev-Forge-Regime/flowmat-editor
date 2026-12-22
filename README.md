@@ -35,6 +35,13 @@ drawn, and `byLayer` takes the colour, line type or line width (mm) from the lay
 connection points, pass them `applyLayers(document.elements, document.layers)`; `locked` in that list includes the
 layer's lock. The plan is in [docs/cad-roadmap.md](docs/cad-roadmap.md) (Korean).
 
+## Object snap
+
+`findObjectSnap(elements, cursor, { radius, kinds, from, excludeIds })` returns the endpoint, intersection, midpoint,
+centre, ellipse quadrant or perpendicular foot nearest the cursor, or null. `radius` is in canvas units (divide screen
+pixels by the zoom), and `from` is the point a perpendicular is dropped from. Pass `applyLayers(...)` as the elements to
+leave out hidden layers. A rounded rectangle snaps as a sharp one, and two ellipses give no intersection.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
