@@ -26,6 +26,7 @@ import type { DrawShape, DrawStep } from '../tools/DrawTool'
 import { BlockPanel, type BlockLabels } from './BlockPanel'
 import { LayerPanel, LINE_WEIGHTS, type LayerLabels } from './LayerPanel'
 import { decodeDxf, fromDxf } from '../dxf/DxfImport'
+import { PAPER_SIZES, toPrintHtml, toSvgSheet, type PaperSize, type SheetOptions } from '../renderer/svg/SvgSheet'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
 import { useDimensionTool } from './useDimensionTool'
@@ -98,6 +99,17 @@ const DEFAULT_LABELS = {
   'column-spacing': 'Column spacing',
   count: 'Count',
   'open-dxf': 'Open DXF',
+  print: 'Print',
+  paper: 'Paper',
+  landscape: 'Landscape',
+  'paper-scale': 'Scale 1:',
+  'sheet-title': 'Title',
+  'print-now': 'Print or save as PDF',
+  'save-svg': 'Save SVG',
+  'scale-field': 'Scale',
+  'units-field': 'Units',
+  'date-field': 'Date',
+  'cut-off': 'The drawing does not fit the sheet at this scale.',
   'not-read': 'Not read',
   'open-failed': 'Could not open the file',
   'line-type': 'Line type',
@@ -111,7 +123,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'open-dxf' | 'not-read' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -219,6 +231,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [blockChoice, setBlockChoice] = useState<string>(symbolBlockId(BUILT_IN_SYMBOLS[0]))
   const [placing, setPlacing] = useState({ scale: '1', rotation: '0' })
   const [insertAt, setInsertAt] = useState<Vec2 | null>(null)
+  const [sheet, setSheet] = useState<{ paper: PaperSize; landscape: boolean; scale: string; title: string } | null>(null)
   /** What the last opened file left to say. */
   const [notice, setNotice] = useState<string | null>(null)
   // A layer that is gone (removed, undone, another document) is no longer current.
@@ -302,6 +315,40 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     } catch (error) {
       setNotice(`${text['open-failed']}: ${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+
+  /** The sheet as chosen; an empty scale fills the paper. */
+  function layOut(chosen: NonNullable<typeof sheet>) {
+    const scale = Number(chosen.scale) > 0 ? Number(chosen.scale) : undefined
+    const layout: SheetOptions = { paper: chosen.paper, orientation: chosen.landscape ? 'landscape' : 'portrait', scale }
+    const base = toSvgSheet(document, layout)
+    const fields: [string, string][] = [
+      [text['scale-field'], `1:${formatDimensionValue(base.scale)}`],
+      [text['units-field'], document.units ?? '—'],
+      [text['date-field'], new Date().toLocaleDateString('sv-SE')],
+    ]
+    return toSvgSheet(document, { ...layout, titleBlock: { title: chosen.title, fields } })
+  }
+
+  function printSheet(chosen: NonNullable<typeof sheet>) {
+    // A frame of its own, so that only the sheet prints.
+    const frame = window.document.createElement('iframe')
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0'
+    frame.srcdoc = toPrintHtml(layOut(chosen), chosen.title)
+    frame.onload = () => {
+      frame.contentWindow!.onafterprint = () => frame.remove()
+      frame.contentWindow!.print()
+    }
+    window.document.body.appendChild(frame)
+  }
+
+  function saveSheet(chosen: NonNullable<typeof sheet>) {
+    const url = URL.createObjectURL(new Blob([layOut(chosen).svg], { type: 'image/svg+xml' }))
+    const link = window.document.createElement('a')
+    link.href = url
+    link.download = `${chosen.title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'drawing'}.svg`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   const existing = new Set(document.elements.map((element) => element.id))
@@ -680,6 +727,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
           </label>
         )}
+        <button
+          type="button"
+          aria-pressed={sheet !== null}
+          onClick={() => setSheet(sheet ? null : { paper: 'A4', landscape: true, scale: '', title: '' })}
+        >
+          {text.print}
+        </button>
         <label>
           {text['open-dxf']}{' '}
           <input
@@ -718,6 +772,32 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onAttributes={(attributes) => commit(setAttributes(history.current.current, selected[0], attributes))}
           labels={blockLabels}
         />
+      )}
+      {sheet && (
+        <fieldset className="flowmat-drafting-sheet">
+          <legend>{text.print}</legend>
+          <label>
+            {text.paper}{' '}
+            <select value={sheet.paper} onChange={(event) => setSheet({ ...sheet, paper: event.target.value as PaperSize })}>
+              {Object.keys(PAPER_SIZES).map((paper) => (
+                <option key={paper} value={paper}>{paper}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" checked={sheet.landscape} onChange={(event) => setSheet({ ...sheet, landscape: event.target.checked })} />
+            {text.landscape}
+          </label>
+          <label>
+            {text['paper-scale']} <input size={6} value={sheet.scale} onChange={(event) => setSheet({ ...sheet, scale: event.target.value })} />
+          </label>
+          <label>
+            {text['sheet-title']} <input size={16} value={sheet.title} onChange={(event) => setSheet({ ...sheet, title: event.target.value })} />
+          </label>
+          <button type="button" onClick={() => printSheet(sheet)}>{text['print-now']}</button>
+          <button type="button" onClick={() => saveSheet(sheet)}>{text['save-svg']}</button>
+          {!layOut(sheet).fits && <span role="alert">{text['cut-off']}</span>}
+        </fieldset>
       )}
       <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
         <SvgEditorSurface

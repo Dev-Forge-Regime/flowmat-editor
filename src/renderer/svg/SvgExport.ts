@@ -18,6 +18,11 @@ export interface SvgFragmentOptions {
   idPrefix?: string
   /** The document's layers, for hidden layers and `byLayer` looks. `toSvgDocument` takes them from the document. */
   layers?: readonly EditorLayer[]
+  /**
+   * How many drawing units one pixel of the output covers, when the fragment is scaled into something else (a sheet).
+   * Arrowheads and hatch lines then keep their size in pixels, as line widths do.
+   */
+  pixel?: number
   /** The document's blocks, for its inserts. `toSvgDocument` takes them from the document. */
   blocks?: readonly BlockDefinition[]
 }
@@ -47,7 +52,8 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
   const given = toIdPart(options.idPrefix ?? '')
   // An id may not start with a digit or a hyphen.
   const idPrefix = given === '' || /^[A-Za-z_]/.test(given) ? given : `_${given}`
-  const markers = new Map<string, string>()
+  const markers = new Map<string, { color: string; width: number | null }>()
+  const pixel = options.pixel !== undefined && options.pixel > 0 && Number.isFinite(options.pixel) ? options.pixel : 1
   const boxes: Box2[] = []
   const groups: string[] = []
 
@@ -63,13 +69,14 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
     for (const key of ['markerStart', 'markerEnd']) {
       if (attrs[key] === undefined) continue
       const color = String(attrs.stroke ?? 'none')
-      const id = `${idPrefix}${CONNECTOR_ARROW_MARKER_ID}-${toIdPart(color)}`
-      markers.set(id, color)
+      const width = pixel === 1 ? null : Number(attrs.strokeWidth) * pixel
+      const id = `${idPrefix}${CONNECTOR_ARROW_MARKER_ID}-${toIdPart(color)}${width === null ? '' : `-${toIdPart(formatNumber(width))}`}`
+      markers.set(id, { color, width })
       attrs[key] = `url(#${id})`
     }
 
     groups.push(
-      writeElement('g', { transform, opacity: element.opacity }, writeShape(prefixIds({ ...shape, attrs }, idPrefix))),
+      writeElement('g', { transform, opacity: element.opacity }, writeShape(prefixIds({ ...shape, attrs }, idPrefix, pixel))),
     )
     const box = getDrawnBounds(element)
     if (box) boxes.push(box)
@@ -117,14 +124,19 @@ const SVG_ATTRIBUTE_NAMES: Record<string, string> = {
 }
 
 /** Puts the prefix on the ids a shape defines (hatch patterns) and on its references to them. */
-function prefixIds(shape: SvgShape, prefix: string): SvgShape {
-  if (!prefix) return shape
+function prefixIds(shape: SvgShape, prefix: string, pixel: number): SvgShape {
+  if (!prefix && pixel === 1) return shape
   const attrs = { ...shape.attrs }
   if (shape.tag === 'pattern') attrs.id = `${prefix}${attrs.id}`
   if (typeof attrs.fill === 'string' && attrs.fill.startsWith('url(#flowmat-editor-hatch-')) {
     attrs.fill = `url(#${prefix}${attrs.fill.slice(5)}`
   }
-  return { ...shape, attrs, ...(shape.children ? { children: shape.children.map((child) => prefixIds(child, prefix)) } : null) }
+  // The hatch line inside a pattern.
+  if (shape.tag === 'pattern') {
+    const children = shape.children!.map((line) => ({ ...line, attrs: { ...line.attrs, strokeWidth: 2 * pixel } }))
+    return { ...shape, attrs, children }
+  }
+  return { ...shape, attrs, ...(shape.children ? { children: shape.children.map((child) => prefixIds(child, prefix, pixel)) } : null) }
 }
 
 function writeShape(shape: SvgShape): string {
@@ -144,11 +156,16 @@ function writeElement(tag: string, attrs: SvgShape['attrs'], children = ''): str
   return children === '' ? `<${tag}${written}/>` : `<${tag}${written}>${children}</${tag}>`
 }
 
-function writeArrowMarker([id, color]: [string, string]): string {
+function writeArrowMarker([id, { color, width }]: [string, { color: string; width: number | null }]): string {
   const { viewBox, refX, refY, markerWidth, markerHeight, orient, path } = ARROW_MARKER
+  // By default a marker is sized in stroke widths; with a given width it is sized in drawing units instead.
+  const size =
+    width === null
+      ? { markerWidth, markerHeight }
+      : { markerWidth: markerWidth * width, markerHeight: markerHeight * width, markerUnits: 'userSpaceOnUse' }
   return writeElement(
     'marker',
-    { id, viewBox, refX, refY, markerWidth, markerHeight, orient },
+    { id, viewBox, refX, refY, ...size, orient },
     writeElement('path', { d: path, fill: color }),
   )
 }
@@ -158,7 +175,7 @@ const NOT_XML_CHARS = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/g
 
 const XML_ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value.replace(NOT_XML_CHARS, '').replace(/[&<>"']/g, (char) => XML_ENTITIES[char])
 }
 

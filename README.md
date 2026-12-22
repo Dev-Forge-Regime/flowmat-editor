@@ -145,6 +145,13 @@ their inserts and attributes, layers and units. `skipped` counts the rest by typ
 mirrored or unevenly scaled inserts and so on). Limits default to 30 million characters, 50,000 entities and 16 levels of
 blocks. `DraftingEditor` has an Open DXF button.
 
+## Print to scale
+
+`toSvgSheet(document, { paper, orientation, scale, margin, titleBlock })` lays the drawing out on an ISO sheet at 1:`scale`
+(or filling it), with line widths in true millimetres; `toPrintHtml(sheet)` is a page whose print dialog saves it as PDF.
+`DraftingEditor` has both behind its Print button. Text and dimension sizes are drawing sizes, so choose them for the
+scale.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
