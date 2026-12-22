@@ -8,3 +8,4 @@
 - Moving a line's end and re-routing a bound line no longer drop fields of the line.
 - The React layers and the SVG export follow layer visibility and `byLayer`; `applyLayers` gives the same view for hit
   testing and selection.
+- `findObjectSnap`: endpoint, intersection, midpoint, centre, quadrant and perpendicular snap points.
