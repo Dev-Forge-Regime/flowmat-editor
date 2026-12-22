@@ -13,6 +13,7 @@ and imports this package.
 | Import | What it holds |
 |---|---|
 | `@dev-forge-regime/flowmat-editor` | The core: `Editor`, the document model and elements, geometry, selection, snapping, tools, history, the SVG renderer and SVG export |
+| `@dev-forge-regime/flowmat-editor/dxf` | DXF export |
 | `@dev-forge-regime/flowmat-editor/react` | The React binding: `SvgEditorSurface`, `SvgEditorReadOnlyLayer` and their overlays (`react` is a peer dependency) |
 
 ## Install
@@ -97,6 +98,17 @@ React: `startModify`, `modifyAt`, `modifyTyped`.
 `useDimensionTool({ document, kind, onDimension, nextId })` places them on the surface.
 
 A closed shape's `style.hatch` (`{ pattern: 'lines' | 'cross', angle, spacing, color }`) hatches it.
+
+## Export to DXF
+
+```ts
+import { toDxf } from '@dev-forge-regime/flowmat-editor/dxf'
+
+const { dxf, notes } = toDxf(document) // R12 ASCII, in the document's units
+```
+
+Layers keep their names (made safe for DXF); colours become the nearest of the nine standard ones. Dimensions are written
+as lines, arrowheads and text. `notes` lists what was approximated (uneven ellipses) or left out (hatching).
 
 ## Export to SVG
 
