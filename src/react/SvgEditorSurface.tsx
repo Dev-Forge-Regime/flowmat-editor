@@ -33,6 +33,20 @@ interface Props {
   onPointerUp?: (event: SvgEditorPointerEvent) => void
 }
 
+/** A pointer position in the surface's viewBox units. The viewBox is fitted into the element and centred. */
+export function clientToViewBox(
+  rect: { left: number; top: number; width: number; height: number },
+  width: number,
+  height: number,
+  client: Vec2,
+): Vec2 {
+  const fit = Math.min(rect.width / width, rect.height / height) || 1
+  return {
+    x: (client.x - rect.left - (rect.width - width * fit) / 2) / fit,
+    y: (client.y - rect.top - (rect.height - height * fit) / 2) / fit,
+  }
+}
+
 export function SvgEditorSurface({
   document,
   previewElement,
@@ -55,12 +69,7 @@ export function SvgEditorSurface({
 
   function toEditorPointerEvent(event: PointerEvent<SVGSVGElement>): SvgEditorPointerEvent {
     const rect = event.currentTarget.getBoundingClientRect()
-    // The viewBox is fitted into the element and centred (preserveAspectRatio's default), so undo that first.
-    const fit = Math.min(rect.width / width, rect.height / height) || 1
-    const screenPoint = {
-      x: (event.clientX - rect.left - (rect.width - width * fit) / 2) / fit,
-      y: (event.clientY - rect.top - (rect.height - height * fit) / 2) / fit,
-    }
+    const screenPoint = clientToViewBox(rect, width, height, { x: event.clientX, y: event.clientY })
     return {
       point: screenToCanvasPoint(screenPoint, document.camera),
       originalEvent: event,
@@ -87,7 +96,16 @@ export function SvgEditorSurface({
       </defs>
       <rect width="100%" height="100%" fill="var(--surface, #ffffff)" />
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
-        <rect x="-4000" y="-4000" width="8000" height="8000" fill="url(#flowmat-editor-grid)" />
+        {/* The visible area and a view's width around it, for the letterbox. Left out when the lines would crowd. */}
+        {32 * document.camera.zoom >= 4 && (
+          <rect
+            x={(-width - document.camera.x) / document.camera.zoom}
+            y={(-height - document.camera.y) / document.camera.zoom}
+            width={(width * 3) / document.camera.zoom}
+            height={(height * 3) / document.camera.zoom}
+            fill="url(#flowmat-editor-grid)"
+          />
+        )}
         {toSvgRenderNodes(elements, document.layers).map((node) => (
           <SvgElementView
             key={node.id}

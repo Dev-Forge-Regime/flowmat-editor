@@ -7,7 +7,9 @@ import { parseLength } from '../input/PointInput'
 import { deleteElements, insertElement, type EditorDocument } from '../model/EditorDocument'
 import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorGroupOperations'
 import { applyLayers } from '../model/EditorLayer'
+import { fitCamera } from '../model/Camera'
 import { createElementId, type ElementId } from '../model/ElementId'
+import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { findElementsInBox } from '../selection/SelectionManager'
 import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
 import type { DimensionStep } from '../tools/DimensionTool'
@@ -16,6 +18,7 @@ import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface
 import { useDimensionTool } from './useDimensionTool'
 import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
+import { useViewport } from './useViewport'
 import { useModifyTool } from './useModifyTool'
 
 const DIMENSION_TOOLS = {
@@ -49,11 +52,14 @@ const DEFAULT_LABELS = {
   distance: 'Distance',
   radius: 'Radius value',
   input: 'Point or distance',
+  'zoom-in': 'Zoom in',
+  'zoom-out': 'Zoom out',
+  'zoom-extents': 'Zoom extents',
 }
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'zoom-in' | 'zoom-out' | 'zoom-extents'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -87,6 +93,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | 'start' | 'next', string> = {
 }
 
 const STYLE = `
+.flowmat-drafting-canvas { touch-action: none; overflow: hidden; }
 .flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
 .flowmat-drafting [role="toolbar"] { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 .flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
@@ -114,9 +121,14 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document, onChange, width = 1200, height = 800, labels, prompt, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
-  const history = useDocumentHistory(document, onChange)
+  const history = useDocumentHistory(given, onChange)
+  const view = useViewport(given.camera, width, height)
+  // The view is the editor's own: zooming is neither an edit nor something to undo.
+  const document = { ...given, camera: view.camera }
+  /** Records a change, with the camera the document came with. */
+  const commit = (next: EditorDocument) => history.commit({ ...next, camera: history.current.current.camera })
   const [tool, setTool] = useState<DraftingTool>('select')
   const [selection, setSelection] = useState<readonly ElementId[]>([])
   const [marquee, setMarquee] = useState<{ from: Vec2; to: Vec2 } | null>(null)
@@ -136,7 +148,7 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
   }
   const addElement = (element: Parameters<typeof insertElement>[1], sequence: number) => {
     const doc = history.current.current
-    history.commit({ ...insertElement(doc, element), nextElementSeq: sequence + 1 })
+    commit({ ...insertElement(doc, element), nextElementSeq: sequence + 1 })
   }
 
   const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units))
@@ -158,7 +170,7 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
     command: selecting ? null : command,
     selection: needsSelection ? selected : [],
     ortho,
-    onChange: history.commit,
+    onChange: commit,
   })
   const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
   const dimension = useDimensionTool({
@@ -191,8 +203,19 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
     if (selected.length === 0) return
     const doc = history.current.current
     const allowed = new Set(pickable().map((element) => element.id))
-    history.commit(cleanupEmptyEditorGroups(deleteElements(doc, selected.filter((id) => allowed.has(id)))))
+    commit(cleanupEmptyEditorGroups(deleteElements(doc, selected.filter((id) => allowed.has(id)))))
     setSelection([])
+  }
+
+  function zoomExtents() {
+    const { bounds } = toSvgFragment(document.elements, { layers: document.layers })
+    if (bounds) view.setCamera(fitCamera(bounds, width, height))
+  }
+
+  function finish() {
+    line.cancel()
+    modify.cancel()
+    dimension.cancel()
   }
 
   function pointerDown(event: SvgEditorPointerEvent) {
@@ -247,6 +270,16 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
       if (key === 'y' || event.shiftKey) history.redo()
       else history.undo()
     } else if (event.key === 'Escape') cancel()
+    else if (event.key === '+' || event.key === '=') view.zoomBy(1.25)
+    else if (event.key === '-') view.zoomBy(0.8)
+    else if (event.key === 'Home') zoomExtents()
+    else if (event.key.startsWith('Arrow')) {
+      event.preventDefault()
+      view.panBy(
+        event.key === 'ArrowLeft' ? 50 : event.key === 'ArrowRight' ? -50 : 0,
+        event.key === 'ArrowUp' ? 50 : event.key === 'ArrowDown' ? -50 : 0,
+      )
+    }
     else if (event.key === 'Delete' || event.key === 'Backspace') erase()
   }
 
@@ -271,6 +304,9 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
         <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
         <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
         <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
+        <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
+        <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
+        <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
         <label>
           <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
           {text.ortho}
@@ -287,7 +323,7 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
         )}
         {children}
       </div>
-      <div className="flowmat-drafting-canvas">
+      <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
         <SvgEditorSurface
           document={drawn}
           width={width}
@@ -295,9 +331,9 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
           handles={false}
           previewElement={preview}
           marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
-          onPointerDown={pointerDown}
-          onPointerMove={pointerMove}
-          onPointerUp={pointerUp}
+          onPointerDown={(event) => view.press(event, pointerDown)}
+          onPointerMove={(event) => view.drag(event, pointerDown, pointerMove)}
+          onPointerUp={(event) => view.release(event, pointerDown, pointerUp)}
         >
           {tool === 'line' ? line.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
@@ -305,7 +341,14 @@ export function DraftingEditor({ document, onChange, width = 1200, height = 800,
       <output aria-live="polite">{step ? (prompt?.(step) ?? PROMPTS[step]) : ''}</output>
       <PointInputField
         label={text.input}
-        onSubmit={(value) => (tool === 'line' ? line.submit(value) : modify.submit(value))}
+        onSubmit={(value) => {
+          // Enter on an empty field finishes what is running.
+          if (value.trim() === '') {
+            finish()
+            return true
+          }
+          return tool === 'line' ? line.submit(value) : modify.submit(value)
+        }}
         onCancel={cancel}
       />
     </div>

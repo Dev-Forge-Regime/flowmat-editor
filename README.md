@@ -120,7 +120,8 @@ const [document, setDocument] = useState(createEmptyEditorDocument)
 ```
 
 Tool buttons, selection (click, Shift-click, box), previews, typed input, dimensions, erase and undo/redo (Ctrl+Z,
-Ctrl+Y). `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
+Ctrl+Y). Zoom with the wheel or two fingers, pan by dragging with the middle button, and double
+middle-click or Home for zoom extents; the view is the editor's own and does not change the document. `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
 
 ## Export to SVG
 
