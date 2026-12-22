@@ -1,22 +1,16 @@
-import type { PointerEvent } from 'react'
+import { createElement, type PointerEvent } from 'react'
 import { boxCenter } from '../geometry/Box2'
 import { getElementBounds } from '../geometry/Bounds'
 import { getAnchorPoints } from '../geometry/AnchorPoints'
 import { screenToCanvasPoint } from '../model/Camera'
 import type { EditorDocument } from '../model/EditorDocument'
-import type { AnchorSide, EditorElement, LineStyle, ShapeStyle } from '../model/EditorElement'
+import type { AnchorSide, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 import type { Vec2 } from '../geometry/Vec2'
 import type { Box2 } from '../geometry/Box2'
 import { getSelectedElementBounds } from '../selection/SelectionManager'
-import {
-  CONNECTOR_ARROW_MARKER_ID,
-  freehandPointsToPath,
-  getLineMarkerAttrs,
-  getShapeStrokeDashArray,
-  pointsToSvgPoints,
-  toSvgRenderNodes,
-} from '../renderer/svg/SvgRenderer'
+import { CONNECTOR_ARROW_MARKER_ID, toSvgRenderNodes } from '../renderer/svg/SvgRenderer'
+import { ARROW_MARKER, getSvgElementShape } from '../renderer/svg/SvgShapes'
 
 export interface SvgEditorPointerEvent {
   point: Vec2
@@ -240,76 +234,14 @@ export function SvgElementView({
     preview ? ' flowmat-editor-element--preview' : ''
   }${interactive ? ' flowmat-editor-element--interactive' : ''}`
 
-  switch (element.type) {
-    case 'rectangle':
-      return (
-        <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-          <rect
-            x={0}
-            y={0}
-            width={element.width}
-            height={element.height}
-            rx={element.cornerRadius}
-            ry={element.cornerRadius}
-            {...shapeStyleAttrs(element.style)}
-          />
-        </g>
-      )
-    case 'ellipse':
-      return (
-        <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-          <ellipse
-            cx={element.width / 2}
-            cy={element.height / 2}
-            rx={element.width / 2}
-            ry={element.height / 2}
-            {...shapeStyleAttrs(element.style)}
-          />
-        </g>
-      )
-    case 'polygon':
-      return (
-        <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-          <polygon points={pointsToSvgPoints(element.points)} {...shapeStyleAttrs(element.style)} />
-        </g>
-      )
-    case 'line':
-      return (
-        <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-          <line
-            x1={element.start.x}
-            y1={element.start.y}
-            x2={element.end.x}
-            y2={element.end.y}
-            {...lineStyleAttrs(element.style)}
-          />
-        </g>
-      )
-    case 'freehand':
-      return (
-        <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-          <path d={freehandPointsToPath(element.points)} fill="none" {...lineStyleAttrs(element.style)} />
-        </g>
-      )
-    case 'text':
-      return (
-        <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-          <text
-            x={0}
-            y={element.style.fontSize}
-            fill={element.style.color}
-            fontFamily={element.style.fontFamily}
-            fontSize={element.style.fontSize}
-            fontWeight={element.style.fontWeight}
-            opacity={element.style.opacity}
-          >
-            {element.text}
-          </text>
-        </g>
-      )
-    case 'group':
-      return null
-  }
+  const shape = getSvgElementShape(element)
+  if (!shape) return null
+
+  return (
+    <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
+      {createElement(shape.tag, shape.attrs, shape.text)}
+    </g>
+  )
 }
 
 export function SelectionOutline({ element }: { element: EditorElement }) {
@@ -355,43 +287,19 @@ export function LineEndpointHandles({ element }: { element: Extract<EditorElemen
   )
 }
 
-function shapeStyleAttrs(style: ShapeStyle) {
-  return {
-    fill: style.fill,
-    stroke: style.stroke,
-    strokeWidth: style.strokeWidth,
-    strokeDasharray: getShapeStrokeDashArray(style),
-    opacity: style.opacity,
-    vectorEffect: 'non-scaling-stroke' as const,
-  }
-}
-
-function lineStyleAttrs(style: LineStyle) {
-  return {
-    stroke: style.stroke,
-    strokeWidth: style.strokeWidth,
-    strokeDasharray: getShapeStrokeDashArray(style),
-    opacity: style.opacity,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    vectorEffect: 'non-scaling-stroke' as const,
-    ...getLineMarkerAttrs(style),
-  }
-}
-
 /** Shared arrowhead marker definition — render once per <svg> root, reference via CONNECTOR_ARROW_MARKER_ID. */
 export function ArrowMarkerDefs() {
   return (
     <marker
       id={CONNECTOR_ARROW_MARKER_ID}
-      viewBox="0 0 10 10"
-      refX="9"
-      refY="5"
-      markerWidth="6"
-      markerHeight="6"
-      orient="auto-start-reverse"
+      viewBox={ARROW_MARKER.viewBox}
+      refX={ARROW_MARKER.refX}
+      refY={ARROW_MARKER.refY}
+      markerWidth={ARROW_MARKER.markerWidth}
+      markerHeight={ARROW_MARKER.markerHeight}
+      orient={ARROW_MARKER.orient}
     >
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" />
+      <path d={ARROW_MARKER.path} fill="context-stroke" />
     </marker>
   )
 }

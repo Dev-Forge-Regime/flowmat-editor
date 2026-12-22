@@ -1,0 +1,313 @@
+import { unionBoxes, type Box2 } from '../../geometry/Box2'
+import type { Vec2 } from '../../geometry/Vec2'
+import type { EditorDocument } from '../../model/EditorDocument'
+import { DEFAULT_TEXT_STYLE, type EditorElement } from '../../model/EditorElement'
+import { CONNECTOR_ARROW_MARKER_ID, formatNumber, toSvgRenderNodes } from './SvgRenderer'
+import { ARROW_MARKER, getSvgElementShape, type SvgShape } from './SvgShapes'
+
+export interface SvgFragmentOptions {
+  /**
+   * Put in front of every id the fragment defines. Give each fragment of one page or file its own prefix.
+   * Characters that are not allowed in an id are encoded.
+   */
+  idPrefix?: string
+}
+
+export interface SvgFragment {
+  /** A `<defs>` element with the arrowhead markers the content refers to, or '' when it needs none. */
+  defs: string
+  /** A `<g>` with the elements, in canvas coordinates (the camera is not applied). */
+  content: string
+  /** What the fragment covers in canvas coordinates, or null when it draws nothing. Text width is estimated. */
+  bounds: Box2 | null
+}
+
+export interface SvgDocumentOptions extends SvgFragmentOptions {
+  /** Space around the drawing, in canvas units. Defaults to 16. */
+  padding?: number
+  /** A colour painted behind the drawing. Transparent when left out. */
+  background?: string
+}
+
+const DEFAULT_PADDING = 16
+/** Keeps sums of coordinates finite. No drawing comes near it. */
+const COORDINATE_LIMIT = 1e9
+
+/** The visible elements as SVG text that can be placed inside another `<svg>`. */
+export function toSvgFragment(elements: readonly EditorElement[], options: SvgFragmentOptions = {}): SvgFragment {
+  const idPrefix = toIdPart(options.idPrefix ?? '')
+  const markers = new Map<string, string>()
+  const boxes: Box2[] = []
+  const groups: string[] = []
+
+  for (const { element, transform } of toSvgRenderNodes(elements.map(toDrawableElement))) {
+    const shape = getSvgElementShape(element)
+    if (!shape) continue
+
+    // The screen colours arrowheads with `context-stroke`, which many SVG programs do not know. A file gets one marker
+    // per line colour instead. The colour is part of the id, so two equal ids always mean the same marker.
+    const attrs = { ...shape.attrs }
+    for (const key of ['markerStart', 'markerEnd']) {
+      if (attrs[key] === undefined) continue
+      const color = String(attrs.stroke ?? 'none')
+      const id = `${/^[A-Za-z_]/.test(idPrefix) || idPrefix === '' ? '' : '_'}${idPrefix}${CONNECTOR_ARROW_MARKER_ID}-${toIdPart(color)}`
+      markers.set(id, color)
+      attrs[key] = `url(#${id})`
+    }
+
+    groups.push(
+      writeElement('g', { transform, opacity: element.opacity }, writeShape({ ...shape, attrs })),
+    )
+    const box = getDrawnBounds(element)
+    if (box) boxes.push(box)
+  }
+
+  return {
+    defs: markers.size === 0 ? '' : writeElement('defs', {}, [...markers].map(writeArrowMarker).join('')),
+    content: writeElement('g', {}, groups.join('')),
+    bounds: boxes.length === 0 ? null : unionBoxes(boxes),
+  }
+}
+
+/** The document as a stand-alone SVG file whose `viewBox` fits what is drawn. */
+export function toSvgDocument(document: EditorDocument, options: SvgDocumentOptions = {}): string {
+  const { defs, content, bounds } = toSvgFragment(document.elements, options)
+  const padding = Math.max(0, finite(options.padding, DEFAULT_PADDING))
+  const box = bounds ?? { x: 0, y: 0, width: 0, height: 0 }
+  // A viewBox without area would turn rendering off.
+  const x = formatNumber(box.x - padding)
+  const y = formatNumber(box.y - padding)
+  const width = formatNumber(Math.max(1, box.width + padding * 2))
+  const height = formatNumber(Math.max(1, box.height + padding * 2))
+  const background = options.background ? writeElement('rect', { x, y, width, height, fill: options.background }) : ''
+
+  return writeElement(
+    'svg',
+    { xmlns: 'http://www.w3.org/2000/svg', width, height, viewBox: `${x} ${y} ${width} ${height}` },
+    defs + background + content,
+  )
+}
+
+/** Attribute names React spells differently from SVG. */
+const SVG_ATTRIBUTE_NAMES: Record<string, string> = {
+  fontFamily: 'font-family',
+  fontSize: 'font-size',
+  fontWeight: 'font-weight',
+  markerEnd: 'marker-end',
+  markerStart: 'marker-start',
+  strokeDasharray: 'stroke-dasharray',
+  strokeLinecap: 'stroke-linecap',
+  strokeLinejoin: 'stroke-linejoin',
+  strokeWidth: 'stroke-width',
+  vectorEffect: 'vector-effect',
+}
+
+function writeShape(shape: SvgShape): string {
+  return writeElement(shape.tag, shape.attrs, shape.text === undefined ? '' : escapeXml(shape.text))
+}
+
+/** `children` must already be SVG text; attribute values are escaped here. */
+function writeElement(tag: string, attrs: SvgShape['attrs'], children = ''): string {
+  const written = Object.entries(attrs)
+    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
+    .map(([name, value]) => {
+      const text = typeof value === 'number' ? formatNumber(value) : escapeXml(value)
+      return ` ${SVG_ATTRIBUTE_NAMES[name] ?? name}="${text}"`
+    })
+    .join('')
+  return children === '' ? `<${tag}${written}/>` : `<${tag}${written}>${children}</${tag}>`
+}
+
+function writeArrowMarker([id, color]: [string, string]): string {
+  const { viewBox, refX, refY, markerWidth, markerHeight, orient, path } = ARROW_MARKER
+  return writeElement(
+    'marker',
+    { id, viewBox, refX, refY, markerWidth, markerHeight, orient },
+    writeElement('path', { d: path, fill: color }),
+  )
+}
+
+/** Characters XML 1.0 cannot hold, lone surrogates included. */
+const NOT_XML_CHARS = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
+
+const XML_ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }
+
+function escapeXml(value: string): string {
+  return value.replace(NOT_XML_CHARS, '').replace(/[&<>"']/g, (char) => XML_ENTITIES[char])
+}
+
+/** Encodes to characters that are safe in an id and inside `url(#…)`; different inputs stay different. */
+function toIdPart(value: string): string {
+  return value.replace(/[^A-Za-z0-9-]/gu, (char) => `_${char.codePointAt(0)!.toString(16)}_`)
+}
+
+function finite(value: unknown, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(COORDINATE_LIMIT, Math.max(-COORDINATE_LIMIT, value))
+}
+
+function length(value: unknown, fallback = 0): number {
+  return Math.max(0, finite(value, fallback))
+}
+
+function opacity(value: unknown): number {
+  return Math.min(1, length(value, 1))
+}
+
+function point(value: Vec2 | undefined): Vec2 {
+  return { x: finite(value?.x), y: finite(value?.y) }
+}
+
+function asString(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+/** Document data is untrusted: a copy whose numbers are finite and in range and whose strings are strings. */
+function toDrawableElement(element: EditorElement): EditorElement {
+  const base = {
+    x: finite(element.x),
+    y: finite(element.y),
+    width: length(element.width),
+    height: length(element.height),
+    rotation: finite(element.rotation),
+    opacity: opacity(element.opacity),
+    order: finite(element.order),
+  }
+  switch (element.type) {
+    case 'rectangle':
+      return { ...element, ...base, cornerRadius: length(element.cornerRadius), style: drawableStroke(element.style, 'fill') }
+    case 'ellipse':
+      return { ...element, ...base, style: drawableStroke(element.style, 'fill') }
+    case 'polygon':
+      return { ...element, ...base, points: (element.points ?? []).map(point), style: drawableStroke(element.style, 'fill') }
+    case 'line':
+      return { ...element, ...base, start: point(element.start), end: point(element.end), style: drawableStroke(element.style) }
+    case 'freehand':
+      return { ...element, ...base, points: (element.points ?? []).map(point), style: drawableStroke(element.style) }
+    case 'text':
+      return {
+        ...element,
+        ...base,
+        text: asString(element.text, ''),
+        style: {
+          color: asString(element.style.color, DEFAULT_TEXT_STYLE.color),
+          fontFamily: asString(element.style.fontFamily, DEFAULT_TEXT_STYLE.fontFamily),
+          fontSize: length(element.style.fontSize, DEFAULT_TEXT_STYLE.fontSize),
+          fontWeight: length(element.style.fontWeight, DEFAULT_TEXT_STYLE.fontWeight),
+          opacity: opacity(element.style.opacity),
+        },
+      }
+    default:
+      return { ...element, ...base }
+  }
+}
+
+function drawableStroke<T extends { stroke: string; strokeWidth: number; opacity: number; fill?: string }>(
+  style: T,
+  fill?: 'fill',
+): T {
+  return {
+    ...style,
+    ...(fill ? { fill: asString(style.fill, 'none') } : null),
+    stroke: asString(style.stroke, 'none'),
+    strokeWidth: length(style.strokeWidth, 1),
+    opacity: opacity(style.opacity),
+  }
+}
+
+/** The box in canvas coordinates around what an element paints, rotation and stroke included. */
+function getDrawnBounds(element: EditorElement): Box2 | null {
+  const radians = (element.rotation * Math.PI) / 180
+  const cos = Math.cos(radians)
+  const sin = Math.sin(radians)
+  const centerX = element.width / 2
+  const centerY = element.height / 2
+  // The same translate and rotation as getElementSvgTransform.
+  const toCanvas = ({ x, y }: Vec2): Vec2 => ({
+    x: element.x + centerX + (x - centerX) * cos - (y - centerY) * sin,
+    y: element.y + centerY + (x - centerX) * sin + (y - centerY) * cos,
+  })
+  const around = (points: readonly Vec2[], margin: number): Box2 | null => {
+    if (points.length === 0) return null
+    const placed = points.map(toCanvas)
+    return unionBoxes(placed.map(({ x, y }) => ({ x: x - margin, y: y - margin, width: margin * 2, height: margin * 2 })))
+  }
+  const corners = (x: number, y: number, width: number, height: number): Vec2[] => [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ]
+
+  switch (element.type) {
+    case 'rectangle': {
+      if (element.width === 0 || element.height === 0) return null
+      const half = strokeReach(element.style)
+      return around(corners(-half, -half, element.width + half * 2, element.height + half * 2), 0)
+    }
+    case 'ellipse': {
+      if (element.width === 0 || element.height === 0) return null
+      const radiusX = centerX + strokeReach(element.style)
+      const radiusY = centerY + strokeReach(element.style)
+      const halfWidth = Math.hypot(radiusX * cos, radiusY * sin)
+      const halfHeight = Math.hypot(radiusX * sin, radiusY * cos)
+      const center = toCanvas({ x: centerX, y: centerY })
+      return { x: center.x - halfWidth, y: center.y - halfHeight, width: halfWidth * 2, height: halfHeight * 2 }
+    }
+    case 'polygon':
+      // A mitred corner reaches at most four half stroke widths (the default miter limit).
+      return around(element.points, strokeReach(element.style) * 4)
+    case 'line':
+    case 'freehand': {
+      const points = element.type === 'line' ? [element.start, element.end] : element.points
+      // A path with a single point paints nothing.
+      if (points.length < 2) return null
+      const { style } = element
+      const arrows = [
+        ...(style.startArrow === 'arrow' ? arrowCorners(points[0], points[1], style.strokeWidth) : []),
+        ...(style.endArrow === 'arrow' ? arrowCorners(points[points.length - 1], points[points.length - 2], style.strokeWidth) : []),
+      ]
+      const line = around(points, strokeReach(style))!
+      const heads = around(arrows, 0)
+      return heads ? unionBoxes([line, heads]) : line
+    }
+    case 'text': {
+      if (element.text.trim() === '') return null
+      const { fontSize } = element.style
+      return around(
+        corners(0, 0, Math.max(element.width, estimateTextWidth(element.text, fontSize)), Math.max(element.height, fontSize * 1.3)),
+        0,
+      )
+    }
+    default:
+      return null
+  }
+}
+
+function strokeReach(style: { stroke: string; strokeWidth: number }): number {
+  return style.stroke === 'none' ? 0 : style.strokeWidth / 2
+}
+
+/** The corners of the arrowhead at `tip` of a segment coming from `from`. */
+function arrowCorners(tip: Vec2, from: Vec2, strokeWidth: number): Vec2[] {
+  const distance = Math.hypot(tip.x - from.x, tip.y - from.y)
+  const ux = distance === 0 ? 1 : (tip.x - from.x) / distance
+  const uy = distance === 0 ? 0 : (tip.y - from.y) / distance
+  const { viewBoxSize, refX, markerWidth, markerHeight } = ARROW_MARKER
+  const unit = (markerWidth / viewBoxSize) * strokeWidth
+  const ahead = (viewBoxSize - refX) * unit
+  const behind = refX * unit
+  const side = (markerHeight / 2) * strokeWidth
+  return [
+    { x: tip.x + ux * ahead, y: tip.y + uy * ahead },
+    { x: tip.x - ux * behind - uy * side, y: tip.y - uy * behind + ux * side },
+    { x: tip.x - ux * behind + uy * side, y: tip.y - uy * behind - ux * side },
+  ]
+}
+
+/** No DOM to measure with: wide (East Asian, emoji) characters count one em, the rest 0.65. */
+function estimateTextWidth(text: string, fontSize: number): number {
+  let ems = 0
+  for (const char of text) ems += char.codePointAt(0)! >= 0x1100 ? 1 : 0.65
+  return ems * fontSize
+}

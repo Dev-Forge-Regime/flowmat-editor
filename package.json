@@ -1,6 +1,6 @@
 {
   "name": "@dev-forge-regime/flowmat-editor",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "FlowMat's vector editor core and its React binding",
   "type": "module",
   "sideEffects": false,
@@ -43,7 +43,10 @@
   "devDependencies": {
     "@types/node": "^25.9.3",
     "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.3.0",
     "react": "^19.2.6",
+    "react-dom": "^19.3.1",
+    "saxes": "^6.0.0",
     "typescript": "^6.0.3",
     "vitest": "^5.0.3"
   }
