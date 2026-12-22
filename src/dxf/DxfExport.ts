@@ -48,7 +48,7 @@ export function toDxf(document: EditorDocument): DxfExportResult {
 }
 
 const UNIT_CODES = { none: 0, in: 1, ft: 2, mm: 4, cm: 5, m: 6 } as const
-const LINE_TYPES: Record<StrokeStyle, string> = { solid: 'CONTINUOUS', dashed: 'DASHED', dotted: 'DOTTED' }
+const LINE_TYPES: Record<StrokeStyle, string> = { solid: 'CONTINUOUS', dashed: 'DASHED', dotted: 'DOTTED', dashdot: 'DASHDOT' }
 /** The height of a capital letter as a share of the font size; DXF sizes text by it. */
 const CAP_HEIGHT = 0.72
 
@@ -129,6 +129,7 @@ function writeLineTypes(out: Writer): void {
     ['CONTINUOUS', 'Solid line', []],
     ['DASHED', '__ __ __', [8, -6]],
     ['DOTTED', '. . . .', [2, -5]],
+    ['DASHDOT', '__ . __ .', [12, -4, 2, -4]],
   ]
   out.pair(0, 'TABLE').pair(2, 'LTYPE').pair(70, types.length)
   for (const [name, description, pattern] of types) {

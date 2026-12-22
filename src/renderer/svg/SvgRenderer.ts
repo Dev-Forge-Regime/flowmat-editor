@@ -47,6 +47,7 @@ export function freehandPointsToPath(points: readonly Vec2[]): string {
 export function getShapeStrokeDashArray(style: Pick<ShapeStyle | LineStyle, 'strokeStyle'>): string | undefined {
   if (style.strokeStyle === 'dashed') return '8 6'
   if (style.strokeStyle === 'dotted') return '2 5'
+  if (style.strokeStyle === 'dashdot') return '12 4 2 4'
   return undefined
 }
 

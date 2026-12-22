@@ -24,7 +24,7 @@ export function requiredSchemaVersion(doc: EditorDocument): number {
     doc.elements.some(
       (element) =>
         element.type === 'dimension' || element.type === 'polyline' || element.layerId != null || element.byLayer !== undefined ||
-        ('style' in element && 'hatch' in element.style),
+        ('style' in element && usesDraftingStyle(element.style)),
     )
   return drafting ? EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION : EDITOR_DOCUMENT_SCHEMA_VERSION
 }
@@ -137,4 +137,10 @@ export function withCamera(doc: EditorDocument, camera: Camera): EditorDocument 
     ...doc,
     camera: { ...camera, ...createCamera(camera) },
   }
+}
+
+/** Hatching, millimetre widths and dash-dot lines came with version 2. */
+function usesDraftingStyle(style: object): boolean {
+  const { hatch, lineWeight, strokeStyle } = style as { hatch?: unknown; lineWeight?: unknown; strokeStyle?: unknown }
+  return hatch !== undefined || lineWeight !== undefined || strokeStyle === 'dashdot'
 }

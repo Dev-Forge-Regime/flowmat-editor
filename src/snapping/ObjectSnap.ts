@@ -175,10 +175,9 @@ function getOutline(element: EditorElement): { points: readonly PolylineVertex[]
     case 'polygon': {
       const xs = element.points.map((point) => point.x)
       const ys = element.points.map((point) => point.y)
-      // Closed, as the renderer draws every polygon.
       return {
         points: element.points,
-        closed: true,
+        closed: element.closed,
         corners: true,
         center: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
       }

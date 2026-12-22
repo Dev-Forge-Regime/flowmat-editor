@@ -17,14 +17,15 @@ const DEFAULT_LAYER_LABELS = {
   solid: 'Solid',
   dashed: 'Dashed',
   dotted: 'Dotted',
+  dashdot: 'Dash-dot',
   'default-weight': 'Default',
 }
 
 export type LayerLabels = typeof DEFAULT_LAYER_LABELS
 
 /** Common pen widths in millimetres. */
-const LINE_WEIGHTS = [0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2]
-const LINE_TYPES: readonly StrokeStyle[] = ['solid', 'dashed', 'dotted']
+export const LINE_WEIGHTS = [0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2]
+const LINE_TYPES: readonly StrokeStyle[] = ['solid', 'dashed', 'dotted', 'dashdot']
 
 export interface LayerPanelProps {
   document: EditorDocument

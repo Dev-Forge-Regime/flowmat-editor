@@ -4,7 +4,7 @@ import type { ElementId } from './ElementId'
 
 export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline'
 
-export type StrokeStyle = 'solid' | 'dashed' | 'dotted'
+export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'dashdot'
 
 export interface Hatch {
   pattern: 'lines' | 'cross'
@@ -20,6 +20,8 @@ export interface ShapeStyle {
   fill: string
   stroke: string
   strokeWidth: number
+  /** Printed width in millimetres; takes the place of `strokeWidth` when set. */
+  lineWeight?: number
   strokeStyle: StrokeStyle
   opacity: number
   /** Drawn over the fill of closed shapes. */
@@ -29,6 +31,8 @@ export interface ShapeStyle {
 export interface LineStyle {
   stroke: string
   strokeWidth: number
+  /** Printed width in millimetres; takes the place of `strokeWidth` when set. */
+  lineWeight?: number
   strokeStyle: StrokeStyle
   opacity: number
   startArrow?: 'none' | 'arrow'
@@ -53,6 +57,8 @@ export interface ByLayer {
 export interface DimensionStyle {
   stroke: string
   strokeWidth: number
+  /** Printed width in millimetres; takes the place of `strokeWidth` when set. */
+  lineWeight?: number
   strokeStyle: StrokeStyle
   /** Text colour. */
   color: string
@@ -208,3 +214,11 @@ export const DEFAULT_DIMENSION_STYLE: DimensionStyle = Object.freeze({
   fontSize: 14,
   opacity: 1,
 })
+
+/** CSS pixels in a millimetre. */
+export const PIXELS_PER_MILLIMETRE = 96 / 25.4
+
+/** The width a stroke is drawn at, in CSS pixels. */
+export function strokeWidthOf(style: { strokeWidth: number; lineWeight?: number }): number {
+  return style.lineWeight === undefined ? style.strokeWidth : style.lineWeight * PIXELS_PER_MILLIMETRE
+}
