@@ -1,6 +1,6 @@
 import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import type { DimensionElement, EditorElement, LineStyle, ShapeStyle } from '../../model/EditorElement'
+import type { DimensionElement, EditorElement, LineStyle, Hatch, ShapeStyle } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -8,7 +8,7 @@ import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeD
  * it as text, so both follow the same rules.
  */
 export interface SvgShape {
-  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text' | 'g'
+  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern'
   /** Keyed by React prop name. Coordinates are local to the element. */
   attrs: Record<string, string | number | undefined>
   /** Text content, for `text` only. */
@@ -31,6 +31,58 @@ export const ARROW_MARKER = Object.freeze({
 
 /** Returns null for elements that draw nothing themselves (groups, unknown types). */
 export function getSvgElementShape(element: EditorElement): SvgShape | null {
+  const outline = getPlainShape(element)
+  const closed =
+    element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'polygon' ||
+    (element.type === 'polyline' && element.closed)
+  return outline && closed && element.style.hatch ? hatched(outline, element.style, element.style.hatch) : outline
+}
+
+/** Lines closer than this would only paint a solid, slowly. */
+const LEAST_SPACING = 0.5
+
+/** The shape in three layers: its fill, the hatch over it, and its outline on top. */
+function hatched(shape: SvgShape, style: ShapeStyle, hatch: Hatch): SvgShape {
+  const spacing = Number.isFinite(hatch.spacing) ? Math.max(LEAST_SPACING, hatch.spacing) : 0
+  if (!spacing) return shape
+  const angle = Number.isFinite(hatch.angle) ? hatch.angle : 0
+  const color = typeof hatch.color === 'string' ? hatch.color : style.stroke
+  // The id says everything about the pattern, so equal ids are always the same pattern.
+  const id = `flowmat-editor-hatch-${[hatch.pattern, formatNumber(angle), formatNumber(spacing), color].map(toIdPart).join('-')}`
+  const size = formatNumber(spacing)
+  const lines = hatch.pattern === 'cross' ? `M 0 0 H ${size} M 0 0 V ${size}` : `M 0 0 H ${size}`
+  const layer = (attrs: SvgShape['attrs']): SvgShape => ({ ...shape, attrs: { ...shape.attrs, opacity: undefined, ...attrs } })
+
+  return {
+    tag: 'g',
+    // Once for the whole, so that the layers do not show through each other.
+    attrs: { opacity: style.opacity },
+    children: [
+      {
+        tag: 'defs',
+        attrs: {},
+        children: [
+          {
+            tag: 'pattern',
+            attrs: { id, width: spacing, height: spacing, patternUnits: 'userSpaceOnUse', patternTransform: `rotate(${formatNumber(angle)})` },
+            // The line runs along the tile's edge, where half of it shows: twice the width draws one unit.
+            children: [{ tag: 'path', attrs: { d: lines, stroke: color, strokeWidth: 2, fill: 'none' } }],
+          },
+        ],
+      },
+      layer({ stroke: 'none' }),
+      layer({ stroke: 'none', fill: `url(#${id})` }),
+      layer({ fill: 'none' }),
+    ],
+  }
+}
+
+/** Encodes to characters that are safe in an id and inside `url(#…)`; different inputs stay different. */
+export function toIdPart(value: string): string {
+  return value.replace(/[^A-Za-z0-9-]/gu, (char) => `_${char.codePointAt(0)!.toString(16)}_`)
+}
+
+function getPlainShape(element: EditorElement): SvgShape | null {
   switch (element.type) {
     case 'rectangle':
       return {

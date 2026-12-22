@@ -6,12 +6,24 @@ export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | '
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted'
 
+export interface Hatch {
+  pattern: 'lines' | 'cross'
+  /** Degrees clockwise on screen. */
+  angle: number
+  /** Between lines, in drawing units. */
+  spacing: number
+  /** The stroke colour when left out. */
+  color?: string
+}
+
 export interface ShapeStyle {
   fill: string
   stroke: string
   strokeWidth: number
   strokeStyle: StrokeStyle
   opacity: number
+  /** Drawn over the fill of closed shapes. */
+  hatch?: Hatch
 }
 
 export interface LineStyle {

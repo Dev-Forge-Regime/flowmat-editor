@@ -7,7 +7,7 @@ import type { EditorDocument } from '../../model/EditorDocument'
 import { DEFAULT_TEXT_STYLE, type EditorElement } from '../../model/EditorElement'
 import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
 import { CONNECTOR_ARROW_MARKER_ID, formatNumber, toSvgRenderNodes } from './SvgRenderer'
-import { ARROW_MARKER, getSvgElementShape, type SvgShape } from './SvgShapes'
+import { ARROW_MARKER, getSvgElementShape, toIdPart, type SvgShape } from './SvgShapes'
 
 export interface SvgFragmentOptions {
   /**
@@ -41,7 +41,9 @@ const COORDINATE_LIMIT = 1e9
 
 /** The visible elements as SVG text that can be placed inside another `<svg>`. */
 export function toSvgFragment(elements: readonly EditorElement[], options: SvgFragmentOptions = {}): SvgFragment {
-  const idPrefix = toIdPart(options.idPrefix ?? '')
+  const given = toIdPart(options.idPrefix ?? '')
+  // An id may not start with a digit or a hyphen.
+  const idPrefix = given === '' || /^[A-Za-z_]/.test(given) ? given : `_${given}`
   const markers = new Map<string, string>()
   const boxes: Box2[] = []
   const groups: string[] = []
@@ -56,13 +58,13 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
     for (const key of ['markerStart', 'markerEnd']) {
       if (attrs[key] === undefined) continue
       const color = String(attrs.stroke ?? 'none')
-      const id = `${/^[A-Za-z_]/.test(idPrefix) || idPrefix === '' ? '' : '_'}${idPrefix}${CONNECTOR_ARROW_MARKER_ID}-${toIdPart(color)}`
+      const id = `${idPrefix}${CONNECTOR_ARROW_MARKER_ID}-${toIdPart(color)}`
       markers.set(id, color)
       attrs[key] = `url(#${id})`
     }
 
     groups.push(
-      writeElement('g', { transform, opacity: element.opacity }, writeShape({ ...shape, attrs })),
+      writeElement('g', { transform, opacity: element.opacity }, writeShape(prefixIds({ ...shape, attrs }, idPrefix))),
     )
     const box = getDrawnBounds(element)
     if (box) boxes.push(box)
@@ -109,6 +111,17 @@ const SVG_ATTRIBUTE_NAMES: Record<string, string> = {
   vectorEffect: 'vector-effect',
 }
 
+/** Puts the prefix on the ids a shape defines (hatch patterns) and on its references to them. */
+function prefixIds(shape: SvgShape, prefix: string): SvgShape {
+  if (!prefix) return shape
+  const attrs = { ...shape.attrs }
+  if (shape.tag === 'pattern') attrs.id = `${prefix}${attrs.id}`
+  if (typeof attrs.fill === 'string' && attrs.fill.startsWith('url(#flowmat-editor-hatch-')) {
+    attrs.fill = `url(#${prefix}${attrs.fill.slice(5)}`
+  }
+  return { ...shape, attrs, ...(shape.children ? { children: shape.children.map((child) => prefixIds(child, prefix)) } : null) }
+}
+
 function writeShape(shape: SvgShape): string {
   const children = shape.children?.map(writeShape).join('') ?? (shape.text === undefined ? '' : escapeXml(shape.text))
   return writeElement(shape.tag, shape.attrs, children)
@@ -142,11 +155,6 @@ const XML_ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '
 
 function escapeXml(value: string): string {
   return value.replace(NOT_XML_CHARS, '').replace(/[&<>"']/g, (char) => XML_ENTITIES[char])
-}
-
-/** Encodes to characters that are safe in an id and inside `url(#…)`; different inputs stay different. */
-function toIdPart(value: string): string {
-  return value.replace(/[^A-Za-z0-9-]/gu, (char) => `_${char.codePointAt(0)!.toString(16)}_`)
 }
 
 function finite(value: unknown, fallback = 0): number {

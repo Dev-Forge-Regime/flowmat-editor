@@ -6,7 +6,7 @@ import {
   EDITOR_DOCUMENT_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
-import type { AnchorSide, ByLayer, ElementBinding, EditorElement, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
+import type { AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, TextStyle } from './EditorElement'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { toElementId } from './ElementId'
@@ -265,6 +265,26 @@ function readShapeStyle(record: Record<string, unknown>, key: string): ShapeStyl
     strokeWidth: readNonNegativeNumber(style, 'strokeWidth'),
     strokeStyle: readStrokeStyle(style),
     opacity: readOpacity(style),
+    ...(style.hatch === undefined ? null : { hatch: readHatch(style) }),
+  }
+}
+
+function readHatch(style: Record<string, unknown>): Hatch {
+  const hatch = readRecord(style, 'hatch')
+  const pattern = readString(hatch, 'pattern')
+  if (pattern !== 'lines' && pattern !== 'cross') {
+    throw new Error(`Unsupported hatch pattern: ${pattern}`)
+  }
+  const spacing = readNumber(hatch, 'spacing')
+  if (spacing <= 0) {
+    throw new Error('Hatch spacing must be positive.')
+  }
+  return {
+    ...hatch,
+    pattern,
+    angle: readNumber(hatch, 'angle'),
+    spacing,
+    ...(hatch.color === undefined ? null : { color: readString(hatch, 'color') }),
   }
 }
 
