@@ -129,7 +129,8 @@ width. `labels` and `prompt` replace the English texts. A document that arrives 
 `document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,
 `scale`, `rotation` and optional `attributes`. `makeBlock` turns elements into one, `createInsertElement` places it and
 `explodeInsert` takes it apart. A block may hold other blocks but not itself; an insert whose block is missing is drawn as
-a crossed box.
+a crossed box. `DraftingEditor` places blocks and generic built-in symbols (`createSymbolBlock`: tank, pump, valve,
+motor, conveyor, workbench, rack, column, door), makes blocks from a selection, explodes them and edits attributes.
 
 ## Export to SVG
 
