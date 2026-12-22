@@ -22,6 +22,8 @@ interface Props {
   document: EditorDocument
   previewElement?: EditorElement | null
   marquee?: Box2 | null
+  /** Drawn as a crossing selection, dashed. */
+  crossing?: boolean
   width?: number
   height?: number
   /** Resize, rotate and line end handles on the selection. On unless turned off. */
@@ -51,6 +53,7 @@ export function SvgEditorSurface({
   document,
   previewElement,
   marquee,
+  crossing,
   width = 1400,
   height = 900,
   children,
@@ -124,7 +127,7 @@ export function SvgEditorSurface({
             ? <LineEndpointHandles key={`${element.id}-line-endpoints`} element={element} />
             : null
         ))}
-        {marquee && <Marquee box={marquee} />}
+        {marquee && <Marquee box={marquee} crossing={crossing} />}
         {children}
       </g>
     </svg>
@@ -234,10 +237,10 @@ export function AnchorPointOverlay({
   )
 }
 
-function Marquee({ box }: { box: Box2 }) {
+function Marquee({ box, crossing }: { box: Box2; crossing?: boolean }) {
   return (
     <rect
-      className="flowmat-editor-marquee"
+      className={`flowmat-editor-marquee${crossing ? ' flowmat-editor-marquee--crossing' : ''}`}
       x={box.x}
       y={box.y}
       width={box.width}
