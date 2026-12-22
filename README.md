@@ -121,7 +121,8 @@ const [document, setDocument] = useState(createEmptyEditorDocument)
 
 Drawing (line, polyline with arcs, arc, circle, polygon, rectangle, text), edit commands, dimensions, selection (click, Shift-click, box), previews, typed input, dimensions, erase and undo/redo (Ctrl+Z,
 Ctrl+Y). Zoom with the wheel or two fingers, pan by dragging with the middle button, and double
-middle-click or Home for zoom extents; the view is the editor's own and does not change the document. `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
+middle-click or Home for zoom extents; the view is the editor's own and does not change the document. Layers opens `LayerPanel`; new elements go on the current layer and take its colour, line type and
+width. `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
 
 ## Export to SVG
 

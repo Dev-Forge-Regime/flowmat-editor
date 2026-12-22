@@ -14,6 +14,7 @@ import { findElementsInBox } from '../selection/SelectionManager'
 import type { ModifyCommand, ModifyStep } from '../tools/ModifyTool'
 import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
+import { LayerPanel, type LayerLabels } from './LayerPanel'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
 import { useDimensionTool } from './useDimensionTool'
@@ -68,11 +69,12 @@ const DEFAULT_LABELS = {
   'zoom-in': 'Zoom in',
   'zoom-out': 'Zoom out',
   'zoom-extents': 'Zoom extents',
+  layers: 'Layers',
 }
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -121,6 +123,7 @@ const STYLE = `
 .flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
 .flowmat-drafting [role="toolbar"] { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 .flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+.flowmat-drafting-layers { max-height: 40%; overflow: auto; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: #0f766e; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
@@ -137,6 +140,7 @@ export interface DraftingEditorProps {
   labels?: Partial<DraftingLabels>
   /** The prompt for a step, for another language. */
   prompt?: (step: keyof typeof PROMPTS) => string
+  layerLabels?: Partial<LayerLabels>
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -145,7 +149,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange)
   const view = useViewport(given.camera, width, height)
@@ -161,6 +165,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [radius, setRadius] = useState('10')
   const [sides, setSides] = useState('6')
   const [textSize, setTextSize] = useState('14')
+  const [showLayers, setShowLayers] = useState(false)
+  const [chosenLayer, setLayer] = useState<string | null>(null)
+  // A layer that is gone (removed, undone, another document) is no longer current.
+  const layer = given.layers?.some((entry) => entry.id === chosenLayer) ? chosenLayer : null
 
   const existing = new Set(document.elements.map((element) => element.id))
   const selected = selection.filter((id) => existing.has(id))
@@ -174,7 +182,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
   const addElement = (element: Parameters<typeof insertElement>[1], sequence: number) => {
     const doc = history.current.current
-    commit({ ...insertElement(doc, element), nextElementSeq: sequence + 1 })
+    // New elements go on the current layer and take their look from it.
+    const placed =
+      layer === null
+        ? element
+        : { ...element, layerId: layer, byLayer: { color: true, lineType: true, lineWeight: true } }
+    commit({ ...insertElement(doc, placed), nextElementSeq: sequence + 1 })
   }
 
   const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units))
@@ -306,7 +319,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   function keyDown(event: KeyboardEvent) {
     // Fields keep their own keys.
-    if (event.target instanceof HTMLInputElement) return
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
     const key = event.key.toLowerCase()
     if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
       event.preventDefault()
@@ -350,6 +363,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
         <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
         <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
+        <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
         <label>
           <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
           {text.ortho}
@@ -385,6 +399,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         )}
         {children}
       </div>
+      {showLayers && (
+        <LayerPanel document={document} onChange={commit} current={layer} onCurrentChange={setLayer} labels={layerLabels} />
+      )}
       <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
         <SvgEditorSurface
           document={drawn}

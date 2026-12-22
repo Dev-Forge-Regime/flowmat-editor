@@ -36,3 +36,4 @@
   ends the running command.
 - Drawing tools for polylines with arcs, arcs, circles, regular polygons, rectangles and text (`useDrawTool`,
   `startDraw`, `drawAt`, `drawTyped`).
+- `LayerPanel`, also in `DraftingEditor`: add, rename, restyle, hide, lock, remove and pick the current layer.
