@@ -1,7 +1,7 @@
 # flowmat-editor
 
 FlowMat's vector editor core as a standalone TypeScript package: the element model, geometry, selection, snapping,
-tools, undo history and an SVG renderer, with a React binding. It was split out of
+tools, undo history, an SVG renderer and SVG export, with a React binding. It was split out of
 [FlowMat](https://github.com/Dev-Forge-Regime/FlowMat) (`flowmat_frontend/src/lib/flowmat-editor/`) with its history.
 
 The core does not depend on React Flow, any product API or any state library (`src/core/importBoundary.test.ts` checks
@@ -12,7 +12,7 @@ and imports this package.
 
 | Import | What it holds |
 |---|---|
-| `@dev-forge-regime/flowmat-editor` | The core: `Editor`, the document model and elements, geometry, selection, snapping, tools, history, the SVG renderer |
+| `@dev-forge-regime/flowmat-editor` | The core: `Editor`, the document model and elements, geometry, selection, snapping, tools, history, the SVG renderer and SVG export |
 | `@dev-forge-regime/flowmat-editor/react` | The React binding: `SvgEditorSurface`, `SvgEditorReadOnlyLayer` and their overlays (`react` is a peer dependency) |
 
 ## Install
@@ -25,6 +25,25 @@ npm install @dev-forge-regime/flowmat-editor
 
 Versions up to 0.1.0 were published to GitHub Packages as `@dev-forge-group/flowmat-editor`, under the
 organization's former name. They stay there for old builds; new versions go only to npm.
+
+## Export to SVG
+
+Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:
+
+```ts
+import { toSvgDocument, toSvgFragment } from '@dev-forge-regime/flowmat-editor'
+
+// A stand-alone .svg file. The viewBox fits the drawing; padding and background are optional.
+const file = toSvgDocument(document, { padding: 16, background: '#ffffff' })
+
+// Pieces for an <svg> you build yourself. `bounds` (null when nothing is drawn) helps to size it.
+const { defs, content, bounds } = toSvgFragment(document.elements, { idPrefix: 'annotations-' })
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${defs}${content}</svg>`
+```
+
+Text and attribute values are escaped, so an untrusted document cannot add tags or attributes. Style values are
+otherwise written as given: a CSS variable resolves only where the page that shows the SVG defines it. Give each fragment
+of one page its own `idPrefix`. Text width in `bounds` is an estimate, since nothing is measured.
 
 ## Develop and release
 
