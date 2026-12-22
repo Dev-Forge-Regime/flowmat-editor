@@ -34,7 +34,12 @@ export function addLayer(doc: EditorDocument, layer: EditorLayer): EditorDocumen
 
 export function updateLayer(doc: EditorDocument, id: string, changes: Partial<Omit<EditorLayer, 'id'>>): EditorDocument {
   requireLayer(doc, id)
-  return { ...doc, layers: doc.layers!.map((layer) => (layer.id === id ? { ...layer, ...changes, id } : layer)) }
+  const changed = (layer: EditorLayer) => {
+    const next: Record<string, unknown> = { ...layer, ...changes, id }
+    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key]
+    return next as unknown as EditorLayer
+  }
+  return { ...doc, layers: doc.layers!.map((layer) => (layer.id === id ? changed(layer) : layer)) }
 }
 
 /** Removes a layer. Its elements move to `moveTo`, or to no layer; none is deleted. */

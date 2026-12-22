@@ -126,6 +126,12 @@ describe('layer operations', () => {
     expect(() => setElementLayer(doc, [rect.id], 'nope')).toThrow('does not exist')
   })
 
+  it('clears an option set to undefined', () => {
+    const doc = updateLayer(drawing(), 'walls', { lineWeight: undefined })
+    expect(doc.layers![0]).not.toHaveProperty('lineWeight')
+    expect(() => serializeEditorDocument(doc)).not.toThrow()
+  })
+
   it('moves elements off a removed layer without deleting them', () => {
     const doc = addLayer(drawing(), createLayer({ id: 'other', name: 'Other' }))
     expect(removeLayer(doc, 'walls').elements[0].layerId).toBeNull()
