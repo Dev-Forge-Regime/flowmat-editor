@@ -1,3 +1,4 @@
+import { getSpline, mapSpline, splineHandles, splinePoints, withHandles } from '../geometry/Spline'
 import { boxFromPoints, normalizeBox, type Box2 } from '../geometry/Box2'
 import { arcFromBulge, bulgeThrough, getPolylineBounds, pointOnArc, type PolylineVertex } from '../geometry/Arc'
 import { getDimensionExtent, getDimensionGeometry } from '../geometry/Dimension'
@@ -58,13 +59,17 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
     case 'line':
       return [at('vertex', 0, element.start), at('vertex', 1, element.end), at('move', 0, middle(element.start, element.end))]
     case 'polyline':
-    case 'polygon':
+    case 'polygon': {
+      // A spline is held by the points that define it, not by those that draw it.
+      const spline = element.type === 'polyline' ? getSpline(element) : null
+      if (spline) return splineHandles(spline).points.map((point, index) => at('vertex', index, point))
       return [
         ...element.points.map((point, index) => at('vertex', index, point)),
         ...Array.from({ length: Math.max(0, edgeCount(element.points, element.closed)) }, (_, index) =>
           at('edge', index, edgeMiddle(element, index)),
         ),
       ]
+    }
     case 'rectangle': {
       const all = corners(element)
       return [
@@ -141,6 +146,20 @@ const shifted = <T extends Vec2>(point: T, box: Box2): T => ({ ...point, x: poin
 function withPoints<T extends VertexElement>(element: T, points: readonly PolylineVertex[]): T {
   const box = element.type === 'polyline' ? getPolylineBounds(points, element.closed) : boxFromPoints(points)
   return { ...rebox(element, box), points: points.map((point) => shifted(point, box)) }
+}
+
+/** The spline with these defining points, in its old local coordinates; itself where they make no curve. */
+function withSpline(element: PolylineElement, points: readonly Vec2[]): PolylineElement {
+  const spline = element.spline!
+  const changed = withHandles(spline, points)
+  const drawn = splinePoints(changed, element.closed)
+  if (!drawn) return element
+  const box = boxFromPoints(drawn)
+  return {
+    ...rebox(element, box),
+    points: drawn.map((point) => shifted(point, box)),
+    spline: mapSpline(changed, (point) => shifted(point, box)),
+  }
 }
 
 function dragDimension(element: DimensionElement, held: Grip, to: Vec2): DimensionElement {
@@ -235,6 +254,12 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
     }
     case 'polyline':
     case 'polygon': {
+      const spline = element.type === 'polyline' ? getSpline(element) : null
+      if (element.type === 'polyline' && spline) {
+        const { points } = splineHandles(spline)
+        const local = toLocalPoint(element, to)
+        return withSpline(element, points.map((point, index) => (index === held.index ? { x: local.x, y: local.y } : point)))
+      }
       const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
       const local = toLocalPoint(element, to)
       if (held.kind === 'vertex') {
@@ -301,6 +326,7 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
 
 /** A vertex added in the middle of a segment; an arc becomes the two halves of itself. */
 export function addVertex(element: VertexElement, segment: number): VertexElement {
+  if (element.type === 'polyline' && getSpline(element)) return element
   if (!(segment >= 0 && segment < edgeCount(element.points, element.closed))) return element
   const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
   const start = points[segment]
@@ -316,6 +342,13 @@ export function addVertex(element: VertexElement, segment: number): VertexElemen
 
 /** A vertex taken out, the segments beside it made one straight one. Refused when too few would be left. */
 export function removeVertex(element: VertexElement, index: number): VertexElement {
+  const spline = element.type === 'polyline' ? getSpline(element) : null
+  if (element.type === 'polyline' && spline) {
+    // Only a fit point can go: taking out a control point would leave the knots wrong.
+    const fit = spline.control ? [] : spline.fit!
+    if (!(index >= 0 && index < fit.length) || fit.length <= (element.closed ? 3 : 2)) return element
+    return withSpline(element, fit.filter((_, at) => at !== index))
+  }
   const count = element.points.length
   if (!(index >= 0 && index < count) || count <= (element.closed ? 3 : 2)) return element
   const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
@@ -330,6 +363,7 @@ export function removeVertex(element: VertexElement, index: number): VertexEleme
  * polyline.
  */
 export function setSegmentBulge(element: VertexElement, segment: number, bulge: number): VertexElement {
+  if (element.type === 'polyline' && getSpline(element)) return element
   if (!(segment >= 0 && segment < edgeCount(element.points, element.closed)) || !Number.isFinite(bulge)) return element
   const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
   if (bulge === 0) delete points[segment].bulge

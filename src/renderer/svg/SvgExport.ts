@@ -1,3 +1,4 @@
+import { drawnPoints } from '../../geometry/Spline'
 import { getElementBounds } from '../../geometry/Bounds'
 import { isConstructionLine } from '../../geometry/Construction'
 import { estimateTextWidth, isTextBlock } from '../../elements/TextLayout'
@@ -65,7 +66,8 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
     explodeInserts(applyLayers(elements, options.layers), options.blocks, options.layers).map(toDrawableElement),
   )
   // Construction lines run across what everything else takes up, and add nothing to it.
-  const across = constructionView(nodes.map((node) => node.element))
+  const lines = constructionBox(nodes.map((node) => node.element))
+  const across = lines && grown(lines, DEFAULT_PADDING)
 
   for (const { element, transform } of nodes) {
     const shape = getSvgElementShape(element, across)
@@ -93,18 +95,20 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
   return {
     defs: markers.size === 0 ? '' : writeElement('defs', {}, [...markers].map(writeArrowMarker).join('')),
     content: writeElement('g', {}, groups.join('')),
-    bounds: boxes.length === 0 ? null : unionBoxes(boxes),
+    // Construction lines add nothing, except where there is nothing else: then the points that give them are the drawing.
+    bounds: boxes.length > 0 ? unionBoxes(boxes) : (lines ?? null),
   }
 }
 
-/** Room left round a drawing that its construction lines reach across. */
-function constructionView(elements: readonly EditorElement[]): Box2 | undefined {
+const grown = ({ x, y, width, height }: Box2, by: number): Box2 => ({ x: x - by, y: y - by, width: width + by * 2, height: height + by * 2 })
+
+/** What construction lines are drawn across: the rest of the drawing, or without any, the points that give them. */
+function constructionBox(elements: readonly EditorElement[]): Box2 | undefined {
   if (!elements.some(isConstructionLine)) return undefined
   const drawn = elements.flatMap((element) => (isConstructionLine(element) ? [] : (getDrawnBounds(element) ?? [])))
   // With nothing else to go by, round the points that give the lines.
   const boxes = drawn.length > 0 ? drawn : elements.map(getElementBounds)
-  const { x, y, width, height } = unionBoxes(boxes)
-  return { x: x - DEFAULT_PADDING, y: y - DEFAULT_PADDING, width: width + DEFAULT_PADDING * 2, height: height + DEFAULT_PADDING * 2 }
+  return unionBoxes(boxes)
 }
 
 /** The document as a stand-alone SVG file whose `viewBox` fits what is drawn. */
@@ -363,7 +367,7 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
     case 'polyline': {
       if (element.points.length < 2) return null
       const half = strokeReach(element.style)
-      const outline = getPolylineSegments(element.points, element.closed).flatMap(({ start, end, arc }) =>
+      const outline = getPolylineSegments(drawnPoints(element), element.closed).flatMap(({ start, end, arc }) =>
         // Short chords along an arc are enough for a box, and they turn with the element.
         arc ? Array.from({ length: 33 }, (_, index) => pointOnArc(arc, index / 32)) : [start, end],
       )

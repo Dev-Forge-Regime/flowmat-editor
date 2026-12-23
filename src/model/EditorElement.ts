@@ -179,12 +179,28 @@ export interface DimensionElement extends BaseElement {
   style: DimensionStyle
 }
 
+/**
+ * A spline as it was drawn or read: through `fit` points, or by `control` points and `knots`, which come first where
+ * both are there. In the element's local coordinates.
+ */
+export interface SplineDefinition {
+  degree: number
+  fit?: readonly Vec2[]
+  control?: readonly Vec2[]
+  /** `control.length + degree + 1` of them. */
+  knots?: readonly number[]
+  /** One per control point, for a rational spline. */
+  weights?: readonly number[]
+}
+
 /** A run of straight and arc segments. */
 export interface PolylineElement extends BaseElement {
   type: 'polyline'
   points: readonly PolylineVertex[]
   closed: boolean
   style: ShapeStyle
+  /** Where the points are those of a spline, what it is; see `getSpline`. */
+  spline?: SplineDefinition
 }
 
 /** A line from an arrow's tip to a note. Its lettering and line are styled as a dimension's. */

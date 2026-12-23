@@ -111,6 +111,7 @@ const DEFAULT_LABELS = {
   xline: 'Construction line',
   ray: 'Ray',
   point: 'Point',
+  spline: 'Spline',
   'leader-note': 'Note',
   'leader-arrow': 'Arrow',
   'leader-text-size': 'Leader text size',
@@ -235,7 +236,7 @@ export type DraftingTool = Exclude<
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'xline', 'ray', 'point', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'xline', 'ray', 'point', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
 ]
@@ -244,7 +245,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
 ]
 
-const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point'])
+const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
 
 /** What the tool waits for, in English. */
 const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
@@ -262,6 +263,8 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'ray-start': 'Where the ray starts',
   'through-point': 'A point it goes through (Enter to finish)',
   'point-position': 'Where the point goes (Escape to finish)',
+  'fit-first': 'First point of the spline',
+  'fit-next': 'Next point (c: close, Enter: finish)',
   'leader-words': 'Type the note; Ctrl+Enter takes it (empty: none), Escape drops the leader',
   text: 'Type the text and press Enter',
   select: 'Click an object to act on',
@@ -1377,7 +1380,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       if (commandLine && !readOnly) enter()
       else finish()
     }
-    else if (tool === 'polyline' && draw.state.points.length > 0 && !event.ctrlKey && !event.metaKey && /^[alc]$/.test(key)) {
+    else if (
+      (tool === 'polyline' || tool === 'spline') && draw.state.points.length > 0 && !event.ctrlKey && !event.metaKey &&
+      (tool === 'polyline' ? /^[alc]$/ : /^c$/).test(key)
+    ) {
       event.preventDefault()
       draw.submit(key)
     } else if (
@@ -1739,6 +1745,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           <label>
             {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
           </label>
+        )}
+        {tool === 'spline' && draw.state.points.length > 0 && (
+          <>
+            <button type="button" onClick={() => draw.finish(true)}>{text.close}</button>
+            <button type="button" onClick={() => draw.finish()}>{text.finish}</button>
+          </>
         )}
         {tool === 'polyline' && draw.state.points.length > 0 && (
           <>

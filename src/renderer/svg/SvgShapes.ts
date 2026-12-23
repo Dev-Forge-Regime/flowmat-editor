@@ -1,3 +1,4 @@
+import { drawnPoints } from '../../geometry/Spline'
 import { boxFromPoints, type Box2 } from '../../geometry/Box2'
 import { clipConstruction, isConstructionLine } from '../../geometry/Construction'
 import { isTextBlock, layoutText } from '../../elements/TextLayout'
@@ -126,7 +127,7 @@ function getPlainShape(element: EditorElement): SvgShape | null {
       return {
         tag: 'path',
         attrs: {
-          d: polylineToPath(element.points, element.closed),
+          d: polylineToPath(drawnPoints(element), element.closed),
           ...shapeStyleAttrs(element.style),
           strokeLinejoin: 'round',
           strokeLinecap: 'round',

@@ -1,3 +1,4 @@
+import { drawnPoints, getSpline } from '../geometry/Spline'
 import { constructionSegment } from '../geometry/Construction'
 import {
   arcContainsAngle,
@@ -188,7 +189,8 @@ function getOutline(element: EditorElement): { points: readonly PolylineVertex[]
       }
     }
     case 'polyline':
-      return { points: element.points, closed: element.closed, corners: true }
+      // The points that only draw a spline are not its corners.
+      return { points: drawnPoints(element), closed: element.closed, corners: !getSpline(element) }
     case 'line':
       return { points: [element.start, element.end], closed: false, corners: true }
     case 'leader':

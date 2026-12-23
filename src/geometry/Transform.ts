@@ -1,3 +1,4 @@
+import { getSpline, mapSpline, splinePoints, withHandles } from './Spline'
 import type { Vec2 } from './Vec2'
 import { createLineElement } from '../elements/LineElement'
 import type { EditorElement } from '../model/EditorElement'
@@ -88,6 +89,28 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
       } as T
     }
     case 'polyline': {
+      const spline = getSpline(element)
+      if (spline) {
+        // A curve through fit points is not the same one stretched, so it is drawn again from what defines it.
+        const mapped = mapSpline(spline, (point) => ({ x: point.x * widthScale, y: point.y * heightScale }))
+        // Stretched unevenly, fit points beside control points would no longer give that curve.
+        const uneven = Math.abs(widthScale - heightScale) > 1e-9 * Math.max(widthScale, heightScale)
+        const stretched = uneven && mapped.control ? withHandles(mapped, mapped.control) : mapped
+        const drawn = splinePoints(stretched, element.closed)
+        // Flattened to nothing, there is no curve to draw.
+        if (!drawn) return element
+        const bounds = boxFromPoints(drawn)
+        const local = (point: Vec2) => ({ x: point.x - bounds.x, y: point.y - bounds.y })
+        return {
+          ...element,
+          x: nextBox.x,
+          y: nextBox.y,
+          width: bounds.width,
+          height: bounds.height,
+          points: drawn.map(local),
+          spline: mapSpline(stretched, local),
+        } as T
+      }
       // Arcs stay circular: a bulge is kept, so uneven scaling changes an arc's radius rather than making an ellipse.
       const points = element.points.map((point) => ({ ...point, x: point.x * widthScale, y: point.y * heightScale }))
       const bounds = getPolylineBounds(points, element.closed)

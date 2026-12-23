@@ -1,3 +1,4 @@
+import { getSpline, splineCurve } from '../geometry/Spline'
 import { isConstructionLine } from '../geometry/Construction'
 import { getElementPath } from '../edit/Path'
 import type { PolylineVertex } from '../geometry/Arc'
@@ -10,7 +11,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
 import { getBlockById, getInsertionPoint, placeAttributes, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
-import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type TextElement } from '../model/EditorElement'
+import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type PolylineElement, type SplineDefinition, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
 
@@ -231,6 +232,22 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     if (outline) out.pair(1001, APP_ID).pair(1005, outline)
   }
 
+  /** A SPLINE with its knots and control points, and its fit points where it has them. */
+  function writeSpline(target: Target, look: Look, element: PolylineElement, spline: SplineDefinition, id: string) {
+    const place = toCanvasPoint(element)
+    const curve = splineCurve(spline, element.closed)!
+    const fit = spline.fit ?? []
+    const out = head(target, 'SPLINE', look, 'AcDbSpline', id)
+    out.pair(210, 0).pair(220, 0).pair(230, 1)
+    // Flags: 1 closed, 4 rational, 8 planar.
+    out.pair(70, 8 | (element.closed ? 1 : 0) | (curve.weights.length ? 4 : 0)).pair(71, curve.degree)
+    out.pair(72, curve.knots.length).pair(73, curve.points.length).pair(74, fit.length).pair(42, 1e-9).pair(43, 1e-10)
+    for (const knot of curve.knots) out.pair(40, knot)
+    for (const weight of curve.weights) out.pair(41, weight)
+    for (const point of curve.points) out.point(place(point))
+    for (const point of fit) out.point(place(point), 11)
+  }
+
   function writeShape(target: Target, element: Extract<EditorElement, { type: 'rectangle' | 'ellipse' | 'polygon' | 'polyline' }>) {
     const { style } = element
     const stroked = style.stroke !== 'none'
@@ -251,6 +268,11 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     if (closed && style.hatch && style.hatch.spacing > 0) writeHatch(target, element, look, { hatch: style.hatch }, outline)
     if (!outline) return
 
+    const spline = element.type === 'polyline' ? getSpline(element) : null
+    if (spline) {
+      writeSpline(target, look, element as PolylineElement, spline, outline)
+      return
+    }
     if (element.type !== 'ellipse') {
       writeOutline(target, look, path!.points, path!.closed, outline)
       return
