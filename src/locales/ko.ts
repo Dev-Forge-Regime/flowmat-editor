@@ -42,6 +42,7 @@ const labels: DraftingLabels = {
   'dxf-note-uneven-scale': '가로세로 배율 다름', 'dxf-note-no-block': '읽을 블록 없음', 'dxf-note-boundaries': '경계 일부 빠짐',
   'dxf-note-curves': '곡선을 직선 조각으로', 'dxf-note-holes': '구멍을 채움', 'dxf-note-text': '파일의 글과 다름',
   'open-failed': '파일을 열지 못했습니다',
+  'open-changed': '묻는 동안 도면이 바뀌어 파일을 열지 않았습니다',
   'dxf-file-too-large': '파일이 너무 큽니다.',
   'dxf-too-large': 'DXF 파일이 너무 큽니다: {limit}자 초과.',
   'dxf-too-many-entities': 'DXF 도면의 요소가 {limit}개를 넘습니다.',

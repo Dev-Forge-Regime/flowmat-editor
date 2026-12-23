@@ -934,3 +934,159 @@ describe('the Korean bundle', () => {
     expect(said()).toBe('읽지 못한 항목: CIRCLE (깨짐) × 1')
   })
 })
+
+describe('ids from the host', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const ids = (document: EditorDocument) => [...document.elements, ...(document.layers ?? []), ...(document.blocks ?? [])].map((item) => item.id as string)
+
+  /** An editor that feeds every change back, and counts the host's ids. */
+  function hosted(document: EditorDocument = drawing) {
+    let number = 0
+    let now = document
+    const nextId = (kind: string) => `h-${kind}-${(number += 1)}`
+    const shown = show({ document, nextId })
+    const step = (run: () => void) => {
+      run()
+      now = last(shown.onChange)
+      shown.again({ document: now, onChange: shown.onChange, nextId })
+      return now
+    }
+    const feed = () => step(() => {})
+    return { ...shown, step, feed, get now() { return now }, nextId }
+  }
+  const added = (before: EditorDocument, after: EditorDocument) => ids(after).filter((id) => !ids(before).includes(id))
+
+  it('name everything that is drawn, copied, arrayed, pasted, exploded and made', () => {
+    const editor = hosted()
+    const check = (run: () => void) => {
+      const before = editor.now
+      const after = editor.step(run)
+      const fresh = added(before, after)
+      expect(fresh.length).toBeGreaterThan(0)
+      expect(fresh.filter((id) => !id.startsWith('h-') && !id.startsWith('symbol-'))).toEqual([])
+      expect(after.nextElementSeq).toBe(drawing.nextElementSeq)
+    }
+    check(() => {
+      click(button('Line')!)
+      point(300, 300)
+      point(400, 300)
+    })
+    click(button('Select')!)
+    point(100, 150)
+    click(button('Copy')!)
+    check(() => {
+      point(0, 0)
+      point(0, 300)
+    })
+    key('Escape')
+    key('Escape')
+    point(100, 150)
+    check(() => {
+      click(button('Array')!)
+      click(button('Make array')!)
+    })
+    click(button('Mirror')!)
+    check(() => {
+      point(600, 0)
+      point(600, 500)
+    })
+    key('Escape')
+    const clipboard = { text: '' }
+    const send = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { setData: (_: string, value: string) => (clipboard.text = value), getData: () => clipboard.text } })
+      act(() => void host.querySelector('.flowmat-drafting')!.dispatchEvent(event))
+    }
+    key('Escape')
+    point(100, 150)
+    send('copy')
+    send('paste')
+    check(() => point(700, 700))
+    check(() => {
+      click(button('Layers')!)
+      click(button('Add layer')!)
+    })
+    click(button('Insert block')!)
+    check(() => point(800, 800))
+    click(button('Select')!)
+  })
+
+  it('keep the new layer current and the new block’s insert selected', () => {
+    const editor = hosted()
+    click(button('Layers')!)
+    editor.step(() => click(button('Add layer')!))
+    click(button('Line')!)
+    editor.step(() => {
+      point(300, 300)
+      point(400, 300)
+    })
+    const [layer] = editor.now.layers!.slice(-1)
+    expect(editor.now.elements[1]).toMatchObject({ layerId: layer.id })
+    click(button('Select')!)
+    point(350, 300)
+    const name = all<HTMLLabelElement>('label').find((entry) => entry.textContent?.startsWith('Block name'))!.querySelector('input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'mine')
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    editor.step(() => click(button('Make block')!))
+    expect(editor.now.blocks![0].id).toMatch(/^h-block-/)
+    expect(button('Explode')).toBeDefined()
+    editor.step(() => click(button('Explode')!))
+    expect(ids(editor.now).filter((id) => !id.startsWith('h-') && id !== 'r' && id !== 'walls')).toEqual([])
+    expect(button('Erase')!.disabled).toBe(false)
+  })
+
+  it('name an opened file’s things, even ones named as before', async () => {
+    const file = ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '11', '5', '0', 'ENDSEC', '0', 'EOF'].join('\n')
+    const editor = hosted({ ...drawing, elements: [{ ...drawing.elements[0], id: toElementId('dxf-1') }] })
+    await open(file)
+    editor.feed()
+    expect(ids(editor.now).every((id) => id.startsWith('h-'))).toBe(true)
+  })
+})
+
+describe('waiting for the host’s answer to a DXF file', () => {
+  const file = (length: number) => ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '11', String(length), '0', 'ENDSEC', '0', 'EOF'].join('\n')
+  const answers: ((yes: boolean) => void)[] = []
+  const onImport = () => new Promise<boolean>((resolve) => answers.push(resolve))
+  const say = async (index: number, yes: boolean) =>
+    act(async () => {
+      answers[index](yes)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+  it('opens when the answer comes, and only then', async () => {
+    answers.length = 0
+    const { onChange } = show({ onImport })
+    await open(file(5))
+    expect(onChange).not.toHaveBeenCalled()
+    await say(0, true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a drawing that changed while it waited, and says so', async () => {
+    answers.length = 0
+    const { onChange, again } = show({ onImport })
+    await open(file(5))
+    again({ document: { ...drawing, elements: [...drawing.elements] }, onChange, onImport })
+    await say(0, true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(said()).toContain('The drawing changed while the question was open')
+  })
+
+  it('takes the file opened last, whichever is answered first', async () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      answers.length = 0
+      const { onChange } = show({ onImport })
+      await open(file(5))
+      await open(file(7))
+      for (const index of order) await say(index, true)
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const made = onChange.mock.calls[0][0] as EditorDocument
+      expect(made.elements[0].width).toBe(7)
+      act(() => root!.unmount())
+      host.remove()
+    }
+  })
+})
