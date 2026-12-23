@@ -98,4 +98,23 @@ describe('copy and paste', () => {
       expect(readClipboard(broken)).toBeNull()
     }
   })
+
+  it('takes no insert without its block, in the drawing or in a block', () => {
+    const value = JSON.parse(writeClipboard(copied()))
+    expect(readClipboard(JSON.stringify({ ...value, document: { ...value.document, blocks: [] } }))).toBeNull()
+    const nested = { ...createSymbolBlock('tank', 'mm'), elements: [insert] }
+    const inner = { ...value, document: { ...value.document, blocks: [{ ...nested, id: 'outer' }] } }
+    inner.document.elements = [{ ...insert, blockId: 'outer' }]
+    expect(readClipboard(JSON.stringify(inner))).toBeNull()
+
+    // A drawing that has lost a block gives its other things, and leaves that insert where it is.
+    const lost = copyElements({ ...source, blocks: [] }, source.elements.map((element) => element.id))!
+    expect(lost.document.elements.map((element) => element.id)).toEqual(['shape-1', 'shape-2', 'group-4'])
+    expect(copyElements({ ...source, blocks: [] }, [insert.id])).toBeNull()
+    const holder = { ...createSymbolBlock('tank', 'mm'), id: 'outer', elements: [...nested.elements, rect] }
+    const outer = { ...insert, blockId: 'outer' }
+    const part = copyElements({ ...source, blocks: [holder], elements: [outer] }, [outer.id])!
+    expect(part.document.blocks![0].elements.map((element) => element.id)).toEqual(['shape-1'])
+    expect(readClipboard(writeClipboard(part))).not.toBeNull()
+  })
 })
