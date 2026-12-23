@@ -14,7 +14,7 @@ import { toCanvasPoint } from '../geometry/Placement'
 import { resizeElementToBox } from '../geometry/Transform'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { findObjectSnap } from '../snapping/ObjectSnap'
-import { makeBlock } from './Block'
+import { makeBlock, pickElement } from './Block'
 import { createEmptyEditorDocument, requiredSchemaVersion, type EditorDocument } from './EditorDocument'
 import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
 import type { EditorElement, TableElement, TextElement } from './EditorElement'
@@ -157,13 +157,6 @@ describe('a table', () => {
     const xdata = dxf.split('\r\n1001\r\nFLOWMAT\r\n1000\r\nTABLE\r\n')[1].split('\r\n0\r\n')[0].split('\r\n')
     expect(JSON.parse(xdata.filter((_, index) => index % 2 === 1).join('')).cells).toEqual(table.cells)
 
-    // Read back for now as the block: the same lines and words where they were.
-    const { document } = fromDxf(dxf)
-    expect(document.elements).toHaveLength(1)
-    expect(document.elements[0].type).toBe('insert')
-    const words = document.blocks![0].elements.filter((element): element is TextElement => element.type === 'text')
-    expect(words.map((element) => element.text)).toEqual(['설비 목록', 'P-101', '2'])
-
     const old = toDxf(holding(turned), { version: 'R12' })
     expect(old.notes).toEqual([{ id: 't', reason: 'table-as-block' }])
     expect(old.dxf).toContain('\r\nLINE\r\n')
@@ -249,5 +242,63 @@ describe('rows, columns and merged cells', () => {
     expect(spans(splitCell(merged, { row: 2, col: 1 }))).toContainEqual([1, 0, 1, 1, 'P-101'])
     expect(mergeCells(table, { row: 0, col: 1 }, { row: 0, col: 2 })).toBe(table)
     expect(splitCell(table, { row: 1, col: 0 })).toBe(table)
+  })
+})
+
+describe('a table read back from DXF', () => {
+  const layers = [createLayer({ id: 'n', name: 'Notes', color: '#ff0000' })]
+  const own = { ...table, rotation: 30, layerId: 'n', byLayer: { color: true } }
+  const written = () => toDxf({ ...holding(own), layers }).dxf
+
+  it('comes back as the table, from the definition that goes with its block', () => {
+    const { document, approximated } = fromDxf(written())
+    expect(approximated).toEqual({})
+    const [back] = document.elements as TableElement[]
+    expect(back.type).toBe('table')
+    expect([back.columns, back.rows, back.cells, back.rotation]).toEqual([own.columns, own.rows, own.cells, 30])
+    expect(corners(back)).toEqual(corners(own))
+    expect(back.byLayer).toEqual({ color: true })
+    expect(document.blocks ?? []).toEqual([])
+  })
+
+  it('is read as its block, not as the old words, once another program has changed them', () => {
+    for (const changed of [written().replace('\r\n1\r\nP-101\r\n', '\r\n1\r\nP-999\r\n'), written().replace(/(\r\n0\r\nLINE\r\n[^]*?\r\n11\r\n)/, '$19')]) {
+      const { document, approximated } = fromDxf(changed)
+      expect(approximated).toEqual({ 'TABLE (text)': 1 })
+      expect(document.elements[0].type).toBe('insert')
+    }
+  })
+
+  it('reads an ACAD_TABLE’s sizes, words and merged cells', () => {
+    const cell = (text: string, extra: (string | number)[] = []) => [171, 1, ...extra, 1, text]
+    const groups = [
+      0, 'SECTION', 2, 'ENTITIES', 0, 'ACAD_TABLE', 100, 'AcDbEntity', 100, 'AcDbBlockReference', 2, '*T1', 10, 5, 20, -5,
+      100, 'AcDbTable', 11, 1, 21, 0, 91, 2, 92, 2, 141, 16, 141, 16, 142, 80, 142, 40,
+      ...cell('Title', [175, 2, 176, 1]), ...cell('', [173, 1]), ...cell('A\\Pb'), ...cell('2'),
+      0, 'ENDSEC', 0, 'EOF',
+    ]
+    const { document, approximated } = fromDxf(groups.join('\n'))
+    const [read] = document.elements as TableElement[]
+    expect(read).toMatchObject({ type: 'table', x: 5, y: 5, columns: [80, 40], rows: [16, 16] })
+    expect(read.cells).toEqual([
+      { row: 0, col: 0, text: 'Title', colSpan: 2 },
+      { row: 1, col: 0, text: 'A\nb' },
+      { row: 1, col: 1, text: '2' },
+    ])
+    expect(approximated).toEqual({ 'ACAD_TABLE (styles)': 1 })
+  })
+
+  it('takes an ACAD_TABLE it cannot follow as nothing without its block', () => {
+    const groups = [0, 'SECTION', 2, 'ENTITIES', 0, 'ACAD_TABLE', 100, 'AcDbTable', 91, 3, 92, 1, 0, 'ENDSEC', 0, 'EOF']
+    expect(fromDxf(groups.join('\n')).skipped).toEqual({ ACAD_TABLE: 1 })
+  })
+
+  it('lets an empty place of a table show what lies under it', () => {
+    const under = createLineElement({ id: id('u'), start: { x: 100, y: 250 }, end: { x: 240, y: 250 }, order: 0 })
+    const stack = holding(under, { ...table, order: 1 })
+    // An empty cell over the line, and one with nothing under it.
+    expect(pickElement(stack, { x: 170, y: 250 })!.id).toBe('u')
+    expect(pickElement(stack, { x: 170, y: 232 })!.id).toBe('t')
+    expect(pickElement(stack, { x: 103, y: 230 })!.id).toBe('t')
   })
 })

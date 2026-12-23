@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DXF import reads tables: this editor's own from their extended data, and `ACAD_TABLE`.
+- A click on an empty place of a table without a fill picks what lies under it, if anything does.
 - Tables: rows and columns in and out, cells merged and split.
 - `DraftingEditor` makes tables (`TABLE`, `TB`), writes their cells, and pastes and copies spreadsheet cells.
 - New element type `table`: `createTableElement`, `fitTableRows`, `explodeTable`, DXF as a block. A document that holds
