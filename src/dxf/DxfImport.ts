@@ -973,6 +973,13 @@ function readLeader(
   return turn % 360 === 0 ? element : rotateElementsAbout([element], tip, turn)[0]
 }
 
+/** The parts of a MULTILEADER's data, each opened by its own code inside its own parent; other text may end in `{`. */
+const MULTILEADER_PARTS = [
+  { code: 300, name: 'CONTEXT_DATA', in: undefined },
+  { code: 302, name: 'LEADER', in: 'CONTEXT_DATA' },
+  { code: 304, name: 'LEADER_LINE', in: 'LEADER' },
+]
+
 /**
  * What can be made of a MULTILEADER: the points of its lines, each ending where it meets the content, its words and their
  * height. Its styles, its block content and its landing's own length are not read.
@@ -986,12 +993,13 @@ function readMultileader(entity: Entity): { lines: Vec2[][]; text: string; heigh
   let ofBranch: Vec2[][] = []
   for (const { code, value } of entity.groups) {
     const inside = open[open.length - 1]
-    if ((code === 300 || code === 302 || code === 304) && value.trim().endsWith('{')) {
-      open.push(value.trim().slice(0, -1))
-      if (open[open.length - 1] === 'LEADER') {
+    const part = MULTILEADER_PARTS.find((entry) => entry.code === code && entry.in === inside && value.trim() === `${entry.name}{`)
+    if (part) {
+      open.push(part.name)
+      if (part.name === 'LEADER') {
         join = null
         ofBranch = []
-      } else if (open[open.length - 1] === 'LEADER_LINE') ofBranch.push([])
+      } else if (part.name === 'LEADER_LINE') ofBranch.push([])
     } else if ((code === 301 || code === 303 || code === 305) && value.trim() === '}') {
       if (open.pop() === 'LEADER') {
         for (const line of ofBranch) lines.push(join ? [...line, join] : line)
