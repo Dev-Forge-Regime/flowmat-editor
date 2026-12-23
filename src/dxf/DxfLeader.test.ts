@@ -80,7 +80,7 @@ describe('leaders in DXF', () => {
   it('reads a MULTILEADER note that ends in a brace as words, not as the start of a part', () => {
     const groups = [
       0, 'SECTION', 2, 'ENTITIES', 0, 'MULTILEADER',
-      300, 'CONTEXT_DATA{', 41, 7.2, 304, 'see note {',
+      300, 'CONTEXT_DATA{', 41, 7.2, 304, 'see note \\{',
       302, 'LEADER{', 10, 50, 20, 40,
       304, 'LEADER_LINE{', 10, 0, 20, 0, 305, '}',
       303, '}', 301, '}',
