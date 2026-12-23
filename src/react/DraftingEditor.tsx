@@ -225,7 +225,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -273,7 +273,8 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'text-across': 'Opposite corner: how wide the lines may be',
   'text-words': 'Type the words; Ctrl+Enter takes them, Escape drops them',
   'pick-inside': 'Click inside the area to hatch (Enter to finish)',
-  'next-measure': 'Next point to measure to (Enter to finish)',
+  'next-measure': 'Next point to measure to (Enter: choose another base)',
+  'select-dimension': 'Click a dimension to go on from (Enter to finish)',
   grip: 'Drag or click to place it, or type a point (Escape leaves it)',
 }
 
@@ -975,11 +976,21 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else share(copy(name === 'cutclip'))
   }
 
+  /** In DIMCONTINUE and DIMBASELINE, Enter first asks for another base, then ends. */
+  function chainEnter() {
+    if (chain.picking) choose('select')
+    else chain.pickBase()
+  }
+
   /** Enter or Space with nothing typed: ends what is running, or repeats the last command. */
   function enter() {
     // ALIGN takes Enter as an answer: move only, or do not scale.
     if (modify.step === 'second-source' || modify.step === 'align-scale') {
       modify.submit('')
+      return
+    }
+    if (chainMode) {
+      chainEnter()
       return
     }
     if (grips.held || draw.state.points.length > 0 || underway()) finish()
@@ -997,6 +1008,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (typed.trim() === '' && draw.step !== 'text') {
       if (commandLine) enter()
       else if (modify.step === 'second-source' || modify.step === 'align-scale') modify.submit('')
+      else if (chainMode) chainEnter()
       else finish()
       return true
     }
@@ -1277,7 +1289,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
-    : chainMode ? 'next-measure' : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
+    : chainMode ? (chain.picking ? 'select-dimension' : 'next-measure') : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
   const shown = pasting?.cursor ? pasteClipboard(document, pasting.content, pasting.cursor).document : (modify.previewDocument ?? document)
   // A preview may hold elements the document does not yet; only the selection is carried over.

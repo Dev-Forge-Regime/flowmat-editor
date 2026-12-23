@@ -473,7 +473,7 @@ describe('continued dimensions', () => {
       again({ document, onChange })
     }
     click(button('Baseline dimension')!)
-    expect(said()).toBe('Baseline dimension: Next point to measure to (Enter to finish)')
+    expect(said()).toBe('Baseline dimension: Next point to measure to (Enter: choose another base)')
     step(() => point(260, 300))
     step(() => point(320, 300))
     expect(offsets(document)).toEqual([40, 55, 70])
@@ -870,6 +870,41 @@ describe('select similar and grid snap', () => {
     // The host has not answered, so it stays as given.
     expect(onGridChange).toHaveBeenCalledWith({ snap: false, spacing: 25 })
     expect(host.querySelector('pattern')!.getAttribute('width')).toBe('25')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('choosing another base while dimensioning', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const dim = (name: string, y: number, order: number) =>
+    createDimensionElement({ id: toElementId(name), kind: 'linear', from: { x: 100, y }, to: { x: 200, y }, offset: 40, order })
+  const two: EditorDocument = { ...drawing, elements: [dim('low', 600, 1), dim('high', 300, 2)] }
+
+  it('asks on Enter, takes the clicked one by its near end, and ends on a second Enter', () => {
+    const { onChange } = show({ document: two })
+    click(button('Baseline dimension')!)
+    key('Enter')
+    expect(said()).toContain('Click a dimension to go on from')
+    // On the low one's line, near its second point.
+    point(190, 560)
+    expect(onChange).not.toHaveBeenCalled()
+    point(300, 600)
+    const made = last(onChange).elements[2]
+    expect(made.type === 'dimension' && [made.x + made.from.x, made.y + made.from.y, made.x + made.to.x]).toEqual([200, 600, 300])
+    key('Enter')
+    key('Enter')
+    expect(button('Select')!.getAttribute('aria-pressed')).toBe('true')
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the base as it was when the click finds none', () => {
+    const { onChange } = show({ document: two })
+    click(button('Continue dimension')!)
+    key('Enter')
+    point(900, 900)
+    expect(said()).toContain('Click a dimension')
+    key('Escape')
+    expect(button('Select')!.getAttribute('aria-pressed')).toBe('true')
     expect(onChange).not.toHaveBeenCalled()
   })
 })

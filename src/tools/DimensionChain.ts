@@ -33,6 +33,11 @@ export function findChainBase(elements: readonly EditorElement[], selected: read
 export interface ChainOptions {
   id: ElementId
   order?: number
+  /**
+   * Which of the base's measured points the new one starts at: by default its end for `continue` and its start for
+   * `baseline`; the other one when the base was picked near it.
+   */
+  origin?: 'from' | 'to'
   /** For `baseline`: how many lines out from the base this one stands; 1 for the first. */
   step?: number
 }
@@ -45,7 +50,7 @@ export function chainDimension(
   base: DimensionElement,
   point: Vec2,
   mode: ChainMode,
-  { id, order, step = 1 }: ChainOptions,
+  { id, order, step = 1, origin = mode === 'continue' ? 'to' : 'from' }: ChainOptions,
 ): DimensionElement | null {
   // Worked out level, then turned as the base is turned.
   const turn = (at: Vec2, degrees: number) => {
@@ -55,20 +60,25 @@ export function chainDimension(
   const place = toCanvasPoint(base)
   const level = (local: Vec2) => turn(place(local), -base.rotation)
   const to = turn(point, -base.rotation)
-  const from = level(mode === 'continue' ? base.to : base.from)
+  const from = level(base[origin])
   const vertex = base.vertex ? level(base.vertex) : undefined
   if (Math.hypot(to.x - from.x, to.y - from.y) === 0 || (vertex && Math.hypot(to.x - vertex.x, to.y - vertex.y) === 0)) return null
 
   const out = mode === 'baseline' ? step * BASELINE_SPACING * base.style.fontSize : 0
   const away = base.offset < 0 ? -1 : 1
   let offset = base.offset + away * out
-  if (mode === 'continue' && base.kind !== 'angular') {
-    // Through the point where the base's line ends.
+  if (base.kind !== 'angular') {
+    // Where the base's line ends.
     const end = turn(place(getDimensionLine(base)[1]), -base.rotation)
-    if (base.kind === 'linear') offset = base.axis === 'vertical' ? end.x - from.x : from.y - end.y
-    else {
+    if (base.kind === 'linear') {
+      // In line with it, or for a baseline further out from it.
+      const line = base.axis === 'vertical' ? end.x - from.x : from.y - end.y
+      offset = line + (mode === 'baseline' ? away * out : 0)
+    } else if (mode === 'continue' || origin === 'to') {
+      // Through that point; the new line may run the other way, so which side is "further" is read from it.
       const length = Math.hypot(to.x - from.x, to.y - from.y)
-      offset = ((end.x - from.x) * (to.y - from.y) - (end.y - from.y) * (to.x - from.x)) / length
+      const through = ((end.x - from.x) * (to.y - from.y) - (end.y - from.y) * (to.x - from.x)) / length
+      offset = through + (mode === 'baseline' ? (through < 0 ? -out : out) : 0)
     }
   }
   const made = createDimensionElement({
