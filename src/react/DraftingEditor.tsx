@@ -371,6 +371,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** What `hatch-area` hatches with, and where the last pick found its outline open. */
   const areaHatch = useRef<Hatch | null>(null)
   const [openEnds, setOpenEnds] = useState<readonly Vec2[]>([])
+  const typedSinceEnter = useRef(false)
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
   const [pending, setPending] = useState<'erase' | 'join' | 'array' | null>(null)
@@ -771,6 +772,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** What was typed in the input line; false when it is not understood. */
   function take(value: string): boolean {
+    typedSinceEnter.current = false
     // Only the words of a text are text; anything else may have been typed with the keyboard left in Korean.
     const typed = draw.step === 'text' || !commandLine ? value : toEnglishKeys(value)
     if (grips.held) return grips.submit(typed)
@@ -903,18 +905,39 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setSelection([...selected, ...found.filter((id) => !selected.includes(id))])
   }
 
+  /**
+   * Whether a key typed in the input line is meant for the drawing: the line is empty, so there is no text for it to
+   * edit. Backspace counts only if nothing has been typed there since the last Enter, so that rubbing out a word does not
+   * go on to erase objects.
+   */
+  function forDrawing(event: KeyboardEvent): boolean {
+    const field = event.target
+    if (!(field instanceof HTMLInputElement) || !field.parentElement?.classList.contains('flowmat-drafting-input') || field.value !== '') {
+      return false
+    }
+    if (event.ctrlKey || event.metaKey) return !event.altKey && /^[zya]$/i.test(event.key)
+    return event.key === 'Delete' || (event.key === 'Backspace' && !event.repeat && !typedSinceEnter.current)
+  }
+
+  function selectAll() {
+    choose('select')
+    setSelection(expandGroupSelection(document, pickable().map((element) => element.id)))
+  }
+
   function keyDown(event: KeyboardEvent) {
     // Fields keep their own keys, and a key the host has taken is the host's.
-    if (
-      event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLTextAreaElement || event.defaultPrevented
-    ) return
+    const field =
+      event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement
+    if (event.defaultPrevented || (field && !forDrawing(event))) return
     const key = event.key.toLowerCase()
     if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
       event.preventDefault()
       grips.cancel()
       if (key === 'y' || event.shiftKey) history.redo()
       else history.undo()
+    } else if ((event.ctrlKey || event.metaKey) && key === 'a') {
+      event.preventDefault()
+      selectAll()
     } else if (event.key === 'Escape') cancel()
     else if (event.key === '+' || event.key === '=') view.zoomBy(1.25)
     else if (event.key === '-') view.zoomBy(0.8)
@@ -994,7 +1017,15 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
-    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0} onKeyDown={keyDown}>
+    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0}
+      onKeyDown={keyDown}
+      onInput={(event) => {
+        const typed = event.target
+        if (typed instanceof HTMLInputElement && typed.value !== '' && typed.parentElement?.classList.contains('flowmat-drafting-input')) {
+          typedSinceEnter.current = true
+        }
+      }}
+    >
       <style>{STYLE}</style>
       <div role="toolbar">
         <div role="group" aria-label={text['group-select']} className="flowmat-drafting-group flowmat-drafting-group--select">
@@ -1341,7 +1372,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           className="flowmat-drafting-input"
           onSubmit={take}
           spaceSubmits={commandLine && draw.step !== 'text'}
-          onCancel={cancel}
+          onCancel={() => {
+            typedSinceEnter.current = false
+            cancel()
+          }}
         />
       )}
     </div>

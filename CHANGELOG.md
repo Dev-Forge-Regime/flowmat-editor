@@ -59,6 +59,7 @@
   without losing them (`merge`, also on `useDocumentHistory`). Undo never takes back another's change (`applyStep`).
 - New dimensions in a drawing with a scale are lettered 2.5 mm on paper. `DraftingEditor` can size selected dimensions'
   text and hatch selected shapes; the input hint and new layer names are labels.
+- Fix: undo, redo and Delete work while the focus is in the empty input line; Ctrl/Cmd+A selects all.
 - MATCHPROP and ALIGN (`matchProperties`; `matchprop` and `align` commands of `startModify`).
 - HATCH by a point inside an area (`findBoundary`); a shape without an outline keeps none on a layer with a colour.
 - DIMCONTINUE and DIMBASELINE (`chainDimension`, `useDimensionChain`).

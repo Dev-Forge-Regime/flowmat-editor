@@ -206,6 +206,9 @@ the last one. Escape drops what is under way, then leaves the command. `E`, `J` 
 the selection and Enter. `Z` fits the drawing in the view (AutoCAD asks for a further option). A command typed with the
 keyboard in Korean counts by its keys (`ㅣ` is `l`, `채` is `co`); the words of a text are left as they are.
 
+While the input line is empty, Ctrl or Cmd with Z, Y or A, and Delete, act on the drawing from there too (Backspace as
+well if nothing has been typed since Enter). Ctrl or Cmd+A selects everything that can be.
+
 Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none from a field, and none the host has called
 `preventDefault` on. `commandLine={false}` turns all of this off; the line then takes points only.
 
