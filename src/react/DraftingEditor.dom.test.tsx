@@ -6,6 +6,8 @@ import { createDimensionElement } from '../elements/DimensionElement'
 import { createGroupElement } from '../elements/GroupElement'
 import { createTextElement } from '../elements/TextElement'
 import { createLineElement } from '../elements/LineElement'
+import { createInsertElement } from '../model/Block'
+import { createSymbolBlock } from '../model/Symbols'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
@@ -689,5 +691,36 @@ describe('multiline text', () => {
     click(button('Apply')!)
     expect(last(onChange).elements[0]).toMatchObject({ text: 'new\nlines', x: 300, y: 300 })
     expect(last(onChange).elements[0]).not.toHaveProperty('wrapWidth')
+  })
+})
+
+describe('defining attributes', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const block = createSymbolBlock('pump')
+  const placed = createInsertElement(block, { id: toElementId('i'), at: { x: 300, y: 300 } })
+  const start: EditorDocument = { ...drawing, blocks: [block], elements: [placed] }
+  const field = (label: string) =>
+    all<HTMLLabelElement>('label').find((entry) => entry.textContent?.trim().startsWith(label))!.querySelector('input')!
+  const write = (input: HTMLInputElement, value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+  it('adds one to the block where it is clicked, and the insert shows its value', () => {
+    const { onChange, again } = show({ document: start })
+    const corner = placed.x + placed.width / 2
+    point(corner, placed.y)
+    write(field('Tag'), 'NO')
+    write(field('Default'), 'P-1')
+    click(button('Place its text')!)
+    expect(said()).toContain('Where the attribute text starts')
+    point(400, 400)
+    const made = last(onChange)
+    expect(made.blocks![0].attributeDefinitions).toMatchObject([{ tag: 'NO', default: 'P-1', visible: true }])
+    again({ document: made, onChange })
+    expect(all('svg text').map((entry) => entry.textContent)).toContain('P-1')
+    click(button('Remove from block')!)
+    expect(last(onChange).blocks![0]).not.toHaveProperty('attributeDefinitions')
   })
 })

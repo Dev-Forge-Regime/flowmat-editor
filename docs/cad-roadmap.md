@@ -80,7 +80,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | DIMCONTINUE, DIMBASELINE | 있음 | 배치 | S | 2 | 고른 치수나 마지막 치수에서 잇는다 |
 | DIMRADIUS, DIMANGULAR | 있음 | 배치 | M | 2 | |
 | LEADER | 없음 | 배치 | S | 2 | |
-| BLOCK, INSERT, ATTDEF | 있음 | 공정·배치 | L | 3 | 블록, 배치, 속성 값, 분해, 기본 심볼 9개. 속성 정의(ATTDEF)는 없다 |
+| BLOCK, INSERT, ATTDEF | 있음 | 공정·배치 | L | 3 | 블록, 배치, 속성 값, 분해, 기본 심볼 9개. 속성 정의(ATTDEF)는 블록에 두고 삽입마다 값을 그린다 |
 | DXFOUT | 있음 | 배치 | M | 3 | AutoCAD 2007. 층, 블록·속성, 해치·채움, 선 굵기, 색, 치수. R12도 고를 수 있다 |
 | DXFIN | 있음 | 배치 | L | 3 | 선, 원, 호, 타원, 폴리라인, 문자, 블록·속성, 치수, 해치, 층, 단위. 스플라인·부분 타원은 폴리라인으로 근사하고 알린다 |
 | PLOT(PDF), EXPORTSVG | 있음 | 공정·배치 | M | 3 | 용지·축척·여백·표제란을 고른 인쇄용 SVG. PDF는 브라우저 인쇄로 저장한다 |
@@ -309,8 +309,8 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 
 ## 저장이 늘어나는 기능의 설계: LEADER, MTEXT, 따라가는 치수, ATTDEF (구현 전)
 
-2026-12-23에 쓴 설계다. 관제탑이 채택했고 순서는 MTEXT → ATTDEF → LEADER → 따라가는 치수다. MTEXT는 구현했고 나머지는
-아직이다. AutoCAD 도움말은 접속하지 못해 직접 대조하지 않았다.
+2026-12-23에 쓴 설계다. 관제탑이 채택했고 순서는 MTEXT → ATTDEF → LEADER → 따라가는 치수다. MTEXT와 ATTDEF는 구현했고 LEADER와 따라가는
+치수는 아직이다. AutoCAD 도움말은 접속하지 못해 직접 대조하지 않았다.
 
 ### 옛 판이 읽을 때의 규칙 (지금 코드 기준)
 

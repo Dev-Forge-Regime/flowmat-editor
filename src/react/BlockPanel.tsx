@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { AttributeDefinition } from '../model/Block'
 import type { InsertElement } from '../model/EditorElement'
 
 const DEFAULT_BLOCK_LABELS = {
@@ -13,6 +14,13 @@ const DEFAULT_BLOCK_LABELS = {
   value: 'Value',
   'add-attribute': 'Add attribute',
   remove: 'Remove',
+  'define-attribute': 'Define an attribute of this block',
+  tag: 'Tag',
+  prompt: 'Prompt',
+  default: 'Default',
+  'shown-attribute': 'Shown',
+  'place-attribute': 'Place its text',
+  'remove-definition': 'Remove from block',
 }
 
 export type BlockLabels = typeof DEFAULT_BLOCK_LABELS
@@ -38,15 +46,35 @@ export interface BlockPanelProps {
   onExplode: () => void
   onAttributes: (attributes: Record<string, string>) => void
   labels?: Partial<BlockLabels>
+  /** The attribute definitions of the selected insert's block. */
+  definitions?: readonly AttributeDefinition[]
+  /** A new definition, whose place is still to be picked. Left out, none can be defined. */
+  onDefine?: (definition: Pick<AttributeDefinition, 'tag' | 'prompt' | 'default' | 'visible'>) => void
+  onRemoveDefinition?: (tag: string) => void
 }
 
 /** Choosing a block to place, making one from the selection, and a selected insert's attributes. */
 export function BlockPanel(props: BlockPanelProps) {
-  const { choices, chosen, onChoose, insert, onAttributes, onMakeBlock } = props
+  const { choices, chosen, onChoose, insert, onAttributes, onMakeBlock, definitions = [], onDefine, onRemoveDefinition } = props
+  const [defining, setDefining] = useState({ tag: '', prompt: '', default: '', visible: true })
   const text = { ...DEFAULT_BLOCK_LABELS, ...props.labels }
   const [name, setName] = useState('')
   const [added, setAdded] = useState('')
   const attributes = insert?.attributes ?? {}
+  // What the block asks for, then what this insert has besides.
+  const fields = [...new Set([...definitions.map((definition) => definition.tag), ...Object.keys(attributes)])]
+
+  function define() {
+    const tag = defining.tag.trim()
+    if (!tag || definitions.some((definition) => definition.tag === tag)) return
+    onDefine?.({
+      tag,
+      ...(defining.prompt ? { prompt: defining.prompt } : null),
+      ...(defining.default ? { default: defining.default } : null),
+      visible: defining.visible,
+    })
+    setDefining({ tag: '', prompt: '', default: '', visible: true })
+  }
 
   function add() {
     const key = added.trim()
@@ -92,30 +120,41 @@ export function BlockPanel(props: BlockPanelProps) {
       {insert && (
         <div>
           <button type="button" onClick={props.onExplode}>{text.explode}</button>
-          {Object.entries(attributes).map(([key, value]) => (
-            <div key={key}>
-              <label>
-                {key}{' '}
-                <input
-                  // Undo changes the value from outside, so the field is made anew for each value.
-                  key={`${insert.id}:${value}`}
-                  defaultValue={value}
-                  aria-label={`${text.value}: ${key}`}
-                  onBlur={(event) => event.target.value !== value && onAttributes({ ...attributes, [key]: event.target.value })}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') event.currentTarget.blur()
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                aria-label={`${text.remove}: ${key}`}
-                onClick={() => onAttributes(Object.fromEntries(Object.entries(attributes).filter(([other]) => other !== key)))}
-              >
-                {text.remove}
-              </button>
-            </div>
-          ))}
+          {fields.map((key) => {
+            const definition = definitions.find((each) => each.tag === key)
+            const value = attributes[key] ?? definition?.default ?? ''
+            return (
+              <div key={key}>
+                <label>
+                  {definition?.prompt ?? key}{' '}
+                  <input
+                    // Undo changes the value from outside, so the field is made anew for each value.
+                    key={`${insert.id}:${value}`}
+                    defaultValue={value}
+                    aria-label={`${text.value}: ${key}`}
+                    onBlur={(event) => event.target.value !== value && onAttributes({ ...attributes, [key]: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur()
+                    }}
+                  />
+                </label>
+                {key in attributes && (
+                  <button
+                    type="button"
+                    aria-label={`${text.remove}: ${key}`}
+                    onClick={() => onAttributes(Object.fromEntries(Object.entries(attributes).filter(([other]) => other !== key)))}
+                  >
+                    {text.remove}
+                  </button>
+                )}
+                {definition && onRemoveDefinition && (
+                  <button type="button" aria-label={`${text['remove-definition']}: ${key}`} onClick={() => onRemoveDefinition(key)}>
+                    {text['remove-definition']}
+                  </button>
+                )}
+              </div>
+            )
+          })}
           <label>
             {text.attribute}{' '}
             <input
@@ -126,6 +165,26 @@ export function BlockPanel(props: BlockPanelProps) {
             />
           </label>
           <button type="button" onClick={add}>{text['add-attribute']}</button>
+          {onDefine && (
+            <div role="group" aria-label={text['define-attribute']}>
+              <span>{text['define-attribute']}</span>
+              {(['tag', 'prompt', 'default'] as const).map((field) => (
+                <label key={field}>
+                  {text[field]}{' '}
+                  <input size={8} value={defining[field]} onChange={(event) => setDefining({ ...defining, [field]: event.target.value })} />
+                </label>
+              ))}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={defining.visible}
+                  onChange={(event) => setDefining({ ...defining, visible: event.target.checked })}
+                />
+                {text['shown-attribute']}
+              </label>
+              <button type="button" onClick={define} disabled={!defining.tag.trim()}>{text['place-attribute']}</button>
+            </div>
+          )}
         </div>
       )}
     </fieldset>
