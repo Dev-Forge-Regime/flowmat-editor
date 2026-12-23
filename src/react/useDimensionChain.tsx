@@ -20,7 +20,8 @@ export interface UseDimensionChainOptions {
   /** The dimension to go on from; `findChainBase` gives the usual one. */
   base: ElementId | null
   /** Called with each finished dimension; add it to the document here. */
-  onDimension: (dimension: DimensionElement) => void
+  /** Returns the id it was added under, when that is not the one it came with. */
+  onDimension: (dimension: DimensionElement) => ElementId | void
   nextId: () => ElementId
   snapPixels?: number
   pickPixels?: number
@@ -73,8 +74,8 @@ export function useDimensionChain(options: UseDimensionChainOptions) {
   function place(point: Vec2) {
     if (!make(point, toElementId('dimension-preview'))) return
     const made = make(point, nextId())!
-    update({ ...state(), made: [...state().made, made.id], cursor: null, snap: null })
-    onDimension(made)
+    const id = onDimension(made) ?? made.id
+    update({ ...state(), made: [...state().made, id], cursor: null, snap: null })
   }
 
   /** Takes the dimension at a point for the base, by the end nearer the point. */

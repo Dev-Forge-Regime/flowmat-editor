@@ -61,6 +61,8 @@
   text and hatch selected shapes; the input hint and new layer names are labels.
 - DIMCONTINUE and DIMBASELINE: Enter picks another base, measured from the end nearer the click (default change: Enter
   no longer ends at once).
+- `nextId` on `DraftingEditor` for the host's ids (`assignHostIds`). A DXF file waiting for `onImport` no longer
+  replaces a drawing that changed meanwhile, and the later of two opened files wins.
 - Korean texts for the editor as `./locales/ko`; the reasons in DXF notices are labels (`dxf-note-*`).
 - Fix: a copy takes no insert whose block is missing, and a clipboard holding one is refused.
 - Select similar (`findSimilar`) and grid snap (F9, `grid` and `onGridChange`; `gridSize` on the tool hooks).

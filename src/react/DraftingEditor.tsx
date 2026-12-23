@@ -37,6 +37,7 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { assignHostIds, type IdKind } from '../model/HostIds'
 import { findSimilar } from '../selection/SelectSimilar'
 import { copyElements, pasteClipboard, readClipboard, writeClipboard, type ClipboardContent } from '../model/Clipboard'
 import { TextFields, type TextValues } from './TextFields'
@@ -191,6 +192,7 @@ const DEFAULT_LABELS = {
   'cut-off': 'The drawing does not fit the sheet at this scale.',
   'not-read': 'Not read',
   approximated: 'Approximated',
+  'open-changed': 'The drawing changed while the question was open; the file was not opened',
   // Why something in a DXF file was left out or only approximated, said after its type.
   'dxf-note-broken': 'broken',
   'dxf-note-empty': 'empty',
@@ -218,7 +220,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -378,6 +380,12 @@ export interface DraftingEditorProps {
    */
   grid?: { snap: boolean; spacing: number }
   onGridChange?: (grid: { snap: boolean; spacing: number }) => void
+  /**
+   * Ids for what the editor adds: elements, layers and blocks, a whole opened DXF file included. For drawings that
+   * several people add to at once. Asked again if the id is taken; after 100 tries a number is added to the last answer.
+   * With it, `nextElementSeq` is left alone. Built-in symbols' blocks keep their own ids (`symbol-…`).
+   */
+  nextId?: (kind: IdKind) => string
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -386,7 +394,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange, readOnly)
   useImperativeHandle(historyRef, () => ({ commit: history.commit, merge: history.merge, undo: history.undo, redo: history.redo }))
@@ -400,8 +408,21 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       : null
   // The view is the editor's own: zooming is neither an edit nor something to undo.
   const document = { ...given, ...layersShown, camera: view.camera }
-  /** Records a change, with the camera the document came with. */
-  const commit = (next: EditorDocument) => history.commit({ ...next, camera: history.current.current.camera })
+  /**
+   * Records a change, with the camera the document came with. What is new in it gets its id from the host, if it gives
+   * ids; the answer tells what an id became. With `replaced` the whole drawing is new.
+   */
+  const commit = (next: EditorDocument, replaced = false) => {
+    const was = history.current.current
+    if (!hostId) {
+      history.commit({ ...next, camera: was.camera })
+      return <T extends string>(id: T) => id
+    }
+    const before = replaced ? { ...was, elements: [], layers: [], blocks: [] } : was
+    const { document, renamed } = assignHostIds(before, next, hostId)
+    history.commit({ ...document, camera: was.camera })
+    return renamed
+  }
   const [chosenTool, setTool] = useState<DraftingTool>('select')
   // Looking only, a tool that was on gives way to selecting.
   const tool = readOnly && !SELECT_TOOLS.includes(chosenTool) ? 'select' : chosenTool
@@ -446,6 +467,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setOwnGrid(next)
     onGridChange?.(next)
   }
+  const layerRenamed = useRef(<T extends string>(id: T) => id)
   const typedSinceEnter = useRef(false)
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
@@ -513,26 +535,39 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (!bounds) return
     const made = makeBlock(doc, selected, name, { x: bounds.x, y: bounds.y + bounds.height })
     if (!made) return
-    commit(made.document)
-    setSelection([made.insertId])
+    const renamed = commit(made.document)
+    setSelection([renamed(made.insertId)])
     setTool('select')
   }
 
-  const latest = useRef({ replace: (_: EditorDocument) => {}, paste: (_: string) => {} })
+  const opening = useRef(0)
+  const latest = useRef({ replace: (_: EditorDocument) => {}, paste: (_: string) => {}, document: () => given })
   latest.current.paste = (found) => startPaste(found)
+  latest.current.document = () => history.current.current
   latest.current.replace = (next) => {
     finish()
     setSelection([])
-    commit(next)
+    commit(next, true)
   }
 
   /** Replaces the drawing with a DXF file's, as one step that can be undone. */
   async function openDxf(file: File) {
+    const asked = (opening.current += 1)
+    const was = history.current.current
     try {
       // Before reading it all into memory: a byte is at least a third of a character.
       if (file.size > 90_000_000) throw new DxfError('file-too-large')
       const result = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
-      if (onImport && !(await onImport(result))) return
+      if (onImport) {
+        const yes = await onImport(result)
+        // A file opened since takes this one's place.
+        if (!yes || asked !== opening.current) return
+        const now = latest.current.document()
+        if ((['elements', 'layers', 'blocks', 'units', 'drawingScale'] as const).some((key) => now[key] !== was[key])) {
+          setNotice(text['open-changed'])
+          return
+        }
+      } else if (asked !== opening.current) return
       const { document: read, skipped, approximated } = result
       // The host may have taken its time: the drawing is replaced as the editor is now.
       latest.current.replace(read)
@@ -550,6 +585,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       }
       setNotice([counted(text['not-read'], skipped), counted(text.approximated, approximated)].filter(Boolean).join('  ·  ') || null)
     } catch (error) {
+      if (asked !== opening.current) return
       const why =
         error instanceof DxfError
           ? formatDxfError(text[`dxf-${error.code}`], error.params)
@@ -672,7 +708,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     // Like its base it keeps its layer and style, whatever the current layer is.
     onDimension: (made) => {
       const doc = history.current.current
-      commit({ ...insertElement(doc, made), nextElementSeq: Number(made.id.slice(made.id.lastIndexOf('-') + 1)) + 1 })
+      return commit({ ...insertElement(doc, made), nextElementSeq: Number(made.id.slice(made.id.lastIndexOf('-') + 1)) + 1 })(made.id)
     },
   })
 
@@ -767,8 +803,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (!pasting) return
     const made = pasteClipboard(history.current.current, pasting.content, at)
     setPasting(null)
-    commit(made.document)
-    setSelection(made.ids)
+    const renamed = commit(made.document)
+    setSelection(made.ids.map(renamed))
   }
 
   /** The point COPYBASE waited for. */
@@ -1634,10 +1670,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onChange={
             readOnly
               ? (next) => setSeenLayers(Object.fromEntries((next.layers ?? []).map((entry) => [entry.id, entry.visible])))
-              : commit
+              : (next) => (layerRenamed.current = commit(next))
           }
           current={layer}
-          onCurrentChange={setLayer}
+          onCurrentChange={(id) => setLayer(id === null ? null : layerRenamed.current(id))}
           labels={layerLabels}
           readOnly={readOnly}
         />
@@ -1656,8 +1692,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onExplode={() => {
             const apart = explodeInsert(history.current.current, selected[0])
             if (!apart) return
-            commit(apart.document)
-            setSelection(apart.ids)
+            const renamed = commit(apart.document)
+            setSelection(apart.ids.map(renamed))
           }}
           onAttributes={(attributes) => commit(setAttributes(history.current.current, selected[0], attributes))}
           labels={blockLabels}

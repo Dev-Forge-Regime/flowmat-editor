@@ -221,6 +221,19 @@ and `ko.dxfExportReasons` names for what `toDxf` counts in `skipped`. It is a se
 import it carries none of it. A text added to the editor without Korean fails the type check. The words follow FlowMat's
 drawing screen; command names were not checked against AutoCAD's Korean edition.
 
+## Ids for drawings several people add to
+
+`nextId(kind)` gives the ids of what `DraftingEditor` adds (`shape`, `insert`, `dim`, `group`, `layer` or `block`),
+whether drawn, copied, arrayed, mirrored, pasted, exploded, made into a block or layer, or opened from DXF (an opened file
+is wholly new). References follow. An id already in the drawing is asked for again, and after 100 tries gets a number
+after the host's last answer, so ids never clash. `nextElementSeq` is then left as it is. Built-in symbols' blocks keep
+their `symbol-…` ids, the same for everyone. Changes the host commits through `historyRef` are left as given. Without
+`nextId` nothing differs. `assignHostIds` does the same outside the editor.
+
+`onImport` may answer with a promise, such as from the host's own dialog. The file replaces the drawing only if the drawing
+is as it was when the question was asked (else `open-changed` is shown and nothing changes); of two files opened one after
+the other, the later one counts, whichever is answered first.
+
 ## Attributes
 
 A block may define attributes (`attributeDefinitions`: tag, prompt, default, where the text stands, size, turn, shown or
