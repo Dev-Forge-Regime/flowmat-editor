@@ -100,7 +100,9 @@ describe('toSvgFragment', () => {
         .filter((tag) => tag.name !== 'svg' && tag.attrs.transform !== 'translate(0 0) scale(1)' && Object.keys(tag.attrs).length > 0)
         .map(({ name, attrs }) => {
           const { class: _class, 'data-element-id': _id, ...rest } = attrs
-          return { name, attrs: rest }
+          // On screen ink and paper go through variables that fall back to the element's own colour.
+          const plain = Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value.replace(/^var\(--flowmat-(?:ink|paper), (.*)\)$/, '$1')]))
+          return { name, attrs: plain }
         })
 
     expect(drawn(exported.tags)).toEqual(drawn(screen.tags))

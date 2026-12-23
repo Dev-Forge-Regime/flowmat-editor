@@ -160,6 +160,13 @@ pan or pinch and draws again when the gesture rests. Export and print always hol
 5,000 element drawing in Chromium (`npm run perf -- 4` with the CPU slowed four times); it needs Playwright, which is not
 a dependency.
 
+## Dark screens
+
+`<DraftingEditor theme="dark" />` (or `"auto"`) turns the background dark and the drawing's ink light. A page can set the
+colours itself: `--flowmat-background`, `--flowmat-ink` (black and the default near-black strokes, text and fills),
+`--flowmat-paper` (white fills), `--flowmat-grid`, `--flowmat-selection` and `--flowmat-window`; they also apply to
+`SvgEditorSurface` and the read-only layer. Stored colours, exports and prints do not change.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

@@ -180,6 +180,13 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   next: 'Next point (Escape to finish)',
 }
 
+/** `:where` weighs nothing, so a host's own values for these variables win. */
+const DARK_RULE = (selector: string) => `:where(${selector}) {
+  --flowmat-background: #0b1120; --flowmat-paper: #0b1120; --flowmat-ink: #e5e7eb; --flowmat-grid: rgba(229, 231, 235, 0.1);
+  --flowmat-selection: #5eead4; --flowmat-window: #93c5fd;
+  color-scheme: dark; color: #e5e7eb; background: #0b1120;
+}`
+
 const STYLE = `
 .flowmat-drafting-canvas { touch-action: none; overflow: hidden; }
 .flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
@@ -189,9 +196,11 @@ const STYLE = `
 .flowmat-drafting-layers, .flowmat-drafting-blocks { max-height: 40%; overflow: auto; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
-.flowmat-drafting .flowmat-editor-selection { fill: none; stroke: #0f766e; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
-.flowmat-drafting .flowmat-editor-marquee { fill: rgba(37, 99, 235, 0.08); stroke: #2563eb; }
-.flowmat-drafting .flowmat-editor-marquee--crossing { fill: rgba(15, 118, 110, 0.08); stroke: #0f766e; stroke-dasharray: 5 4; }
+.flowmat-drafting .flowmat-editor-selection { fill: none; stroke: var(--flowmat-selection, #0f766e); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.flowmat-drafting .flowmat-editor-marquee { fill: rgba(37, 99, 235, 0.08); stroke: var(--flowmat-window, #2563eb); }
+.flowmat-drafting .flowmat-editor-marquee--crossing { fill: rgba(15, 118, 110, 0.08); stroke: var(--flowmat-selection, #0f766e); stroke-dasharray: 5 4; }
+${DARK_RULE('.flowmat-drafting--dark')}
+@media (prefers-color-scheme: dark) { ${DARK_RULE('.flowmat-drafting--auto')} }
 `
 
 export interface DraftingEditorProps {
@@ -208,6 +217,11 @@ export interface DraftingEditorProps {
   blockLabels?: Partial<BlockLabels>
   /** Names for the built-in symbols, for another language. */
   symbolNames?: Partial<Record<SymbolName, string>>
+  /**
+   * `dark`, or `auto` to follow the system. Left out, the editor follows the page's `--flowmat-*` variables, and is light
+   * without them. Exports and prints are always light.
+   */
+  theme?: 'light' | 'dark' | 'auto'
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -216,7 +230,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange)
   // A large drawing takes longer to draw than a frame lasts.
@@ -641,7 +655,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
-    <div className="flowmat-drafting" tabIndex={0} onKeyDown={keyDown}>
+    <div className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0} onKeyDown={keyDown}>
       <style>{STYLE}</style>
       <div role="toolbar">
         <div role="group" aria-label={text['group-select']} className="flowmat-drafting-group flowmat-drafting-group--select">
