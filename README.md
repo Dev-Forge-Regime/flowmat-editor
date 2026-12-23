@@ -167,6 +167,25 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Undo and changes from outside
+
+A new `document` that did not come from the editor is taken for another drawing and empties undo. For the same drawing,
+tell the editor what kind of change it is through `historyRef`:
+
+```tsx
+const history = useRef<DraftingHistory>(null)
+<DraftingEditor historyRef={history} document={document} onChange={setDocument} />
+
+history.current!.commit({ ...document, units: 'mm', drawingScale: 100 }) // mine: one undo step, `onChange` is called
+history.current!.merge(theirs); setDocument(theirs)                      // someone else's: my steps are kept
+```
+
+After a `merge`, undo and redo change back only what is still as the step left it (element by element, layer by layer,
+block by block, and units and scale), so they never take back the other person's change. A step they have overtaken
+entirely is passed over. Two limits: what both changed stays theirs, even the parts of it they did not touch; and an
+element is compared as a whole, so a server that rewrites numbers or adds fields to elements makes earlier steps count as
+theirs.
+
 ## Scale, lettering and hatching
 
 In a document with a `drawingScale` (100 is 1:100), new dimensions get lettering 2.5 mm high on paper, with arrowheads and

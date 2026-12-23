@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGroupElement } from '../elements/GroupElement'
@@ -9,7 +9,7 @@ import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
 import { createLayer } from '../model/EditorLayer'
 import { toElementId } from '../model/ElementId'
-import { DraftingEditor, type DraftingEditorProps } from './DraftingEditor'
+import { DraftingEditor, type DraftingEditorProps, type DraftingHistory } from './DraftingEditor'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -333,5 +333,35 @@ describe('lettering and hatching', () => {
     click(button('Layers')!)
     click(button('Add layer')!)
     expect(last(onChange).layers!.map((layer) => layer.name)).toEqual(['Walls', '도면층 1'])
+  })
+})
+
+describe('changes from outside', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const line = createLineElement({ id: toElementId('their'), start: { x: 0, y: 0 }, end: { x: 5, y: 5 } })
+
+  it('makes the host’s own change a step, and keeps steps over someone else’s', () => {
+    const historyRef = createRef<DraftingHistory>()
+    const { onChange, again } = show({ historyRef })
+    act(() => historyRef.current!.commit({ ...drawing, units: 'mm' }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const mine = last(onChange)
+    again({ historyRef, document: mine, onChange })
+
+    const merged: EditorDocument = { ...mine, elements: [...mine.elements, line] }
+    act(() => historyRef.current!.merge(merged))
+    again({ historyRef, document: merged, onChange })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    click(button('Undo')!)
+    expect(last(onChange).units).toBeUndefined()
+    expect(last(onChange).elements.map((element) => element.id)).toEqual(['r', 'their'])
+  })
+
+  it('still forgets the steps for a document it was told nothing about', () => {
+    const historyRef = createRef<DraftingHistory>()
+    const { onChange, again } = show({ historyRef })
+    act(() => historyRef.current!.commit({ ...drawing, units: 'mm' }))
+    again({ historyRef, document: { ...drawing }, onChange })
+    expect(button('Undo')!.disabled).toBe(true)
   })
 })
