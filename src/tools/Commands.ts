@@ -6,6 +6,7 @@ export type CommandName =
   | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
   | 'dimension-continue' | 'dimension-baseline'
   | 'matchprop' | 'align'
+  | 'copyclip' | 'cutclip' | 'pasteclip' | 'copybase'
   | 'select' | 'measure' | 'undo' | 'redo' | 'zoom-extents' | 'layers' | 'print'
 
 /** Full names and the short ones AutoCAD users know, for the commands there are. */
@@ -43,6 +44,10 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   'dimension-baseline': ['dimbaseline', 'dba'],
   matchprop: ['matchprop', 'ma', 'painter'],
   align: ['align', 'al'],
+  copyclip: ['copyclip'],
+  cutclip: ['cutclip'],
+  pasteclip: ['pasteclip'],
+  copybase: ['copybase'],
   select: ['select'],
   measure: ['dist', 'di', 'measure'],
   undo: ['undo', 'u'],

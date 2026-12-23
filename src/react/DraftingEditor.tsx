@@ -1,4 +1,4 @@
-import { useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -37,6 +37,7 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { copyElements, pasteClipboard, readClipboard, writeClipboard, type ClipboardContent } from '../model/Clipboard'
 import { TextFields, type TextValues } from './TextFields'
 import { fitTextBox } from '../elements/TextLayout'
 import { createTextElement } from '../elements/TextElement'
@@ -82,6 +83,12 @@ const DEFAULT_LABELS = {
   scale: 'Scale',
   mirror: 'Mirror',
   matchprop: 'Match properties',
+  'clip-cut': 'Cut',
+  'clip-copy': 'Copy to clipboard',
+  'clip-base': 'Copy with base point',
+  'clip-paste': 'Paste',
+  'clipboard-empty': 'Nothing to paste',
+  'clipboard-refused': 'The clipboard holds no drawing that can be pasted',
   align: 'Align',
   'align-scale-yes': 'Scale to fit',
   'align-scale-no': 'Do not scale',
@@ -196,7 +203,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -214,7 +221,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'attribute-point', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -256,6 +263,8 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   start: 'Start point',
   next: 'Next point (Escape to finish)',
   'text-corner': 'First corner of the text',
+  'copy-base': 'Base point of the copy (Escape drops it)',
+  'paste-point': 'Where to place it (Escape drops it)',
   'attribute-point': 'Where the attribute text starts (Escape drops it)',
   'text-across': 'Opposite corner: how wide the lines may be',
   'text-words': 'Type the words; Ctrl+Enter takes them, Escape drops them',
@@ -394,10 +403,16 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     insertId: ElementId
     definition: Pick<AttributeDefinition, 'tag' | 'prompt' | 'default' | 'visible'>
   } | null>(null)
+  /** What was copied here, for where the system's clipboard cannot be used; and whether it could be. */
+  const clipboard = useRef({ text: '', shared: false })
+  /** A copy being placed, following the pointer. */
+  const [pasting, setPasting] = useState<{ content: ClipboardContent; cursor: Vec2 | null } | null>(null)
+  /** COPYBASE: waiting for the point the copy is to be placed by. */
+  const [basePick, setBasePick] = useState(false)
   const typedSinceEnter = useRef(false)
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
-  const [pending, setPending] = useState<'erase' | 'join' | 'array' | null>(null)
+  const [pending, setPending] = useState<'erase' | 'join' | 'array' | 'copyclip' | 'cutclip' | 'copybase' | null>(null)
   /** What the last opened file left to say. */
   const [notice, setNotice] = useState<string | null>(null)
   // A layer that is gone (removed, undone, another document) is no longer current.
@@ -466,7 +481,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setTool('select')
   }
 
-  const latest = useRef({ replace: (_: EditorDocument) => {} })
+  const latest = useRef({ replace: (_: EditorDocument) => {}, paste: (_: string) => {} })
+  latest.current.paste = (found) => startPaste(found)
   latest.current.replace = (next) => {
     finish()
     setSelection([])
@@ -648,6 +664,102 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     commit(setAttributeDefinitions(doc, block.id, [...(block.attributeDefinitions ?? []), definition]))
   }
 
+  /**
+   * Copies the selection, and with `cut` takes it out: what is locked stays. The text of the copy, or null when there was
+   * nothing to take.
+   */
+  function copy(cut: boolean, base?: Vec2): string | null {
+    const doc = history.current.current
+    const allowed = new Set(pickable().map((element) => element.id))
+    const ids = cut ? selected.filter((id) => allowed.has(id)) : selected
+    const content = copyElements(doc, ids, base)
+    if (!content) return null
+    const text = writeClipboard(content)
+    clipboard.current = { text, shared: false }
+    if (cut) {
+      commit(cleanupEmptyEditorGroups(deleteElements(doc, content.document.elements.map((element) => element.id))))
+      setSelection([])
+    }
+    return text
+  }
+
+  /** Puts a copy on the system's clipboard too, where that is allowed. */
+  function share(text: string | null) {
+    if (text === null) return
+    void window.navigator.clipboard?.writeText(text).then(
+      () => (clipboard.current.shared = clipboard.current.text === text),
+      () => {},
+    )
+  }
+
+  /** Starts placing what a clipboard held: the system's, else what was copied here if that never reached the system. */
+  function startPaste(systemText: string) {
+    const content =
+      readClipboard(systemText) ?? (clipboard.current.shared && systemText !== '' ? null : readClipboard(clipboard.current.text))
+    if (!content) {
+      setNotice(systemText === '' ? text['clipboard-empty'] : text['clipboard-refused'])
+      return
+    }
+    choose('select')
+    setSelection([])
+    setPasting({ content, cursor: null })
+  }
+
+  async function pasteFromSystem() {
+    let found = ''
+    try {
+      found = (await window.navigator.clipboard?.readText()) ?? ''
+    } catch {
+      // Not allowed to look: only what was copied here can be pasted.
+    }
+    latest.current.paste(found)
+  }
+
+  function paste(at: Vec2) {
+    if (!pasting) return
+    const made = pasteClipboard(history.current.current, pasting.content, at)
+    setPasting(null)
+    commit(made.document)
+    setSelection(made.ids)
+  }
+
+  /** The point COPYBASE waited for. */
+  function copyFrom(point: Vec2) {
+    setBasePick(false)
+    share(copy(false, point))
+  }
+
+  /**
+   * Whether a copy, cut or paste in the editor is meant for the drawing: not from a field with text in it, nor while
+   * words of the page are marked. Only the empty input line passes its keys on.
+   */
+  function clipboardForDrawing(event: ClipboardEvent): boolean {
+    const target = event.target
+    if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return false
+    if (target instanceof HTMLInputElement) {
+      return target.value === '' && Boolean(target.parentElement?.classList.contains('flowmat-drafting-input'))
+    }
+    return (window.getSelection()?.toString() ?? '') === ''
+  }
+
+  function copied(event: ClipboardEvent, cut: boolean) {
+    if (event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
+    const made = copy(cut)
+    if (made === null) return
+    event.preventDefault()
+    event.clipboardData.setData('text/plain', made)
+    clipboard.current.shared = true
+  }
+
+  function pasted(event: ClipboardEvent) {
+    if (event.defaultPrevented || readOnly || !clipboardForDrawing(event)) return
+    const found = event.clipboardData.getData('text/plain')
+    // Other text pasted into the input line, such as a point, is the line's.
+    if (event.target instanceof HTMLInputElement && !readClipboard(found)) return
+    event.preventDefault()
+    startPaste(found)
+  }
+
   /** MTEXT's corners: the first, then the opposite one. */
   function textCorner(point: Vec2) {
     if (!textBox || textBox.done) setTextBox({ from: point, to: point, done: false })
@@ -733,6 +845,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setOpenEnds([])
     setTextBox(null)
     setDefining(null)
+    setPasting(null)
+    setBasePick(false)
     // A polyline being drawn is kept.
     draw.finish()
     draw.cancel()
@@ -793,7 +907,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    textBox !== null || defining !== null || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || defining !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -811,7 +925,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       const field = tool === 'select' ? root.current?.querySelector<HTMLSelectElement>('.flowmat-drafting-hatch select') : null
       if (field) field.focus()
       else choose('hatch-area')
-    } else if (name === 'erase' || name === 'join' || name === 'array') {
+    } else if (name === 'pasteclip') void pasteFromSystem()
+    else if (name === 'erase' || name === 'join' || name === 'array' || name === 'copyclip' || name === 'cutclip' || name === 'copybase') {
       choose('select')
       // With objects chosen it acts at once; else it waits for them.
       if (selected.length >= (name === 'join' ? 2 : 1)) act(name)
@@ -822,11 +937,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     } else choose(name)
   }
 
-  function act(name: 'erase' | 'join' | 'array') {
+  function act(name: 'erase' | 'join' | 'array' | 'copyclip' | 'cutclip' | 'copybase') {
     setPending(null)
     if (name === 'erase') erase()
     else if (name === 'join') join()
-    else setShowArray(true)
+    else if (name === 'array') setShowArray(true)
+    else if (name === 'copybase') setBasePick(true)
+    else share(copy(name === 'cutclip'))
   }
 
   /** Enter or Space with nothing typed: ends what is running, or repeats the last command. */
@@ -854,6 +971,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       else finish()
       return true
     }
+    if (pasting || basePick) {
+      const at = parsePointInput(typed, { cursor: pasting?.cursor ?? undefined, units: document.units })
+      if (at) (pasting ? paste : copyFrom)(at)
+      return at !== null
+    }
     if (defining) {
       const at = parsePointInput(typed, { units: document.units })
       if (at) placeDefinition(at)
@@ -873,6 +995,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     // A held grip goes back first; the selection stays.
     if (grips.cancel()) return
     setTextBox(null)
+    if (pasting || basePick) {
+      setPasting(null)
+      setBasePick(false)
+      return
+    }
     if (defining) {
       setDefining(null)
       return
@@ -922,6 +1049,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
     setNotice(null)
+    if (pasting) {
+      paste(snapped(event.point))
+      return
+    }
+    if (basePick) {
+      copyFrom(snapped(event.point))
+      return
+    }
     if (defining) {
       placeDefinition(snapped(event.point))
       return
@@ -975,6 +1110,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (tool === 'insert') setInsertAt(snapped(event.point))
     else if (tool === 'hatch-area') return
+    else if (pasting) setPasting({ ...pasting, cursor: snapped(event.point) })
+    else if (basePick) return
     else if (tool === 'mtext') {
       if (textBox && !textBox.done) setTextBox({ ...textBox, to: snapped(event.point) })
     }
@@ -1010,7 +1147,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (!(field instanceof HTMLInputElement) || !field.parentElement?.classList.contains('flowmat-drafting-input') || field.value !== '') {
       return false
     }
-    if (event.ctrlKey || event.metaKey) return !event.altKey && /^[zya]$/i.test(event.key)
+    if (event.ctrlKey || event.metaKey) return !event.altKey && (/^[zya]$/i.test(event.key) || (event.shiftKey && /^c$/i.test(event.key)))
     return event.key === 'Delete' || (event.key === 'Backspace' && !event.repeat && !typedSinceEnter.current)
   }
 
@@ -1033,6 +1170,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       grips.cancel()
       if (key === 'y' || event.shiftKey) history.redo()
       else history.undo()
+    } else if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === 'c') {
+      // Ctrl+C, X and V come as the browser's copy, cut and paste.
+      event.preventDefault()
+      runCommand('copybase')
     } else if ((event.ctrlKey || event.metaKey) && key === 'a') {
       event.preventDefault()
       selectAll()
@@ -1087,11 +1228,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : defining ? 'attribute-point' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? 'next-measure' : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
-  const shown = modify.previewDocument ?? document
+  const shown = pasting?.cursor ? pasteClipboard(document, pasting.content, pasting.cursor).document : (modify.previewDocument ?? document)
   // A preview may hold elements the document does not yet; only the selection is carried over.
   const placed = tool === 'insert' && insertAt ? blockToPlace() : undefined
   const ghost = placed ? insertOf(placed, insertAt!, toElementId('insert-preview')) : null
@@ -1117,6 +1258,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   return (
     <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0}
       onKeyDown={keyDown}
+      onCopy={(event) => copied(event, false)}
+      onCut={(event) => copied(event, true)}
+      onPaste={pasted}
       onInput={(event) => {
         const typed = event.target
         if (typed instanceof HTMLInputElement && typed.value !== '' && typed.parentElement?.classList.contains('flowmat-drafting-input')) {
@@ -1149,7 +1293,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
                 {text[name]}
               </button>
             ))}
-            <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
+            <button type="button" onClick={() => runCommand('cutclip')} disabled={selected.length === 0}>{text['clip-cut']}</button>
+          <button type="button" onClick={() => runCommand('copyclip')} disabled={selected.length === 0}>{text['clip-copy']}</button>
+          <button type="button" onClick={() => runCommand('copybase')} disabled={selected.length === 0}>{text['clip-base']}</button>
+          <button type="button" onClick={() => runCommand('pasteclip')}>{text['clip-paste']}</button>
+          <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
             <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
             <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
               {text['to-front']}
@@ -1507,7 +1655,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
-      <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held ? null : readout()) ?? (step ? `${commandLine && tool !== 'select' ? `${text[tool]}: ` : ''}${prompt?.(step) ?? PROMPTS[step]}` : '')}</output>
+      <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held || basePick || defining ? null : readout()) ?? (step ? `${commandLine && tool !== 'select' ? `${text[tool]}: ` : ''}${prompt?.(step) ?? PROMPTS[step]}` : '')}</output>
       {!readOnly && (
         <PointInputField
           label={text.input}

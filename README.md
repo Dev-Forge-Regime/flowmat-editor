@@ -213,6 +213,17 @@ mirrored. With an insert selected, `DraftingEditor` edits the values and can def
 which every insert of the block then has. Clicking such text picks the insert, and exploding leaves it as text. DXF
 writes `ATTDEF` and `ATTRIB` and reads them; an `ATTRIB` moved on one insert comes back to the definition's place.
 
+## Copy and paste
+
+Ctrl or Cmd with C, X and V (`COPYCLIP`, `CUTCLIP`, `PASTECLIP`, and buttons) copy, cut and place; the copy follows the
+pointer until clicked or typed. Ctrl+Shift+C (`COPYBASE`) asks for the point to place it by; else it is the lower left
+corner. A copy brings its layers and blocks to another drawing: a same name with other content gets a new name, and
+between drawings with units it keeps its real size. Locked elements are not cut, and `readOnly` copies only. Keys typed in
+a field with text in it are the field's. Where the system clipboard cannot be used, copy and paste work within the editor.
+What is read from a clipboard passes the same checks as a document and is limited to 5 million characters.
+`copyElements`, `writeClipboard`, `readClipboard` and `pasteClipboard` do it without React, and `renameElementIds`
+changes every id an element holds.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones
