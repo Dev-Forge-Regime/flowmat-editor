@@ -1,7 +1,8 @@
 import { createTableElement } from '../elements/TableElement'
 import { placeByPoint } from '../elements/TextLayout'
 import { createEmptyEditorDocument } from '../model/EditorDocument'
-import type { TableElement } from '../model/EditorElement'
+import { deserializeEditorDocument, serializeEditorDocument } from '../model/EditorDocumentSerializer'
+import type { ByLayer, TableElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import type { ElementId } from '../model/ElementId'
 import { writeModernDxf } from './DxfModernExport'
@@ -29,20 +30,48 @@ export function tableFromXdata(
     const { columns, rows, cells, style, byLayer } = JSON.parse(json) as Partial<TableElement>
     if (!columns || !rows || !style || typeof style.fontSize !== 'number') return null
     const { at, rotation, ...rest } = given
-    const made = createTableElement({ ...rest, at, rotation, columns, rows, cells, style, ...(byLayer ? { byLayer } : null) })
+    // Only the names a table has, so that nothing else a file says goes into the drawing.
+    const made = createTableElement({
+      ...rest, at, rotation, columns, rows,
+      cells: cells?.map((cell) => only(cell, ['row', 'col', 'text', 'rowSpan', 'colSpan', 'align'])),
+      style: only(style, ['stroke', 'strokeWidth', 'lineWeight', 'strokeStyle', 'color', 'fontFamily', 'fontSize', 'opacity', 'fill']),
+      ...(byLayer === undefined ? null : { byLayer: readByLayer(byLayer) }),
+    })
     // The insertion point is the top left corner, which the table turns about its middle.
     const corner = placeByPoint({ width: made.width, height: made.height, rotation }, { x: 0, y: 0 }, at)
-    return { ...made, ...corner }
+    const table = { ...made, ...corner }
+    // It has to be a table the editor can save and read again, or one broken file would lock up the whole drawing.
+    const [read] = deserializeEditorDocument(serializeEditorDocument({ ...createEmptyEditorDocument(), elements: [table] })).elements
+    return read.type === 'table' ? table : null
   } catch {
     return null
   }
 }
 
+/** The object with only these of its names. */
+function only<T extends object>(source: T, names: readonly (keyof T & string)[]): T {
+  return Object.fromEntries(names.filter((name) => source[name] !== undefined).map((name) => [name, source[name]])) as T
+}
+
+/** `byLayer` as the file says it; throws where it is not one. */
+function readByLayer(value: unknown): ByLayer {
+  const looks = ['color', 'lineType', 'lineWeight'] as const
+  if (typeof value !== 'object' || value === null || looks.some((name) => !['boolean', 'undefined'].includes(typeof (value as ByLayer)[name]))) {
+    throw new Error('byLayer must say yes or no.')
+  }
+  return only(value as ByLayer, looks)
+}
+
+/** Colour by index and by value, and the line's width, with what each means when it is left out. */
+function LOOKS(): [number, number][] {
+  return [[62, 256], [420, -1], [370, -1]]
+}
+
 /** The codes that say where an entity is, how it looks and what it says, with what each means when it is left out. */
 const SAID: Record<string, readonly [number, number][]> = {
-  LINE: [[10, 0], [20, 0], [11, 0], [21, 0], [62, 256]],
-  TEXT: [[10, 0], [20, 0], [40, 0], [50, 0], [72, 0], [62, 256]],
-  MTEXT: [[10, 0], [20, 0], [40, 0], [41, 0], [50, 0], [71, 1], [62, 256]],
+  LINE: [[10, 0], [20, 0], [11, 0], [21, 0], ...LOOKS()],
+  TEXT: [[10, 0], [20, 0], [40, 0], [50, 0], [72, 0], ...LOOKS()],
+  MTEXT: [[10, 0], [20, 0], [40, 0], [41, 0], [50, 0], [71, 1], ...LOOKS()],
 }
 
 interface Said {
@@ -56,7 +85,10 @@ function said({ type, groups }: RawEntity): Said {
   return {
     type,
     numbers: (SAID[type] ?? []).map(([code, usual]) => Number(value(code) ?? usual)),
-    words: type === 'LINE' ? '' : groups.filter((group) => group.code === 3 || group.code === 1).map((group) => group.value.trimEnd()).join(''),
+    // The layer goes with the words: both have to be the same letter for letter.
+    words: `${(value(8) ?? '0').trim().toUpperCase()}\n${
+      type === 'LINE' ? '' : groups.filter((group) => group.code === 3 || group.code === 1).map((group) => group.value.trimEnd()).join('')
+    }`,
   }
 }
 

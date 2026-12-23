@@ -269,6 +269,48 @@ describe('a table read back from DXF', () => {
     }
   })
 
+  /** The file with its definition changed. */
+  const redefined = (change: (definition: Record<string, any>) => void) => {
+    const dxf = written()
+    const [before, rest] = dxf.split('\r\n1000\r\nTABLE\r\n')
+    const lines = rest.split('\r\n')
+    let end = 0
+    while (lines[end] === '1000') end += 2
+    const definition = JSON.parse(lines.slice(0, end).filter((_, index) => index % 2 === 1).join(''))
+    change(definition)
+    return [before, '1000', 'TABLE', '1000', JSON.stringify(definition), ...lines.slice(end)].join('\r\n')
+  }
+
+  it('is read as its block when the definition could not be saved and opened again', () => {
+    for (const change of [
+      (d: any) => (d.style.strokeWidth = 'x'),
+      (d: any) => (d.style.opacity = 'y'),
+      (d: any) => (d.style.fill = { a: 1 }),
+      (d: any) => (d.byLayer = 7),
+      (d: any) => (d.byLayer = { color: 'yes' }),
+    ]) {
+      const { document } = fromDxf(redefined(change))
+      expect(document.elements[0].type).toBe('insert')
+      expect(() => deserializeEditorDocument(serializeEditorDocument(document))).not.toThrow()
+    }
+    const extra = fromDxf(redefined((d) => (d.style.zz = 1))).document.elements[0] as TableElement
+    expect(extra.type).toBe('table')
+    expect(extra.style).not.toHaveProperty('zz')
+  })
+
+  it('is read as its block once another program has changed a colour, width or layer in it', () => {
+    const dxf = written()
+    const from = dxf.indexOf('\r\n0\r\nLINE\r\n')
+    const inBlock = (pattern: RegExp, to: string) => dxf.slice(0, from) + dxf.slice(from).replace(pattern, to)
+    for (const changed of [
+      inBlock(/\r\n8\r\n[^\r]*/, '\r\n8\r\nOTHER'),
+      inBlock(/\r\n370\r\n[^\r]*/, '\r\n370\r\n50'),
+      inBlock(/\r\n62\r\n[^\r]*/, '\r\n62\r\n256\r\n420\r\n255'),
+    ]) {
+      expect(fromDxf(changed).document.elements[0].type).toBe('insert')
+    }
+  })
+
   it('reads an ACAD_TABLE’s sizes, words and merged cells', () => {
     const cell = (text: string, extra: (string | number)[] = []) => [171, 1, ...extra, 1, text]
     const groups = [
