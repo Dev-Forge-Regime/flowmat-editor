@@ -30,6 +30,8 @@ import { PAPER_SIZES, toPrintHtml, toSvgSheet, type PaperSize, type SheetOptions
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
 import { useDimensionTool } from './useDimensionTool'
+import { useDimensionChain } from './useDimensionChain'
+import { findChainBase, type ChainMode } from '../tools/DimensionChain'
 import { useDrawTool } from './useDrawTool'
 import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
@@ -77,6 +79,9 @@ const DEFAULT_LABELS = {
   'dimension-aligned': 'Aligned dimension',
   'dimension-radius': 'Radius',
   'dimension-angle': 'Angle',
+  'dimension-continue': 'Continue dimension',
+  'dimension-baseline': 'Baseline dimension',
+  'no-base-dimension': 'Make or select a linear, aligned or angular dimension first',
   erase: 'Erase',
   undo: 'Undo',
   redo: 'Redo',
@@ -168,7 +173,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `hatch${string}` | 'apply-hatch' | 'remove-hatch' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `hatch${string}` | 'apply-hatch' | 'remove-hatch' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -178,12 +183,15 @@ const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circ
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar',
 ]
-const DIMENSIONING_TOOLS: readonly DraftingTool[] = ['dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle']
+const CHAIN_TOOLS: Partial<Record<DraftingTool, ChainMode>> = { 'dimension-continue': 'continue', 'dimension-baseline': 'baseline' }
+const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
+  'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
+]
 
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -217,6 +225,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'second-line': 'Second line',
   start: 'Start point',
   next: 'Next point (Escape to finish)',
+  'next-measure': 'Next point to measure to (Enter to finish)',
   grip: 'Drag or click to place it, or type a point (Escape leaves it)',
 }
 
@@ -340,6 +349,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [insertAt, setInsertAt] = useState<Vec2 | null>(null)
   const [sheet, setSheet] = useState<{ paper: PaperSize; landscape: boolean; scale: string; title: string } | null>(null)
   /** The command Enter repeats, and one that waits for its objects. */
+  const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
   const [pending, setPending] = useState<'erase' | 'join' | 'array' | null>(null)
   /** What the last opened file left to say. */
@@ -542,6 +552,20 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     onDimension: (made) => addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
   })
 
+  const chainMode = CHAIN_TOOLS[tool] ?? null
+  const chain = useDimensionChain({
+    document,
+    references,
+    mode: chainMode,
+    base: chainBase,
+    nextId: () => newId('dim').id,
+    // Like its base it keeps its layer and style, whatever the current layer is.
+    onDimension: (made) => {
+      const doc = history.current.current
+      commit({ ...insertElement(doc, made), nextElementSeq: Number(made.id.slice(made.id.lastIndexOf('-') + 1)) + 1 })
+    },
+  })
+
   /** The visible, unlocked elements: what can be picked. */
   const pickable = () => applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
 
@@ -583,6 +607,15 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   })
 
   function choose(tools: DraftingTool) {
+    if (CHAIN_TOOLS[tools]) {
+      const base = findChainBase(pickable(), selected)
+      if (!base) {
+        setNotice(text['no-base-dimension'])
+        return
+      }
+      setChainBase(base.id)
+    }
+    chain.cancel()
     // A polyline being drawn is kept.
     draw.finish()
     draw.cancel()
@@ -697,7 +730,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       else finish()
       return true
     }
-    const taken = tool === 'line' ? line.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
+    const taken = tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
     if (taken || !commandLine || draw.step === 'text') return taken
     const command = findCommand(typed)
     if (command) runCommand(command)
@@ -783,6 +816,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       return
     }
     if (tool === 'line') line.onPointerDown(event)
+    else if (chainMode) chain.onPointerDown(event)
     else if (drawShape) draw.onPointerDown(event)
     else if (dimensionKind) dimension.onPointerDown(event)
     else modify.onPointerDown(event)
@@ -796,6 +830,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       if (measure && !measure.done) setMeasure({ ...measure, to: measured(event.point) })
     } else if (selecting) return
     else if (tool === 'line') line.onPointerMove(event)
+    else if (chainMode) chain.onPointerMove(event)
     else if (drawShape) draw.onPointerMove(event)
     else if (dimensionKind) dimension.onPointerMove(event)
     else modify.onPointerMove(event)
@@ -878,8 +913,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
-    : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
-  const preview = tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
+    : chainMode ? 'next-measure' : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
+  const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
   const shown = modify.previewDocument ?? document
   // A preview may hold elements the document does not yet; only the selection is carried over.
   const placed = tool === 'insert' && insertAt ? blockToPlace() : undefined
@@ -1209,7 +1244,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             />
           )}
           {grips.overlay}
-          {tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
+          {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
       <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held ? null : readout()) ?? (step ? `${commandLine && tool !== 'select' ? `${text[tool]}: ` : ''}${prompt?.(step) ?? PROMPTS[step]}` : '')}</output>

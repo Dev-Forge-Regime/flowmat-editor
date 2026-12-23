@@ -2,6 +2,7 @@
 import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDimensionElement } from '../elements/DimensionElement'
 import { createGroupElement } from '../elements/GroupElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolylineElement } from '../elements/PolylineElement'
@@ -450,5 +451,45 @@ describe('the command line', () => {
     type('l')
     expect(pressed('Select')).toBe(true)
     expect(said()).toBe('')
+  })
+})
+
+describe('continued dimensions', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const base = createDimensionElement({ id: toElementId('d'), kind: 'linear', from: { x: 100, y: 300 }, to: { x: 200, y: 300 }, offset: 40, order: 2 })
+  const start: EditorDocument = { ...drawing, elements: [...drawing.elements, base] }
+  const offsets = (document: EditorDocument) => document.elements.flatMap((element) => (element.type === 'dimension' ? [Math.round(element.offset)] : []))
+
+  it('are clicked one after another, and count only what is still there after undo', () => {
+    let document = start
+    const { onChange, again } = show({ document })
+    const step = (run: () => void) => {
+      run()
+      document = last(onChange)
+      again({ document, onChange })
+    }
+    click(button('Baseline dimension')!)
+    expect(said()).toBe('Baseline dimension: Next point to measure to (Enter to finish)')
+    step(() => point(260, 300))
+    step(() => point(320, 300))
+    expect(offsets(document)).toEqual([40, 55, 70])
+    step(() => click(button('Undo')!))
+    step(() => point(330, 300))
+    expect(offsets(document)).toEqual([40, 55, 70])
+
+    click(button('Continue dimension')!)
+    step(() => point(400, 300))
+    step(() => point(450, 300))
+    const [a, b] = document.elements.slice(-2)
+    expect([a.type === 'dimension' && a.from.x + a.x, b.type === 'dimension' && b.from.x + b.x]).toEqual([330, 400])
+  })
+
+  it('need a dimension to go on from', () => {
+    const { onChange } = show()
+    click(button('Continue dimension')!)
+    expect(said()).toBe('Make or select a linear, aligned or angular dimension first')
+    expect(button('Select')!.getAttribute('aria-pressed')).toBe('true')
+    point(300, 300)
+    expect(onChange).not.toHaveBeenCalled()
   })
 })
