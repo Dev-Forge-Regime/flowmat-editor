@@ -668,6 +668,7 @@ describe('multiline text', () => {
     inArea('Enter', { ctrlKey: true })
     expect(last(onChange).elements[1]).toMatchObject({ type: 'text', text: 'one\ntwo', x: 300, y: 300, wrapWidth: 200 })
     expect(area()).toBeNull()
+    expect(window.document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
   })
 
   it('drops them on Escape', () => {
@@ -676,9 +677,21 @@ describe('multiline text', () => {
     point(300, 300)
     point(500, 360)
     write(area()!, 'x')
+    area()!.focus()
     inArea('Escape')
     expect(area()).toBeNull()
+    expect(window.document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('leaves the focus on the input line after Escape in a selected text’s box', () => {
+    const words = createTextElement({ id: toElementId('w'), x: 300, y: 300, width: 40, height: 18, text: 'old' })
+    show({ document: { ...drawing, elements: [words] } })
+    point(310, 310)
+    area()!.focus()
+    inArea('Escape')
+    expect(area()).toBeNull()
+    expect(window.document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
   })
 
   it('edits a selected text, and changes nothing when nothing differs', () => {
@@ -688,7 +701,9 @@ describe('multiline text', () => {
     click(button('Apply')!)
     expect(onChange).not.toHaveBeenCalled()
     write(area()!, 'new\nlines')
-    click(button('Apply')!)
+    area()!.focus()
+    inArea('Enter', { metaKey: true })
+    expect(window.document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
     expect(last(onChange).elements[0]).toMatchObject({ text: 'new\nlines', x: 300, y: 300 })
     expect(last(onChange).elements[0]).not.toHaveProperty('wrapWidth')
   })

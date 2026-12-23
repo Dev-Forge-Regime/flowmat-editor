@@ -1014,6 +1014,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return event.key === 'Delete' || (event.key === 'Backspace' && !event.repeat && !typedSinceEnter.current)
   }
 
+  /** Back to the input line, as after a single line of text: the field focus was in is going. */
+  const toInput = () => root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input')?.focus()
+
   function selectAll() {
     choose('select')
     setSelection(expandGroupSelection(document, pickable().map((element) => element.id)))
@@ -1313,8 +1316,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             units={document.units}
             labels={text}
             autoFocus
-            onSubmit={addTextBlock}
-            onCancel={() => setTextBox(null)}
+            onSubmit={(values) => {
+              addTextBlock(values)
+              toInput()
+            }}
+            onCancel={() => {
+              setTextBox(null)
+              toInput()
+            }}
           />
         )}
         {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'text' && (
@@ -1324,8 +1333,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             value={chosenElements[0]}
             units={document.units}
             labels={text}
-            onSubmit={(values) => changeText(chosenElements[0].id, values)}
-            onCancel={cancel}
+            onSubmit={(values) => {
+              changeText(chosenElements[0].id, values)
+              toInput()
+            }}
+            onCancel={() => {
+              cancel()
+              toInput()
+            }}
           />
         )}
         {tool === 'array-polar' && (
