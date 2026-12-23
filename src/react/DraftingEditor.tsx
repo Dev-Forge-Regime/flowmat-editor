@@ -4,7 +4,7 @@ import { parseCellText, pasteCells, setCellText, tableCellAt, tablePlaceAt, tabl
 import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
-import { TableFields } from './TableFields'
+import { isCells, TableFields } from './TableFields'
 import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
@@ -125,6 +125,7 @@ const DEFAULT_LABELS = {
   'table-row': 'Row',
   'table-column': 'Column',
   'table-cell': 'Cell text',
+  'table-text-too-long': 'A cell holds at most 2,000 characters; shorten the words to go on',
   'table-too-large': 'Too much for a table, or words would fall under a merged cell; nothing was changed',
   'leader-note': 'Note',
   'leader-arrow': 'Arrow',
@@ -244,7 +245,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -745,7 +746,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** Cells pasted with no table to take them, waiting for the place of a new one. */
   const [pastedCells, setPastedCells] = useState<string[][] | null>(null)
   /** The cell of the chosen table that is being written in. */
-  const [cell, setCell] = useState<{ id: ElementId; row: number; col: number; focus: boolean } | null>(null)
+  const [cell, setCell] = useState<{ id: ElementId; row: number; col: number; focus: number } | null>(null)
+  // A new number each time, so that going to the same cell again takes the focus again.
+  const focusCount = useRef(0)
 
   /** A table of so many rows and columns with its top left corner at a point, lettered as dimensions are. */
   function newTable(at: Vec2, rows: number, columns: number, id: ElementId) {
@@ -774,11 +777,15 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     const added = addElement(made, sequence)
     choose('select')
     setSelection([added])
-    if (!pastedCells) setCell({ id: added, row: 0, col: 0, focus: true })
+    if (!pastedCells) setCell({ id: added, row: 0, col: 0, focus: (focusCount.current += 1) })
   }
 
   /** Changes a table that is there; false, with a word why, when the change cannot be made. */
-  function changeTable(id: ElementId, change: (table: TableElement) => TableElement | null): boolean {
+  function changeTable(
+    id: ElementId,
+    change: (table: TableElement) => TableElement | null,
+    refused: 'table-too-large' | 'table-text-too-long' = 'table-too-large',
+  ): boolean {
     const doc = history.current.current
     const table = pickable().find((element) => element.id === id)
     const own = doc.elements.find((element) => element.id === id)
@@ -786,7 +793,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (readOnly || !table || own?.type !== 'table') return false
     const next = change(own)
     if (!next) {
-      setNotice(text['table-too-large'])
+      setNotice(text[refused])
       return false
     }
     if (next !== own) commit({ ...doc, elements: doc.elements.map((element) => (element.id === id ? next : element)) })
@@ -908,10 +915,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   /** Starts placing what a clipboard held: the system's, else what was copied here if that never reached the system. */
-  function startPaste(found: string) {
+  function startPaste(found: string, cellsSaid = found.includes('\t')) {
     // What went out as a table's cells comes back as the table.
     const systemText = clipboard.current.cells !== undefined && found === clipboard.current.cells ? clipboard.current.text : found
-    if (!readClipboard(systemText) && systemText.includes('\t') && !readOnly) {
+    if (!readClipboard(systemText) && cellsSaid && !readOnly) {
       const cells = parseCellText(systemText)
       if (cellPlace && editedTable) changeTable(editedTable.id, (table) => pasteCells(table, cellPlace, cells))
       else {
@@ -983,9 +990,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (event.defaultPrevented || readOnly || !clipboardForDrawing(event)) return
     const found = event.clipboardData.getData('text/plain')
     // Other text pasted into the input line, such as a point, is the line's; cells of a spreadsheet are a table's.
-    if (event.target instanceof HTMLInputElement && !readClipboard(found) && !found.includes('\t') && found !== clipboard.current.cells) return
+    const cells = isCells(event.clipboardData)
+    if (event.target instanceof HTMLInputElement && !readClipboard(found) && !cells && found !== clipboard.current.cells) return
     event.preventDefault()
-    startPaste(found)
+    startPaste(found, cells)
   }
 
   /** MTEXT's corners: the first, then the opposite one. */
@@ -1349,7 +1357,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (tool === 'select' && !event.originalEvent.shiftKey && editedTable) {
       const place = tablePlaceAt(editedTable, toLocalPoint(editedTable, event.point))
       if (place && pickElement(document, event.point, 6 / document.camera.zoom)?.id === editedTable.id) {
-        setCell({ id: editedTable.id, ...place, focus: true })
+        setCell({ id: editedTable.id, ...place, focus: (focusCount.current += 1) })
         return
       }
     }
@@ -1808,10 +1816,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             key={editedTable.id}
             element={editedTable}
             place={cellPlace ?? { row: 0, col: 0 }}
-            autoFocus={cellPlace?.focus}
+            focus={cellPlace?.focus}
+            onHistory={(redo) => (redo ? history.redo() : history.undo())}
             labels={text}
-            onText={(at, value) => changeTable(editedTable.id, (table) => setCellText(table, at, value))}
-            onPlace={(at) => setCell({ id: editedTable.id, ...at, focus: true })}
+            onText={(at, value) => changeTable(editedTable.id, (table) => setCellText(table, at, value), 'table-text-too-long')}
+            onPlace={(at) => setCell({ id: editedTable.id, ...at, focus: (focusCount.current += 1) })}
             onPaste={(at, pasted) => changeTable(editedTable.id, (table) => pasteCells(table, at, parseCellText(pasted)))}
             onDone={() => toInput()}
           />

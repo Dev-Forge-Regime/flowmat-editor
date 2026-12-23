@@ -10,7 +10,7 @@ import type { SymbolName } from '../model/Symbols'
 const labels: DraftingLabels = {
   select: '선택', measure: '거리 재기', line: '선', polyline: '폴리라인', arc: '호', circle: '원', polygon: '다각형',
   rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', xline: '구성선', ray: '광선', point: '점', spline: '스플라인', table: '표', 'table-rows': '행 수', 'table-columns': '열 수', 'table-row': '행', 'table-column': '열', 'table-cell': '칸 글',
-  'table-too-large': '표의 한도를 넘거나 병합된 칸 밑에 글이 들어가 바꾸지 않았음', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
+  'table-text-too-long': '칸 글은 2,000자까지입니다. 줄여야 넘어갑니다', 'table-too-large': '표의 한도를 넘거나 병합된 칸 밑에 글이 들어가 바꾸지 않았음', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
   'leader-paper-text': '종이의 지시선 문자 (mm)', 'text-lines': '내용', 'text-width': '폭', 'line-spacing': '줄 간격',
   'align-text': '맞춤', 'align-left': '왼쪽', 'align-center': '가운데', 'align-right': '오른쪽', 'apply-text': '적용',
   move: '이동', copy: '복사', rotate: '회전', scale: '축척', mirror: '대칭', matchprop: '특성 일치',
