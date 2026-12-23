@@ -13,6 +13,7 @@ and imports this package.
 | Import | What it holds |
 |---|---|
 | `@dev-forge-regime/flowmat-editor` | The core: `Editor`, the document model and elements, geometry, selection, snapping, tools, history, the SVG renderer and SVG export |
+| `@dev-forge-regime/flowmat-editor/locales/ko` | Korean texts for `DraftingEditor` |
 | `@dev-forge-regime/flowmat-editor/dxf` | DXF export and import |
 | `@dev-forge-regime/flowmat-editor/react` | The React binding: `SvgEditorSurface`, `SvgEditorReadOnlyLayer` and their overlays (`react` is a peer dependency) |
 
@@ -205,6 +206,20 @@ A `text` element breaks its `text` at `\n`, and between words to keep to `wrapWi
 has the same fields. `DT` is the single-line text. DXF reads and writes an MTEXT as one such element (R12 writes a TEXT for
 each line). Widths are estimated, so another program's fonts can break a wrapped line elsewhere; breaks written with `\n`
 are kept exactly. `wrapText`, `layoutText` and `fitTextBox` are the same parts.
+
+## Korean
+
+```tsx
+import { ko } from '@dev-forge-regime/flowmat-editor/locales/ko'
+
+<DraftingEditor {...ko.editor} document={document} onChange={setDocument} />
+<DraftingEditor {...ko.editor} labels={{ ...ko.editor.labels, line: '선분' }} />   // change some words
+```
+
+`ko.editor` holds `labels`, `prompt`, `layerLabels`, `blockLabels` and `symbolNames`; `ko.prompts` the prompts as a table,
+and `ko.dxfExportReasons` names for what `toDxf` counts in `skipped`. It is a separate entry, so a host that does not
+import it carries none of it. A text added to the editor without Korean fails the type check. The words follow FlowMat's
+drawing screen; command names were not checked against AutoCAD's Korean edition.
 
 ## Attributes
 
