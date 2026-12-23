@@ -142,8 +142,9 @@ const { document, skipped } = fromDxf(decodeDxf(bytes)) // throws for a broken o
 ```
 
 Reads ASCII DXF: lines, circles, arcs, full ellipses, polylines, text and MTEXT (one element per line), blocks with
-their inserts and attributes, layers and units. `skipped` counts the rest by type (dimensions, hatches, splines,
-unevenly scaled inserts and so on). Limits default to 30 million characters, 50,000 entities and 16 levels of
+their inserts and attributes, dimensions, hatches, layers and units. Splines and partial ellipses become polylines and a
+hatch's holes are filled, counted in `approximated`; `skipped` counts what was not read (unevenly scaled inserts, ordinate
+dimensions and so on). Limits default to 30 million characters, 50,000 entities and 16 levels of
 blocks. `DraftingEditor` has an Open DXF button.
 
 ## Print to scale

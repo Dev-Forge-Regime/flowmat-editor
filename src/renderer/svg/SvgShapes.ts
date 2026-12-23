@@ -65,8 +65,9 @@ function hatched(shape: SvgShape, style: ShapeStyle, hatch: Hatch): SvgShape {
           {
             tag: 'pattern',
             attrs: { id, width: spacing, height: spacing, patternUnits: 'userSpaceOnUse', patternTransform: `rotate(${formatNumber(angle)})` },
-            // The line runs along the tile's edge, where half of it shows: twice the width draws one unit.
-            children: [{ tag: 'path', attrs: { d: lines, stroke: color, strokeWidth: 2, fill: 'none' } }],
+            // The line runs along the tile's edge, where half of it shows: twice the width draws it. It is one unit, or more
+            // where the lines stand far apart, as in a drawing in millimetres.
+            children: [{ tag: 'path', attrs: { d: lines, stroke: color, strokeWidth: 2 * Math.max(1, spacing / 24), fill: 'none' } }],
           },
         ],
       },

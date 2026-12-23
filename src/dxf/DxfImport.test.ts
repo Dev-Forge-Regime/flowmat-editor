@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { getDimensionGeometry } from '../geometry/Dimension'
 import { getElementPath } from '../edit/Path'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLineElement } from '../elements/LineElement'
@@ -111,10 +113,10 @@ describe('fromDxf', () => {
 
   it('counts what it does not read', () => {
     const { skipped, document } = read(dxf({
-      ENTITIES: [0, 'SPLINE', 0, 'SPLINE', 0, 'HATCH', 0, 'CIRCLE', 40, 0, 0, 'ELLIPSE', 11, 5, 21, 0, 40, 0.5, 41, 0, 42, 3.14],
+      ENTITIES: [0, 'SPLINE', 0, 'SPLINE', 0, 'HATCH', 0, 'CIRCLE', 40, 0, 0, '3DFACE', 0, 'LEADER'],
     }))
     expect(document.elements).toEqual([])
-    expect(skipped).toEqual({ SPLINE: 2, HATCH: 1, CIRCLE: 1, 'ELLIPSE (partial)': 1 })
+    expect(skipped).toEqual({ SPLINE: 2, HATCH: 1, CIRCLE: 1, '3DFACE': 1, LEADER: 1 })
   })
 
   it('reads mirrored entities, ellipses, lightweight polylines and formatted text', () => {
@@ -168,6 +170,86 @@ describe('fromDxf', () => {
     }))
     expect(skipped).toEqual({ 'INSERT (no readable block)': 1 })
     expect(document.elements).toHaveLength(1)
+  })
+})
+
+/** An example drawing written by ezdxf: every dimension type, three hatches, two splines and half an ellipse. */
+const example = () => read(decodeDxf(readFileSync(new URL('./fixtures/drafting.dxf', import.meta.url))))
+
+describe('dimensions, hatches and splines', () => {
+  it('reads each kind of dimension with what it measured', () => {
+    const { document, skipped } = example()
+    const dimensions = document.elements.flatMap((element) =>
+      element.type === 'dimension'
+        ? [[element.kind, element.axis ?? '', round(getDimensionGeometry(element).value), getDimensionGeometry(element).text]]
+        : [],
+    )
+    expect(dimensions).toEqual([
+      ['linear', 'horizontal', 5000, '5000'],
+      ['linear', 'vertical', 3000, '3000'],
+      ['aligned', '', 5000, '5000'],
+      // Measured at 30° to the points.
+      ['linear', 'horizontal', expect.closeTo(2598.0762, 3), '2598'],
+      ['radius', '', 800, 'R800'],
+      ['radius', '', 600, '⌀1200'],
+      ['angular', '', 90, '90°'],
+      ['angular', '', expect.closeTo(60, 3), '60°'],
+      ['linear', 'horizontal', 5000, 'W 5000 mm'],
+    ])
+    expect(skipped).toEqual({})
+    expect(document.elements[0]).toMatchObject({ layerId: expect.any(String), byLayer: { color: true } })
+    const [first] = document.elements
+    expect(first.type === 'dimension' && first.style.fontSize).toBeCloseTo(250, 6)
+  })
+
+  it('puts a turned linear dimension where the file has it', () => {
+    const turned = example().document.elements.find((element) => element.type === 'dimension' && element.rotation !== 0)!
+    expect(round(turned.rotation)).toBe(330)
+  })
+
+  it('reads hatches as outlines without a stroke, with their look', () => {
+    const hatched = example().document.elements.filter((element) => element.type === 'polyline' && element.style.stroke === 'none')
+    expect(hatched.map((element) => element.type === 'polyline' && [element.style.fill, element.style.hatch?.pattern, element.style.hatch?.angle])).toEqual([
+      ['none', 'lines', -45],
+      ['#0000ff', undefined, undefined],
+      ['none', 'cross', -45],
+    ])
+    const [first, , third] = hatched
+    expect(first.type === 'polyline' && first.style.hatch!.spacing).toBeCloseTo(3.175 * 50, 3)
+    // The edge path with an arc reaches half a circle past its straight sides.
+    expect(round(third.width)).toBe(1500)
+  })
+
+  it('draws splines and part ellipses as polylines, and says so', () => {
+    const { document, approximated } = example()
+    expect(approximated).toEqual({ SPLINE: 2, 'ELLIPSE (partial)': 1 })
+    const curves = document.elements.filter((element) => element.type === 'polyline' && element.style.stroke !== 'none')
+    expect(curves).toHaveLength(3)
+    const [spline, fitted, half] = curves
+    expect(points(spline)[0]).toEqual([0, -10000])
+    expect(points(spline)[points(spline).length - 1]).toEqual([2000, -10000])
+    expect(points(fitted)).toContainEqual([3500, -10500])
+    expect(points(fitted).length).toBeGreaterThan(20)
+    expect([round(half.width), round(half.height)]).toEqual([1600, 400])
+  })
+
+  it('leaves out an angle whose arc asks for the side over 180°', () => {
+    // Three points: the arc point at 10/20 is outside the angle from (10, 0) to (0, 10).
+    const { skipped } = read(dxf({ ENTITIES: [0, 'DIMENSION', 70, 5, 10, -5, 20, -5, 13, 10, 23, 0, 14, 0, 24, 10, 15, 0, 25, 0] }))
+    expect(skipped).toEqual({ DIMENSION: 1 })
+  })
+
+  it('leaves out what a spline or boundary cannot say', () => {
+    const { document, skipped } = read(dxf({
+      ENTITIES: [
+        0, 'SPLINE', 71, 3, 40, 0, 10, 0, 20, 0, 10, 1, 20, 1,
+        0, 'HATCH', 91, 0,
+        0, 'DIMENSION', 70, 6,
+      ],
+    }))
+    expect(document.elements).toEqual([])
+    expect(skipped).toEqual({ SPLINE: 1, HATCH: 1, DIMENSION: 1 })
+    expect(() => fromDxf(dxf({ ENTITIES: [0, 'HATCH', 91, 1, 92, 2] }))).toThrow('broken')
   })
 })
 
