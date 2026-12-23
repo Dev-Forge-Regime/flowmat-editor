@@ -174,6 +174,18 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Tables
+
+A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,
+`align?`; empty ones may be left out) and a style like a dimension's with an optional `fill`. At most 100 columns, 500
+rows, 5,000 cells and 2,000 characters a cell. `createTableElement` makes one and `fitTableRows` raises rows for text
+that needs it. It moves, turns, mirrors (still reading from the left), scales and resizes as one (the lettering keeps its
+size on resize), and `explodeTable` gives its lines and texts. A document that holds one is written with `schemaVersion`
+5. The editor shows and moves tables; making and changing them in `DraftingEditor` is not there yet.
+
+DXF writes a table as a block of lines and texts (not `ACAD_TABLE`), noted `table-as-block`; where it fits in 16 KB the
+definition goes along as extended data, which this editor does not read yet, so it comes back as that block.
+
 ## Splines
 
 `SPL` (Spline) takes fit points; Enter finishes and `c` closes. The curve is stored as a `polyline` that draws it, with a

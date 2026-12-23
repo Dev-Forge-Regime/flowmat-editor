@@ -1,3 +1,4 @@
+import { sum } from '../elements/TableElement'
 import { getSpline, mapSpline, splinePoints, withHandles } from './Spline'
 import type { Vec2 } from './Vec2'
 import { createLineElement } from '../elements/LineElement'
@@ -122,6 +123,13 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         height: bounds.height,
         points: points.map((point) => ({ ...point, x: point.x - bounds.x, y: point.y - bounds.y })),
       } as T
+    }
+    case 'table': {
+      // The columns and rows stretch with the box; the lettering keeps its size.
+      if (!(widthScale > 0 && heightScale > 0)) return element
+      const columns = element.columns.map((size) => size * widthScale)
+      const rows = element.rows.map((size) => size * heightScale)
+      return { ...element, x: nextBox.x, y: nextBox.y, width: sum(columns), height: sum(rows), columns, rows } as T
     }
     case 'leader':
     case 'xline':

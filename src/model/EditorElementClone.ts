@@ -74,6 +74,18 @@ export function cloneEditorElement(
         parentId: null,
         ...(element.attributes ? { attributes: { ...element.attributes } } : null),
       }
+    case 'table':
+      return {
+        ...element,
+        id,
+        x: element.x + offset.x,
+        y: element.y + offset.y,
+        order,
+        parentId: null,
+        columns: [...element.columns],
+        rows: [...element.rows],
+        cells: element.cells.map((cell) => ({ ...cell })),
+      }
     case 'group':
       return {
         ...element,

@@ -169,6 +169,7 @@ export function findObjectSnap(
  */
 function getOutline(element: EditorElement): { points: readonly PolylineVertex[]; closed: boolean; corners: boolean; center?: Vec2 } | null {
   switch (element.type) {
+    case 'table':
     case 'rectangle': {
       const { width, height } = element
       return {

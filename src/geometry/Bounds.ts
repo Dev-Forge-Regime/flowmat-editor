@@ -14,6 +14,7 @@ export function getElementBounds(element: EditorElement): Box2 {
     case 'point':
     case 'xline':
     case 'ray':
+    case 'table':
       return { x: element.x, y: element.y, width: element.width, height: element.height }
     case 'polygon':
     case 'freehand':

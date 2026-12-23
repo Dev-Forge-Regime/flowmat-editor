@@ -1,3 +1,4 @@
+import { tableProblem } from '../elements/TableElement'
 import { getSpline, MOST_DEGREE, MOST_SPLINE_POINTS } from '../geometry/Spline'
 import type { Camera } from './Camera'
 import { createCamera } from './Camera'
@@ -7,9 +8,10 @@ import {
   EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION,
   EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION,
   EDITOR_DOCUMENT_SCHEMA_VERSION,
+  EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
-import type { SplineDefinition, AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
+import type { TableCell, SplineDefinition, AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
 import { findBlockCycle, type AttributeDefinition, type BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
@@ -224,7 +226,8 @@ function isKnownSchemaVersion(version: number): boolean {
     version === EDITOR_DOCUMENT_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION ||
-    version === EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION
+    version === EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION ||
+    version === EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION
   )
 }
 
@@ -366,6 +369,23 @@ function readElement(value: unknown): EditorElement {
       }
       return { ...base, type, points, style: readLineStyle(record, 'style') }
     }
+    case 'table': {
+      const sizes = (key: string) => readArray(record, key).map((value) => readNumber({ value }, 'value'))
+      const columns = sizes('columns')
+      const rows = sizes('rows')
+      const cells = readArray(record, 'cells').map((value) => ({ ...readRecordValue(value, 'cells[]') }) as unknown as TableCell)
+      const problem = tableProblem(columns, rows, cells)
+      if (problem) throw new Error(problem)
+      const style = readRecord(record, 'style')
+      return {
+        ...base,
+        type,
+        columns,
+        rows,
+        cells,
+        style: { ...readDimensionStyle(record, 'style'), ...(style.fill === undefined ? null : { fill: readString(style, 'fill') }) },
+      }
+    }
     case 'group':
       return { ...base, type, childIds: readArray(record, 'childIds').map((id) => toElementId(readStringValue(id, 'childIds[]'))) }
   }
@@ -387,7 +407,8 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'leader' ||
     type === 'point' ||
     type === 'xline' ||
-    type === 'ray'
+    type === 'ray' ||
+    type === 'table'
   ) {
     return type
   }

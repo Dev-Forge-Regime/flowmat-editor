@@ -1,3 +1,5 @@
+import { placeElements } from '../edit/Transforms'
+import { explodeTable } from '../model/Table'
 import { getElementPath } from '../edit/Path'
 import { arcFromBulge, type Arc, type PolylineVertex } from '../geometry/Arc'
 import { getDimensionGeometry } from '../geometry/Dimension'
@@ -54,7 +56,19 @@ function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'note
   const styled = applyLayers(document.elements, document.layers?.map((layer) => ({ ...layer, visible: true })))
   // Blocks are written as the elements they draw.
   for (const element of styled) if (element.type === 'insert' && !element.hidden) notes.push({ id: element.id, reason: 'block-exploded' })
-  const drawn = explodeInserts(styled, document.blocks, document.layers?.map((layer) => ({ ...layer, visible: true })))
+  const opened = explodeInserts(styled, document.blocks, document.layers?.map((layer) => ({ ...layer, visible: true })))
+  // A table is written as the lines and texts it draws, where it stands.
+  const drawn = opened.flatMap((element) => {
+    if (element.type !== 'table' || element.hidden) return [element]
+    notes.push({ id: element.id, reason: 'table-as-block' })
+    const place = toCanvasPoint(element)
+    return placeElements(explodeTable(element), {
+      map: place,
+      turn: (rotation) => rotation + element.rotation,
+      scale: 1,
+      mirrored: false,
+    })
+  })
   for (const element of [...drawn].sort((a, b) => a.order - b.order)) {
     if (element.hidden || element.type === 'group' || element.type === 'insert') continue
     const layer = (element.layerId != null && layerNames.get(element.layerId)) || '0'

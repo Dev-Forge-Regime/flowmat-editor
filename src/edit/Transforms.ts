@@ -170,6 +170,15 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
       // An insert flips left to right where geometry flips top to bottom: the same, half a turn on.
       return { ...placed, rotation: (rotation + 180) % 360, ...(was ? null : { mirrored: true }) }
     }
+    case 'table':
+      // Mirrored, a table takes the mirrored place and still reads: columns keep their order, as text does.
+      if (mirrored && rotation > 90 && rotation < 270) rotation = (rotation + 180) % 360
+      return {
+        ...element,
+        ...box,
+        rotation,
+        ...(scale === 1 ? null : { columns: element.columns.map((size) => size * scale), rows: element.rows.map((size) => size * scale) }),
+      }
     case 'text':
       if (mirrored && rotation > 90 && rotation < 270) rotation = (rotation + 180) % 360
       return {

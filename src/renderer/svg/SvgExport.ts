@@ -1,3 +1,4 @@
+import { getTableExtent } from '../../geometry/Table'
 import { drawnPoints } from '../../geometry/Spline'
 import { getElementBounds } from '../../geometry/Bounds'
 import { isConstructionLine } from '../../geometry/Construction'
@@ -239,6 +240,23 @@ function toDrawableElement(element: EditorElement): EditorElement {
     case 'xline':
     case 'ray':
       return { ...element, ...base, points: (element.points ?? []).map(point), style: drawableStroke(element.style) }
+    case 'table': {
+      const style = drawableStroke(element.style)
+      return {
+        ...element,
+        ...base,
+        columns: (element.columns ?? []).map((size) => length(size)),
+        rows: (element.rows ?? []).map((size) => length(size)),
+        cells: (element.cells ?? []).map((cell) => ({ ...cell, text: asString(cell.text, '') })),
+        style: {
+          ...style,
+          color: asString(style.color, DEFAULT_TEXT_STYLE.color),
+          fontFamily: asString(style.fontFamily, DEFAULT_TEXT_STYLE.fontFamily),
+          fontSize: length(style.fontSize, DEFAULT_TEXT_STYLE.fontSize),
+          fill: asString(style.fill, 'none'),
+        },
+      }
+    }
     case 'rectangle':
       return { ...element, ...base, cornerRadius: length(element.cornerRadius), style: drawableStroke(element.style, 'fill') }
     case 'ellipse':
@@ -417,6 +435,11 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
     }
     case 'point':
       return around([{ x: 0, y: 0 }], strokeReach(element.style))
+    case 'table': {
+      const { x, y, width, height } = getTableExtent(element)
+      const half = strokeReach(element.style)
+      return around(corners(x - half, y - half, width + half * 2, height + half * 2), 0)
+    }
     default:
       // Construction lines add nothing to the bounds.
       return null

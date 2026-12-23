@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+import { toDxf } from '../dxf/DxfExport'
+import { fromDxf } from '../dxf/DxfImport'
+import { dragGrip, getGrips } from '../edit/Grips'
+import { stretchElements } from '../edit/Stretch'
+import { mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
+import { trimElement } from '../edit/Trim'
+import { createLineElement } from '../elements/LineElement'
+import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
+import { getTableGeometry } from '../geometry/Table'
+import { hitTestElement } from '../geometry/HitTest'
+import { toCanvasPoint } from '../geometry/Placement'
+import { resizeElementToBox } from '../geometry/Transform'
+import { toSvgFragment } from '../renderer/svg/SvgExport'
+import { findObjectSnap } from '../snapping/ObjectSnap'
+import { makeBlock } from './Block'
+import { createEmptyEditorDocument, requiredSchemaVersion, type EditorDocument } from './EditorDocument'
+import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
+import type { EditorElement, TableElement, TextElement } from './EditorElement'
+import { applyLayers, createLayer } from './EditorLayer'
+import { toElementId } from './ElementId'
+import { explodeTable, fitTableRows } from './Table'
+
+const id = toElementId
+const table = createTableElement({
+  id: id('t'),
+  at: { x: 100, y: 200 },
+  columns: [60, 40, 40],
+  rows: [20, 20, 20],
+  cells: [
+    { row: 0, col: 0, text: '설비 목록', colSpan: 3, align: 'center' },
+    { row: 1, col: 0, text: 'P-101' },
+    { row: 1, col: 2, text: '2', align: 'right', rowSpan: 2 },
+  ],
+  style: { fontSize: 10 },
+})
+const holding = (...elements: EditorElement[]): EditorDocument => ({ ...createEmptyEditorDocument(), units: 'mm', elements })
+const corners = (element: EditorElement) =>
+  [[0, 0], [element.width, element.height]]
+    .map(([x, y]) => toCanvasPoint(element)({ x, y }))
+    .map(({ x, y }) => [Math.round(x * 1e6) / 1e6 + 0, Math.round(y * 1e6) / 1e6 + 0])
+
+describe('a table', () => {
+  it('is as large as its columns and rows, and draws no line inside a merged cell', () => {
+    expect([table.width, table.height]).toEqual([140, 60])
+    const { lines, texts } = getTableGeometry(table)
+    const drawn = lines.map(([a, b]) => [a.x, a.y, b.x, b.y])
+    // Across the top cell no line goes down, and the cell of two rows is not cut in two.
+    expect(drawn).toContainEqual([60, 20, 60, 60])
+    expect(drawn).toContainEqual([0, 40, 100, 40])
+    expect(drawn).not.toContainEqual([60, 0, 60, 60])
+    expect(texts.map((line) => [line.text, line.at.x, line.anchor])).toEqual([['설비 목록', 70, 'middle'], ['P-101', 3, 'start'], ['2', 137, 'end']])
+  })
+
+  it('is refused when its cells are not a table', () => {
+    const make = (change: object) => () => createTableElement({ ...table, at: { x: 0, y: 0 }, ...change })
+    expect(make({ columns: [] })).toThrow()
+    expect(make({ rows: [0] })).toThrow()
+    expect(make({ columns: Array(101).fill(1) })).toThrow()
+    expect(make({ columns: Array(100).fill(1), rows: Array(51).fill(1), cells: [] })).toThrow()
+    expect(make({ cells: [{ row: 0, col: 2, text: '', colSpan: 2 }] })).toThrow()
+    expect(make({ cells: [{ row: 0, col: 0, text: 'a', colSpan: 2 }, { row: 0, col: 1, text: 'b' }] })).toThrow()
+    expect(make({ cells: [{ row: 0, col: 0, text: 'x'.repeat(TABLE_LIMITS.text + 1) }] })).toThrow()
+  })
+
+  it('is saved as version 5, in the drawing or in a block', () => {
+    const saved = serializeEditorDocument(holding(table))
+    expect(JSON.parse(saved).schemaVersion).toBe(5)
+    expect(deserializeEditorDocument(saved).elements).toEqual([table])
+    expect(requiredSchemaVersion(makeBlock(holding(table), [table.id], 'B', { x: 0, y: 0 })!.document)).toBe(5)
+    const bad = JSON.stringify({ ...JSON.parse(saved), elements: [{ ...table, cells: [{ row: 9, col: 0, text: '' }] }] })
+    expect(() => deserializeEditorDocument(bad)).toThrow()
+  })
+
+  it('makes its rows higher for text that needs it, and never lower', () => {
+    expect(fitTableRows(table)).toBe(table)
+    const long = { ...table, cells: [{ row: 1, col: 1, text: 'one two three four\nfive' }] }
+    const fitted = fitTableRows(long)
+    expect(fitted.rows[1]).toBeGreaterThan(40)
+    expect([fitted.rows[0], fitted.rows[2]]).toEqual([20, 20])
+    expect(fitted.height).toBe(fitted.rows[0] + fitted.rows[1] + fitted.rows[2])
+  })
+
+  it('moves, turns, mirrors, scales, stretches and resizes as one', () => {
+    expect(corners(rotateElementsAbout([table], { x: 100, y: 200 }, 90)[0])).toEqual([[100, 200], [40, 340]])
+    const mirrored = mirrorElements([table], { x: 0, y: 0 }, { x: 0, y: 1 })[0] as TableElement
+    // In the mirrored place and still read from the left.
+    expect(corners(mirrored)).toEqual([[-240, 200], [-100, 260]])
+    expect(mirrored.columns).toEqual(table.columns)
+    const doubled = scaleElementsAbout([table], { x: 100, y: 200 }, 2)[0] as TableElement
+    expect([doubled.columns, doubled.width, doubled.style.fontSize]).toEqual([[120, 80, 80], 280, 10])
+    expect(stretchElements([table], { x: 150, y: 220, width: 50, height: 20 }, { x: 5, y: 5 })[0]).toMatchObject({ x: 105, y: 205 })
+    const wider = resizeElementToBox(table, { x: 100, y: 200, width: 280, height: 60 })
+    expect([wider.columns, wider.rows]).toEqual([[120, 80, 80], [20, 20, 20]])
+    expect(resizeElementToBox(table, { x: 0, y: 0, width: 0, height: 0 })).toBe(table)
+    expect(dragGrip(table, getGrips(table)[0].id, { x: 0, y: 0 })).toMatchObject({ x: 0, y: 0 })
+  })
+
+  it('is picked anywhere on it, snapped to at its corners and not trimmed', () => {
+    expect(hitTestElement(table, { x: 170, y: 230 })).toBe(true)
+    expect(hitTestElement(table, { x: 300, y: 230 })).toBe(false)
+    expect(findObjectSnap([table], { x: 241, y: 201 }, { radius: 3 })).toMatchObject({ kind: 'endpoint', point: { x: 240, y: 200 } })
+    const cutter = createLineElement({ id: id('c'), start: { x: 150, y: 0 }, end: { x: 150, y: 400 } })
+    expect(trimElement(table, [cutter], { x: 200, y: 200 }, () => id('n'))).toBeNull()
+  })
+
+  it('paints its lines and text into SVG, and takes a layer’s colour', () => {
+    const { content, bounds } = toSvgFragment([table])
+    expect(content).toContain('설비 목록')
+    expect(content).toContain('text-anchor="end"')
+    expect(bounds!.width).toBeGreaterThanOrEqual(140)
+    const layered = { ...table, layerId: 'n', byLayer: { color: true } }
+    const [shown] = applyLayers([layered], [createLayer({ id: 'n', name: 'N', color: '#ff0000' })]) as TableElement[]
+    expect(shown.style).toMatchObject({ stroke: '#ff0000', color: '#ff0000' })
+  })
+
+  it('comes apart into its lines and texts', () => {
+    const parts = explodeTable(table)
+    expect(parts.filter((part) => part.type === 'line').length).toBe(getTableGeometry(table).lines.length)
+    expect(parts.filter((part): part is TextElement => part.type === 'text').map((part) => part.text)).toEqual(['설비 목록', 'P-101', '2'])
+  })
+
+  it('goes to DXF as a block of lines and texts, its definition with it', () => {
+    const turned = { ...table, rotation: 30 }
+    const { dxf, notes } = toDxf(holding(turned))
+    expect(notes).toEqual([{ id: 't', reason: 'table-as-block' }])
+    expect(dxf).not.toContain('ACAD_TABLE')
+    expect(dxf).toContain('FLOWMAT_TABLE_1')
+    const xdata = dxf.split('\r\n1001\r\nFLOWMAT\r\n1000\r\nTABLE\r\n')[1].split('\r\n0\r\n')[0].split('\r\n')
+    expect(JSON.parse(xdata.filter((_, index) => index % 2 === 1).join('')).cells).toEqual(table.cells)
+
+    // Read back for now as the block: the same lines and words where they were.
+    const { document } = fromDxf(dxf)
+    expect(document.elements).toHaveLength(1)
+    expect(document.elements[0].type).toBe('insert')
+    const words = document.blocks![0].elements.filter((element): element is TextElement => element.type === 'text')
+    expect(words.map((element) => element.text)).toEqual(['설비 목록', 'P-101', '2'])
+
+    const old = toDxf(holding(turned), { version: 'R12' })
+    expect(old.notes).toEqual([{ id: 't', reason: 'table-as-block' }])
+    expect(old.dxf).toContain('\r\nLINE\r\n')
+    expect(old.dxf).toContain('\r\nTEXT\r\n')
+  })
+
+  it('leaves the definition out of DXF when it is too long for extended data', () => {
+    const cells = Array.from({ length: 20 }, (_, row) => ({ row, col: 0, text: '가'.repeat(400) }))
+    const long = createTableElement({ id: id('l'), at: { x: 0, y: 0 }, columns: [1000], rows: Array(20).fill(20), cells })
+    expect(toDxf(holding(long)).dxf).not.toContain('\r\nTABLE\r\n1000')
+  })
+})

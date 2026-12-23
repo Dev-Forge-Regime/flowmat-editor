@@ -115,6 +115,8 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
     case 'ray':
       // The base moves the whole line, the other point turns it.
       return [at('move', 0, element.points[0]), at('vertex', 1, element.points[1])]
+    case 'table':
+      return [at('move', 0, { x: 0, y: 0 })]
     case 'group':
       return []
   }
@@ -297,6 +299,7 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
       return rebox(element, { x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2 })
     }
     case 'point':
+    case 'table':
       return moved()
     case 'xline':
     case 'ray': {

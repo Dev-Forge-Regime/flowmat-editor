@@ -31,7 +31,7 @@ export function trimElement(
   nextId: () => ElementId,
 ): EditorElement[] | null {
   const path = getElementPath(target)
-  if (!path || target.type === 'freehand' || isConstructionLine(target)) return null
+  if (!path || target.type === 'freehand' || target.type === 'table' || isConstructionLine(target)) return null
   const pieces = getPolylineSegments(path.points, path.closed)
   const count = pieces.length
   if (count === 0) return null
@@ -79,7 +79,7 @@ export function breakElement(
   nextId: () => ElementId,
 ): EditorElement[] | null {
   const path = getElementPath(target)
-  if (!path || target.type === 'freehand' || isConstructionLine(target)) return null
+  if (!path || target.type === 'freehand' || target.type === 'table' || isConstructionLine(target)) return null
   const pieces = getPolylineSegments(path.points, path.closed)
   const count = pieces.length
   if (count === 0) return null
