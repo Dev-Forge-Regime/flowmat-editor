@@ -1,3 +1,4 @@
+import { explodeTable } from '../model/Table'
 import { getSpline, splineCurve } from '../geometry/Spline'
 import { isConstructionLine } from '../geometry/Construction'
 import { getElementPath } from '../edit/Path'
@@ -11,7 +12,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
 import { getBlockById, getInsertionPoint, placeAttributes, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
-import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type PolylineElement, type SplineDefinition, type TextElement } from '../model/EditorElement'
+import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type PolylineElement, type SplineDefinition, type TableElement, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
 
@@ -25,6 +26,10 @@ export type DxfNoteReason =
   | 'attribute-name-changed'
   /** `id` is the layer's. */
   | 'layer-renamed'
+  /** A table is written as a block of its lines and texts. */
+  | 'table-as-block'
+  /** The colour behind a table is not drawn. */
+  | 'table-fill-left-out'
 
 export interface DxfNote {
   id: string
@@ -103,6 +108,34 @@ const text = (value: string) => value.replace(/[\u0000-\u001F\u007F]+/g, ' ')
 /** AutoCAD's own stroke font has no Hangul; a drawing with Korean in it asks for one that does. */
 const fontFor = (document: EditorDocument) => (/[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/.test(JSON.stringify(document)) ? 'malgun.ttf' : 'txt')
 
+export const hasFill = ({ style }: TableElement) => style.fill !== undefined && style.fill !== 'none' && style.fill !== 'transparent'
+
+/** The most extended data an object may carry is 16 KB; some of it is the application's name and codes. */
+const MOST_XDATA = 16_000
+/** A string of extended data holds 255 bytes. */
+const XDATA_STRING = 250
+
+/** A string in pieces that extended data can hold, or null when it is too long for it. */
+function xdataPieces(value: string): string[] | null {
+  const encoder = new TextEncoder()
+  const pieces = ['']
+  let held = 0
+  let total = 0
+  // JSON leaves a delete character as it is, and a DXF line should not hold one.
+  for (const char of value.replace(/\u007F/g, '\\u007f')) {
+    const bytes = encoder.encode(char).length
+    if (held + bytes > XDATA_STRING) {
+      pieces.push('')
+      held = 0
+    }
+    pieces[pieces.length - 1] += char
+    held += bytes
+    total += bytes
+  }
+  // Each string also takes its group code.
+  return total + pieces.length * 3 <= MOST_XDATA ? pieces : null
+}
+
 /** MTEXT reads braces and backslashes as formatting. */
 const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${char}`)
 
@@ -124,6 +157,8 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   const blockTaken = new Set<string>()
   const blockNames = new Map((document.blocks ?? []).map((block) => [block.id, uniqueName(block.name, blockTaken, 'BLOCK')]))
 
+  /** The blocks written for tables. */
+  const tableBlocks: { name: string; record: string; body: Writer }[] = []
   /** The blocks written for dimensions, which hold what each shows. */
   const pictures: { name: string; record: string; body: Writer }[] = []
 
@@ -391,6 +426,31 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     words.pair(7, 'Standard').pair(50, -(element.rotation + geometry.textAngle)).pair(73, 1).pair(44, 1)
   }
 
+  /**
+   * No ACAD_TABLE, which a reader needs a table style for: a block of the table's lines and texts, and an insert of it.
+   * The definition goes along as extended data where that can hold it, for this editor to read the table again.
+   */
+  function writeTable(target: Target, element: TableElement) {
+    const name = uniqueName(`FLOWMAT_TABLE_${tableBlocks.length + 1}`, blockTaken, 'FLOWMAT_TABLE')
+    const table = { name, record: handle(), body: new Writer() }
+    tableBlocks.push(table)
+    writeElements({ out: table.body, owner: table.record }, explodeTable(element))
+
+    const look = lookOf(element, element.style.stroke, 'CONTINUOUS', undefined)
+    const out = head(target, 'INSERT', { ...look, byLayer: { color: true, lineType: true, lineWeight: true } }, 'AcDbBlockReference')
+    // DXF turns a block about its insertion point, so that is where the turned top left corner is.
+    out.pair(2, text(name)).point(toCanvasPoint(element)({ x: 0, y: 0 }))
+    out.pair(41, 1).pair(42, 1).pair(43, 1).pair(50, -element.rotation)
+    note(element.id, 'table-as-block')
+    if (hasFill(element)) note(element.id, 'table-fill-left-out')
+
+    const { columns, rows, cells, style } = element
+    const pieces = xdataPieces(JSON.stringify({ columns, rows, cells, style }))
+    if (!pieces) return
+    out.pair(1001, APP_ID).pair(1000, 'TABLE')
+    for (const piece of pieces) out.pair(1000, piece)
+  }
+
   function writeInsert(target: Target, element: InsertElement, block: BlockDefinition) {
     const look = lookOf(element, '', 'CONTINUOUS', undefined)
     const id = handle()
@@ -459,6 +519,9 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         case 'leader':
           writeLeader(target, element)
           break
+        case 'table':
+          writeTable(target, element)
+          break
         case 'point': {
           const look = lookOf(element, element.style.stroke, 'CONTINUOUS', millimetresOf(element.style))
           head(target, 'POINT', look, 'AcDbPoint').point(toCanvasPoint(element)({ x: 0, y: 0 }))
@@ -521,6 +584,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     { name: '*Paper_Space', record: paperRecord, base: { x: 0, y: 0 }, body: new Writer(), flags: 0 },
     ...definitions,
     ...pictures.map((picture) => ({ ...picture, base: { x: 0, y: 0 }, flags: 1 })),
+    ...tableBlocks.map((table) => ({ ...table, base: { x: 0, y: 0 }, flags: 0 })),
   ]
 
   // Construction lines say nothing about how large the drawing is.

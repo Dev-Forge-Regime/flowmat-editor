@@ -19,7 +19,7 @@ export interface Boundary {
 const ELLIPSE_STEPS = 72
 const MOST_OPEN_ENDS = 8
 
-/** The straight and arc pieces an element's outline is made of; text, dimensions and leaders bound nothing. */
+/** The straight and arc pieces an element's outline is made of; text, dimensions, leaders and tables bound nothing. */
 function piecesOf(element: EditorElement): PolylineSegment[] {
   if (element.type === 'ellipse' && element.width !== element.height) {
     const place = toCanvasPoint(element)
@@ -308,7 +308,7 @@ function outlineOf(face: readonly Half[], nodes: readonly Vec2[], near: number):
  */
 export function findBoundary(elements: readonly EditorElement[], point: Vec2): Boundary {
   const usable = elements.filter(
-    (element) => !element.hidden && element.type !== 'text' && element.type !== 'dimension' && element.type !== 'leader' && element.type !== 'group',
+    (element) => !element.hidden && element.type !== 'text' && element.type !== 'dimension' && element.type !== 'leader' && element.type !== 'table' && element.type !== 'group',
   )
   const none: Boundary = { outline: null, openEnds: [], islands: false }
   if (usable.length === 0) return none

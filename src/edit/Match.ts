@@ -31,7 +31,7 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
     if (next.type === 'text') style.color = color
     else if (style.stroke !== 'none') {
       style.stroke = color
-      if (next.type === 'dimension' || next.type === 'leader') style.color = color
+      if (next.type === 'dimension' || next.type === 'leader' || next.type === 'table') style.color = color
     }
   }
   if (next.type !== 'text' && source.type !== 'text') {
@@ -43,7 +43,7 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
     copy('fill')
     copy('hatch')
   }
-  const annotated = (element: EditorElement) => element.type === 'dimension' || element.type === 'leader'
+  const annotated = (element: EditorElement) => element.type === 'dimension' || element.type === 'leader' || element.type === 'table'
   if ((source.type === 'text' && next.type === 'text') || (annotated(source) && annotated(next))) {
     const was = next.style.fontSize
     copy('fontSize')

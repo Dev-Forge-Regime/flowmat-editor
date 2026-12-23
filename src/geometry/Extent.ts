@@ -1,3 +1,4 @@
+import { getTableExtent } from './Table'
 import { drawnPoints } from './Spline'
 import { CONSTRUCTION_REACH } from './Construction'
 import { getArcBounds, getPolylineBounds, getPolylineSegments } from './Arc'
@@ -81,6 +82,11 @@ function computePaintExtent(element: EditorElement): Box2 {
     case 'ray':
       // It reaches everywhere the drawing can be.
       return { x: -CONSTRUCTION_REACH, y: -CONSTRUCTION_REACH, width: CONSTRUCTION_REACH * 2, height: CONSTRUCTION_REACH * 2 }
+    case 'table': {
+      const { x, y, width, height } = getTableExtent(element)
+      const spill = element.style.fontSize / 2
+      return around(x - spill, y - spill, width + spill * 2, height + spill * 2)
+    }
     case 'leader': {
       // Lettering is estimated, so give it half a line all round.
       const { x, y, width, height } = getLeaderExtent(element)

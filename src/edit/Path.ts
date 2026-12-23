@@ -31,6 +31,10 @@ export function getElementPath(element: EditorElement): Path | null {
     case 'xline':
     case 'ray':
       return { points: placed(constructionSegment(element)), closed: false }
+    case 'table': {
+      const { width, height } = element
+      return { points: placed([{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }]), closed: true }
+    }
     case 'rectangle': {
       const { width, height } = element
       const r = Math.min(element.cornerRadius, width / 2, height / 2)

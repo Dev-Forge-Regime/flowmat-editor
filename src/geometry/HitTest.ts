@@ -50,6 +50,11 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
       const [a, b] = constructionSegment(element)
       return distanceToSegment(localPoint, a, b) <= tolerance
     }
+    case 'table':
+      return (
+        localPoint.x >= -tolerance && localPoint.y >= -tolerance &&
+        localPoint.x <= element.width + tolerance && localPoint.y <= element.height + tolerance
+      )
     case 'leader': {
       const { path, textCorners } = getLeaderGeometry(element)
       return hitTestPolyline(path, localPoint, tolerance) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))

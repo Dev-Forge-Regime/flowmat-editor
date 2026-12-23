@@ -1,3 +1,4 @@
+import { getTableGeometry } from '../../geometry/Table'
 import { drawnPoints } from '../../geometry/Spline'
 import { boxFromPoints, type Box2 } from '../../geometry/Box2'
 import { clipConstruction, isConstructionLine } from '../../geometry/Construction'
@@ -5,7 +6,7 @@ import { isTextBlock, layoutText } from '../../elements/TextLayout'
 import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getLeaderGeometry } from '../../geometry/Leader'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import { strokeWidthOf, type DimensionElement, LeaderElement, ConstructionLineElement, PointElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
+import { strokeWidthOf, type DimensionElement, LeaderElement, ConstructionLineElement, PointElement, TableElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -157,6 +158,8 @@ function getPlainShape(element: EditorElement): SvgShape | null {
       return getLeaderShape(element)
     case 'point':
       return getPointShape(element)
+    case 'table':
+      return getTableShape(element)
     default:
       return null
   }
@@ -206,6 +209,36 @@ function getPointShape(element: PointElement): SvgShape {
       vectorEffect: 'non-scaling-stroke',
       opacity: style.opacity,
     },
+  }
+}
+
+function getTableShape(element: TableElement): SvgShape {
+  const { style, width, height } = element
+  const { lines, texts } = getTableGeometry(element)
+  const d = lines.map(([a, b]) => `M ${formatNumber(a.x)} ${formatNumber(a.y)} L ${formatNumber(b.x)} ${formatNumber(b.y)}`).join(' ')
+  const fill = typeof style.fill === 'string' && style.fill !== 'none' ? style.fill : null
+  return {
+    tag: 'g',
+    attrs: { opacity: style.opacity },
+    children: [
+      ...(fill ? [{ tag: 'rect', attrs: { x: 0, y: 0, width, height, fill } } satisfies SvgShape] : []),
+      {
+        tag: 'path',
+        attrs: {
+          d,
+          fill: 'none',
+          stroke: style.stroke,
+          strokeWidth: strokeWidthOf(style),
+          strokeDasharray: getShapeStrokeDashArray(style),
+          vectorEffect: 'non-scaling-stroke',
+        },
+      },
+      ...texts.map(({ text, at, anchor }): SvgShape => ({
+        tag: 'text',
+        attrs: { x: at.x, y: at.y, textAnchor: anchor, fill: style.color, fontFamily: style.fontFamily, fontSize: style.fontSize },
+        text,
+      })),
+    ],
   }
 }
 

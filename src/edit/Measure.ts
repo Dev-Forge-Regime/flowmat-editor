@@ -46,7 +46,7 @@ export function measureElement(element: EditorElement): Measure | null {
   }
   const path = getElementPath(element)
   // A construction line has no length of its own.
-  if (!path || isConstructionLine(element)) return null
+  if (!path || element.type === 'table' || isConstructionLine(element)) return null
   const closed = path.closed
   const pieces = getPolylineSegments(path.points, closed)
   const origin = path.points[0]

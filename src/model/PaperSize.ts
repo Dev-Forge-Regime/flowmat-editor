@@ -39,7 +39,7 @@ export function setDimensionTextSize(document: EditorDocument, ids: readonly Ele
   const chosen = new Set(ids)
   let changed = false
   const elements = document.elements.map((element) => {
-    if (!chosen.has(element.id) || (element.type !== 'dimension' && element.type !== 'leader') || element.style.fontSize === fontSize) return element
+    if (!chosen.has(element.id) || (element.type !== 'dimension' && element.type !== 'leader' && element.type !== 'table') || element.style.fontSize === fontSize) return element
     changed = true
     return { ...element, style: { ...element.style, fontSize } }
   })

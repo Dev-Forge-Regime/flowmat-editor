@@ -23,12 +23,16 @@ export const EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION = 3
 /** Points and construction lines came after version 3. */
 export const EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION = 4
 
+/** Tables came after version 4. */
+export const EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION = 5
+
 /** The oldest format that holds everything in the document. */
 export function requiredSchemaVersion(doc: EditorDocument): number {
   const holds = (...types: EditorElement['type'][]) => {
     const found = (element: EditorElement) => types.includes(element.type)
     return doc.elements.some(found) || (doc.blocks?.some((block) => block.elements.some(found)) ?? false)
   }
+  if (holds('table')) return EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION
   if (holds('point', 'xline', 'ray')) return EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION
   if (holds('leader')) {
     return EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION

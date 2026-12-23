@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New element type `table`: `createTableElement`, `fitTableRows`, `explodeTable`, DXF as a block. A document that holds
+  one is written with `schemaVersion` 5. Code that switches over every element type has to handle it.
 - SPLINE (`SPL`): `createSplineElement`, `getSpline`. A spline is a `polyline` with a `spline` field, so the document
   version does not change. DXF `SPLINE` keeps its control points, knots and fit points both ways, and is no longer
   counted in `approximated` when the file has control points.

@@ -2,7 +2,7 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader' | 'point' | 'xline' | 'ray'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader' | 'point' | 'xline' | 'ray' | 'table'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'dashdot'
 
@@ -229,6 +229,33 @@ export interface ConstructionLineElement extends BaseElement {
   style: LineStyle
 }
 
+/** A cell of a table that holds text or spans others. */
+export interface TableCell {
+  row: number
+  col: number
+  /** `\n` starts a new line. */
+  text: string
+  /** How many rows and columns it takes; 1 when left out. What it covers has no cell of its own. */
+  rowSpan?: number
+  colSpan?: number
+  /** Left when unset. */
+  align?: 'left' | 'center' | 'right'
+}
+
+/** A table's lines and lettering are styled as a dimension's; `fill` paints behind it. */
+export interface TableStyle extends DimensionStyle {
+  fill?: string
+}
+
+/** `x`, `y` is the top left corner and `width`, `height` the sums of the columns and rows. */
+export interface TableElement extends BaseElement {
+  type: 'table'
+  columns: readonly number[]
+  rows: readonly number[]
+  cells: readonly TableCell[]
+  style: TableStyle
+}
+
 /** A placed block. `x`, `y`, `width` and `height` are the box of the block at this scale. */
 export interface InsertElement extends BaseElement {
   type: 'insert'
@@ -258,6 +285,7 @@ export type EditorElement =
   | LeaderElement
   | PointElement
   | ConstructionLineElement
+  | TableElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',
