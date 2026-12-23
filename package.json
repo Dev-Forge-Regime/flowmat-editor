@@ -13,6 +13,10 @@
       "types": "./dist/dxf/index.d.ts",
       "import": "./dist/dxf/index.js"
     },
+    "./locales/ko": {
+      "types": "./dist/locales/ko.d.ts",
+      "import": "./dist/locales/ko.js"
+    },
     "./react": {
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"

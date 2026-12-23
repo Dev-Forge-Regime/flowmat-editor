@@ -13,6 +13,7 @@ import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
 import { createLayer } from '../model/EditorLayer'
 import { toElementId } from '../model/ElementId'
+import { ko } from '../locales/ko'
 import { DraftingEditor, type DraftingEditorProps, type DraftingHistory } from './DraftingEditor'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -906,5 +907,30 @@ describe('choosing another base while dimensioning', () => {
     key('Escape')
     expect(button('Select')!.getAttribute('aria-pressed')).toBe('true')
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('the Korean bundle', () => {
+  const english = /[A-Za-z]{3,}/
+
+  it('puts every button, field, prompt and panel in Korean', () => {
+    show({ ...ko.editor })
+    point(100, 150)
+    click(button('도면층')!)
+    click(button('선')!)
+    const words = [
+      ...all('button, legend, th, option').map((entry) => entry.textContent),
+      ...all('label').map((entry) => [...entry.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join('')),
+      said(),
+    ]
+    // File and paper names are what they are; symbol and pattern names are all translated.
+    expect(words.filter((word) => english.test(word ?? '') && !/DXF|SVG|PDF|Ctrl|Enter|Esc|^A\d$/.test(word ?? ''))).toEqual([])
+    expect(said()).toBe('선: 시작점')
+  })
+
+  it('words why something in a DXF file was left out', async () => {
+    show({ ...ko.editor })
+    await open(['0', 'SECTION', '2', 'ENTITIES', '0', 'CIRCLE', '40', '1e999', '0', 'ENDSEC', '0', 'EOF'].join('\n'))
+    expect(said()).toBe('읽지 못한 항목: CIRCLE (깨짐) × 1')
   })
 })

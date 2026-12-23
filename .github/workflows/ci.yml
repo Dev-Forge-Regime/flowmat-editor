@@ -22,4 +22,4 @@ jobs:
       - run: npm test
       # The package Node and Vitest load: every entry must import without a bundler.
       - run: npm run build
-      - run: node -e "Promise.all([import('./dist/index.js'), import('./dist/react/index.js'), import('./dist/dxf/index.js')]).then(() => console.log('entries load'))"
+      - run: node -e "Promise.all([import('./dist/index.js'), import('./dist/react/index.js'), import('./dist/dxf/index.js'), import('./dist/locales/ko.js')]).then(() => console.log('entries load'))"

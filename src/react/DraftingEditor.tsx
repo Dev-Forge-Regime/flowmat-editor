@@ -191,6 +191,17 @@ const DEFAULT_LABELS = {
   'cut-off': 'The drawing does not fit the sheet at this scale.',
   'not-read': 'Not read',
   approximated: 'Approximated',
+  // Why something in a DXF file was left out or only approximated, said after its type.
+  'dxf-note-broken': 'broken',
+  'dxf-note-empty': 'empty',
+  'dxf-note-partial': 'partial',
+  'dxf-note-mesh': '3D or mesh',
+  'dxf-note-uneven-scale': 'uneven scale',
+  'dxf-note-no-block': 'no readable block',
+  'dxf-note-boundaries': 'boundaries left out',
+  'dxf-note-curves': 'curves as straight pieces',
+  'dxf-note-holes': 'holes filled',
+  'dxf-note-text': 'text differs from the file',
   'open-failed': 'Could not open the file',
   ...(Object.fromEntries(Object.entries(DXF_ERRORS).map(([code, message]) => [`dxf-${code}`, message])) as Record<
     `dxf-${DxfErrorCode}`,
@@ -304,6 +315,14 @@ const STYLE = `
 ${DARK_RULE('.flowmat-drafting--dark')}
 @media (prefers-color-scheme: dark) { ${DARK_RULE('.flowmat-drafting--auto')} }
 `
+
+/** What `prompt` is asked for. */
+export type DraftingPromptStep = keyof typeof PROMPTS
+
+/** The label for each of the reasons `fromDxf` gives in brackets after a type. */
+const DXF_NOTES = [
+  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text',
+] as const
 
 /** The editor's undo history, for the host. */
 export type DraftingHistory = Pick<ReturnType<typeof useDocumentHistory>, 'commit' | 'merge' | 'undo' | 'redo'>
@@ -520,7 +539,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       const { bounds } = toSvgFragment(read.elements, { layers: read.layers, blocks: read.blocks })
       if (bounds) view.setCamera(fitCamera(bounds, width, height))
       const counted = (label: string, counts: Record<string, number>) => {
-        const list = Object.entries(counts).map(([type, count]) => `${type} × ${count}`)
+        // `TYPE (reason)`: the type is DXF's own name, the reason is put in the host's words.
+        const said = (name: string) =>
+          name.replace(/\((.+)\)$/, (whole, reason: string) => {
+            const note = DXF_NOTES.find((key) => DEFAULT_LABELS[`dxf-note-${key}`] === reason)
+            return note ? `(${text[`dxf-note-${note}`]})` : whole
+          })
+        const list = Object.entries(counts).map(([type, count]) => `${said(type)} × ${count}`)
         return list.length > 0 ? `${label}: ${list.join(', ')}` : ''
       }
       setNotice([counted(text['not-read'], skipped), counted(text.approximated, approximated)].filter(Boolean).join('  ·  ') || null)
