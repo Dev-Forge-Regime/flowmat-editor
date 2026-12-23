@@ -172,11 +172,18 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Continued and baseline dimensions
+
+DIMCONTINUE (`DCO`) and DIMBASELINE (`DBA`) go on from the selected linear, aligned or angular dimension, else from the
+last one made: each click or typed point is measured to, until Enter or Escape. Continued ones share the base's line;
+baselines measure from its first point, each one and a half text heights further out. They take the base's layer and
+style. `chainDimension` and `useDimensionChain` are the same parts.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones
 AutoCAD users know (`L`, `PL`, `C`, `REC`, `A`, `M`, `CO`, `RO`, `SC`, `MI`, `O`, `TR`, `EX`, `F`, `CHA`, `S`, `BR`,
-`AR`, `E`, `J`, `H`, `T`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
+`AR`, `E`, `J`, `H`, `T`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DCO`, `DBA`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
 all). Enter or Space takes what is typed; with nothing typed they end what is running, then leave the command, then repeat
 the last one. Escape drops what is under way, then leaves the command. `E`, `J` and `AR` with nothing selected wait for
 the selection and Enter. `Z` fits the drawing in the view (AutoCAD asks for a further option). A command typed with the

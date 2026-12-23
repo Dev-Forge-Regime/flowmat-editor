@@ -77,6 +77,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | 명령 | 지금 | 쓰임 | 크기 | 단계 | 비고 |
 |---|---|---|---|---|---|
 | DIMLINEAR, DIMALIGNED | 있음 | 배치 | M | 1 | 재는 도형을 따라가지 않는다 |
+| DIMCONTINUE, DIMBASELINE | 있음 | 배치 | S | 2 | 고른 치수나 마지막 치수에서 잇는다 |
 | DIMRADIUS, DIMANGULAR | 있음 | 배치 | M | 2 | |
 | LEADER | 없음 | 배치 | S | 2 | |
 | BLOCK, INSERT, ATTDEF | 있음 | 공정·배치 | L | 3 | 블록, 배치, 속성 값, 분해, 기본 심볼 9개. 속성 정의(ATTDEF)는 없다 |
@@ -298,3 +299,6 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 - Enter·Space: 입력을 마치고, 아무것도 없으면 직전 명령을 되풀이한다. 다만 이 편집기의 도구는 하나를 그린 뒤에도 켜져
   있어, 빈 Enter 한 번은 명령을 끝내고 다음 Enter가 되풀이한다.
 - Z는 바로 전체 보기를 한다(AutoCAD는 옵션을 더 묻는다). E·J·AR은 선택이 없으면 고른 뒤 Enter를 기다린다.
+- DIMCONTINUE·DIMBASELINE: 고른 선형·정렬·각도 치수, 없으면 마지막에 만든 것에서 잇는다. 이어 치수는 기준의 치수선에,
+  기준선 치수는 첫 보조선에서 글자 높이의 1.5배씩 바깥에 놓는다. AutoCAD는 명령 중에 Enter로 기준을 다시 고르지만
+  여기서는 명령 전에 골라 둔다.
