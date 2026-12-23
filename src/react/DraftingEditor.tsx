@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -244,6 +244,9 @@ ${DARK_RULE('.flowmat-drafting--dark')}
 @media (prefers-color-scheme: dark) { ${DARK_RULE('.flowmat-drafting--auto')} }
 `
 
+/** The editor's undo history, for the host. */
+export type DraftingHistory = Pick<ReturnType<typeof useDocumentHistory>, 'commit' | 'merge' | 'undo' | 'redo'>
+
 export interface DraftingEditorProps {
   document: EditorDocument
   onChange: (document: EditorDocument) => void
@@ -278,6 +281,12 @@ export interface DraftingEditorProps {
    * file replaces it at once.
    */
   onImport?: (result: DxfImportResult) => boolean | Promise<boolean>
+  /**
+   * For what the host does to the drawing itself. `commit` makes a change of this person's, such as new units or scale,
+   * one step of undo and calls `onChange` with it. `merge` takes in someone else's change and keeps the steps: call it,
+   * then pass the same object as `document`.
+   */
+  historyRef?: Ref<DraftingHistory>
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -286,9 +295,10 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange, readOnly)
+  useImperativeHandle(historyRef, () => ({ commit: history.commit, merge: history.merge, undo: history.undo, redo: history.redo }))
   // A large drawing takes longer to draw than a frame lasts.
   const view = useViewport(given.camera, width, height, { defer: given.elements.length > 1000 })
   /** Layers shown or hidden while looking only, which the document is not told of. */
