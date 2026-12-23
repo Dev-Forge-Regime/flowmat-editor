@@ -109,7 +109,7 @@ export function useViewport(initial: Camera, width: number, height: number, opti
       }
     },
     onPointerMoveCapture(event: PointerEvent) {
-      if (pan.current?.id === event.pointerId) {
+      if (pan.current && pan.current.id === event.pointerId) {
         const was = toView(pan.current.at)
         const now = toView(at(event))
         pan.current.at = at(event)

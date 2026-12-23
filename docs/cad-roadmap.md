@@ -26,7 +26,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | CIRCLE | 있음 | 배치 | S | 2 | 중심과 반지름. 저장은 타원 요소 |
 | ELLIPSE | 있음 | 배치 | - | - | |
 | POLYGON | 있음 | 배치 | S | 2 | 정다각형과 점 목록 |
-| PLINE, PEDIT | 일부 | 배치 | L | 2 | 호가 섞인 폴리라인을 그린다. 꼭짓점 편집이 없다 |
+| PLINE, PEDIT | 있음 | 배치 | L | 2 | 호가 섞인 폴리라인을 그린다. 손잡이로 꼭짓점을 옮기고 더하고 지우며 변을 호로 바꾼다 |
 | ARC | 있음 | 배치 | M | 2 | 세 점 |
 | SPLINE | 없음 | 드묾 | M | 뒤 | |
 | XLINE, RAY, POINT | 없음 | 배치 | S | 뒤 | |
@@ -184,8 +184,8 @@ API(ADR-042)는 `schemaVersion`을 보내지 않으므로, 문서의 판은 서�
 | 포트(`Handle`, 연결 가능 여부, 연결 수) | `CanvasNode` | 일부 | 네 방향 연결점만 |
 | 끌어서 연결, 다시 연결, 빈 곳에 놓아 고르기, 연결 검사 | `CanvasViewport` | 일부 | `findNearestAnchor`와 연결선 요소만. 조작 없음 |
 | 연결선(곡선·꺾은선·직선, 화살표, 라벨, 삭제·끼워 넣기) | `CanvasEdge` | 일부 | 폴리라인과 호. 자동 경로와 HTML 라벨 없음 |
-| 노드 끌기(연결선이 따라옴), 격자·안내선 맞춤 | `CanvasViewport`, `snapGuides` | 일부 | 이동 명령만 있고 끌어 옮기기가 없다. 연결선은 옮긴 뒤 따라온다 |
-| 크기 조절(`NodeResizer`) | `CanvasNode` | 일부 | 계산만. `DraftingEditor`는 손잡이를 끈다 |
+| 노드 끌기(연결선이 따라옴), 격자·안내선 맞춤 | `CanvasViewport`, `snapGuides` | 일부 | 이동 명령과 손잡이 끌기가 있다. 연결선이 따라오는 것은 호스트가 한다 |
+| 크기 조절(`NodeResizer`) | `CanvasNode` | 일부 | `DraftingEditor`의 손잡이(문서 요소만) |
 | 클릭·Shift·상자 선택, 전체 선택 | `CanvasViewport` | 있음 | |
 | 이동·확대·전체 보기, 보던 위치 저장 | `CanvasViewport`, `CanvasFlowWatchers` | 있음 | 저장은 호스트 |
 | 지도(MAP, 작은 미리 보기) | `SemanticRadar` | 없음 | |

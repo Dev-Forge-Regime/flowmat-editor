@@ -32,6 +32,8 @@ interface Props {
   handles?: boolean
   /** Leaves out of the page what is well outside the view, for large drawings. */
   cull?: boolean
+  /** Elements not drawn, such as one shown as `previewElement` while it is being changed. */
+  omit?: ReadonlySet<ElementId>
   /** Drawn over the elements, in canvas coordinates. */
   children?: ReactNode
   onPointerDown?: (event: SvgEditorPointerEvent) => void
@@ -118,6 +120,7 @@ export function SvgEditorSurface({
   children,
   handles = true,
   cull = false,
+  omit,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -131,7 +134,8 @@ export function SvgEditorSurface({
     [document.elements, document.layers, document.blocks],
   )
   const previewNodes = previewElement ? toSvgRenderNodes([previewElement], document.layers, document.blocks) : []
-  const inView = cull ? culled(nodes, around(area, document.camera, 0.5)) : nodes
+  const reached = cull ? culled(nodes, around(area, document.camera, 0.5)) : nodes
+  const inView = omit?.size ? reached.filter((node) => !omit.has(node.element.id)) : reached
   const grid = around(area, document.camera, 1)
   // Elements of hidden layers get no outline or handles.
   const layered = useMemo(() => applyLayers(document.elements, document.layers), [document.elements, document.layers])
@@ -185,7 +189,7 @@ export function SvgEditorSurface({
         {previewNodes.map((node) => (
           <SvgElementView key={`preview-${node.id}`} element={node.element} transform={node.transform} selected={false} preview background={shownAs.background} />
         ))}
-        {selectedElements.map((element) => (
+        {selectedElements.filter((element) => !omit?.has(element.id)).map((element) => (
           <SelectionOutline key={`${element.id}-selection`} element={element} />
         ))}
         {handles && selectionBounds && <SelectionHandles bounds={selectionBounds} rotation={selectionRotation} />}

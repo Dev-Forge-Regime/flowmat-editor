@@ -33,6 +33,9 @@ import { useDimensionTool } from './useDimensionTool'
 import { useDrawTool } from './useDrawTool'
 import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
+import { useGripEdit } from './useGripEdit'
+import type { Grip } from '../edit/Grips'
+import { getSelectedElementBounds } from '../selection/SelectionManager'
 import { useViewport } from './useViewport'
 import { useModifyTool } from './useModifyTool'
 
@@ -106,6 +109,18 @@ const DEFAULT_LABELS = {
   'group-view': 'View',
   'group-file': 'File',
   'open-dxf': 'Open DXF',
+  'grip-vertex': 'Point',
+  'grip-edge': 'Middle of side',
+  'grip-corner': 'Corner',
+  'grip-side': 'Side',
+  'grip-quadrant': 'Quadrant',
+  'grip-offset': 'Dimension line',
+  'grip-move': 'Move',
+  'remove-vertex': 'Remove point',
+  'add-vertex': 'Add point',
+  'to-arc': 'Make arc',
+  'to-straight': 'Make straight',
+  'too-many-grips': 'Too many grips in view: zoom in or select less',
   print: 'Print',
   paper: 'Paper',
   landscape: 'Landscape',
@@ -135,7 +150,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -150,7 +165,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = ['dimension-linear', 'dimens
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -184,6 +199,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'second-line': 'Second line',
   start: 'Start point',
   next: 'Next point (Escape to finish)',
+  grip: 'Drag or click to place it, or type a point (Escape leaves it)',
 }
 
 /** `:where` weighs nothing, so a host's own values for these variables win. */
@@ -204,6 +220,9 @@ const STYLE = `
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: var(--flowmat-selection, #0f766e); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
 .flowmat-drafting .flowmat-drafting-reference { fill: none; stroke: currentColor; stroke-opacity: 0.45; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.flowmat-drafting .flowmat-drafting-grip { fill: var(--flowmat-window, #2563eb); stroke: var(--flowmat-background, #ffffff); stroke-width: 1; cursor: move; }
+.flowmat-drafting .flowmat-drafting-grip:focus-visible { stroke: currentColor; stroke-width: 3; }
+.flowmat-drafting .flowmat-drafting-grip--held { fill: #dc2626; }
 .flowmat-drafting .flowmat-editor-marquee { fill: rgba(37, 99, 235, 0.08); stroke: var(--flowmat-window, #2563eb); }
 .flowmat-drafting .flowmat-editor-marquee--crossing { fill: rgba(15, 118, 110, 0.08); stroke: var(--flowmat-selection, #0f766e); stroke-dasharray: 5 4; }
 ${DARK_RULE('.flowmat-drafting--dark')}
@@ -490,6 +509,43 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** The visible, unlocked elements: what can be picked. */
   const pickable = () => applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
 
+  const gripped = useMemo(
+    () =>
+      readOnly || tool !== 'select' || selection.length === 0
+        ? []
+        : applyLayers(given.elements, given.layers).filter(
+            (element) => !element.hidden && !element.locked && selection.includes(element.id),
+          ),
+    [readOnly, tool, selection, given.elements, given.layers],
+  )
+  const root = useRef<HTMLDivElement>(null)
+  const grips = useGripEdit({
+    document,
+    elements: gripped,
+    references,
+    ortho,
+    // A view's width around the viewBox, for windows of another shape.
+    view: {
+      x: (-width - document.camera.x) / document.camera.zoom,
+      y: (-height - document.camera.y) / document.camera.zoom,
+      width: (width * 3) / document.camera.zoom,
+      height: (height * 3) / document.camera.zoom,
+    },
+    gripLabel: (grip: Grip) => `${text[`grip-${grip.kind}`]} ${grip.index + 1}`,
+    onPicked: () => root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input')?.focus(),
+    onElement: (element) => {
+      const doc = history.current.current
+      let elements = doc.elements.map((entry) => (entry.id === element.id ? element : entry))
+      // A group's box holds its members.
+      const group = elements.find((entry) => entry.id === element.parentId && entry.type === 'group')
+      if (group?.type === 'group') {
+        const bounds = getSelectedElementBounds({ ...doc, elements, selectedIds: [...group.childIds] })
+        if (bounds) elements = elements.map((entry) => (entry === group ? { ...group, ...bounds } : entry))
+      }
+      commit({ ...doc, elements })
+    },
+  })
+
   function choose(tools: DraftingTool) {
     // A polyline being drawn is kept.
     draw.finish()
@@ -497,6 +553,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     line.cancel()
     modify.cancel()
     dimension.cancel()
+    grips.cancel()
     setMarquee(null)
     setMeasure(null)
     setInsertAt(null)
@@ -548,6 +605,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function cancel() {
+    // A held grip goes back first; the selection stays.
+    if (grips.cancel()) return
     draw.cancel()
     line.cancel()
     modify.cancel()
@@ -571,6 +630,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function finish() {
+    grips.cancel()
     draw.finish()
     line.cancel()
     modify.cancel()
@@ -597,6 +657,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       setMeasure(measure && !measure.done ? { ...measure, to: point, done: true } : { from: point, to: point, done: false })
       return
     }
+    if (tool === 'select' && grips.onPointerDown(event)) return
     if (selecting) {
       const hit = pickElement(document, event.point, 6 / document.camera.zoom)
       if (!hit) {
@@ -623,6 +684,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function pointerMove(event: SvgEditorPointerEvent) {
+    if (grips.onPointerMove(event)) return
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (tool === 'insert') setInsertAt(snapped(event.point))
     else if (tool === 'measure') {
@@ -635,6 +697,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function pointerUp(event: SvgEditorPointerEvent) {
+    if (grips.onPointerUp(event)) return
     if (!marquee) return
     const box = boxBetween(marquee.from, event.point)
     setMarquee(null)
@@ -651,6 +714,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     const key = event.key.toLowerCase()
     if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
       event.preventDefault()
+      grips.cancel()
       if (key === 'y' || event.shiftKey) history.redo()
       else history.undo()
     } else if (event.key === 'Escape') cancel()
@@ -664,7 +728,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         event.key === 'ArrowUp' ? 50 : event.key === 'ArrowDown' ? -50 : 0,
       )
     }
-    else if (event.key === 'Delete' || event.key === 'Backspace') erase()
+    else if (event.key === 'Delete' || event.key === 'Backspace') {
+      // With a point of a shape held, it is the point that goes.
+      if (grips.removeVertex) grips.removeVertex()
+      else if (!grips.held) erase()
+    }
     // A focused button takes Enter for itself.
     else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) finish()
     else if (tool === 'polyline' && draw.state.points.length > 0 && !event.ctrlKey && !event.metaKey && /^[alc]$/.test(key)) {
@@ -689,7 +757,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
@@ -707,7 +775,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
-    <div className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0} onKeyDown={keyDown}>
+    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0} onKeyDown={keyDown}>
       <style>{STYLE}</style>
       <div role="toolbar">
         <div role="group" aria-label={text['group-select']} className="flowmat-drafting-group flowmat-drafting-group--select">
@@ -841,6 +909,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             <button type="button" onClick={makeArray}>{text['make-array']}</button>
           </>
         )}
+        {([
+          ['add-vertex', grips.addVertex],
+          ['remove-vertex', grips.removeVertex],
+          ['to-arc', grips.toArc],
+          ['to-straight', grips.toStraight],
+        ] as const).map(
+          ([name, run]) =>
+            run && (
+              <button key={name} type="button" onClick={run}>{text[name]}</button>
+            ),
+        )}
         {tool === 'array-polar' && (
           <label>
             {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
@@ -944,7 +1023,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           height={height}
           handles={false}
           cull
-          previewElement={ghost ?? preview}
+          previewElement={grips.preview ?? ghost ?? preview}
+          omit={grips.omit}
           marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
           crossing={marquee !== null && marquee.to.x < marquee.from.x}
           onPointerDown={(event) => view.press(event, pointerDown)}
@@ -974,14 +1054,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               pointerEvents="none"
             />
           )}
+          {grips.overlay}
           {tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
-      <output aria-live="polite">{notice ?? readout() ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
+      <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held ? null : readout()) ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
       {!readOnly && (
         <PointInputField
           label={text.input}
+          className="flowmat-drafting-input"
           onSubmit={(value) => {
+            if (grips.held) return grips.submit(value)
             // Enter on an empty field finishes what is running.
             if (value.trim() === '' && draw.step !== 'text') {
               finish()

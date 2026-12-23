@@ -2,6 +2,9 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createGroupElement } from '../elements/GroupElement'
+import { createLineElement } from '../elements/LineElement'
+import { createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
 import { createLayer } from '../model/EditorLayer'
@@ -146,5 +149,125 @@ describe('opening a DXF file', () => {
     again({ labels: { 'open-failed': '열지 못함', 'dxf-not-dxf': '{line}번째 줄이 DXF가 아닙니다.' } })
     await open('nonsense\nfile')
     expect(said()).toBe('열지 못함: 1번째 줄이 DXF가 아닙니다.')
+  })
+})
+
+describe('grips', () => {
+  const rect = drawing.elements[0]
+  const line = createLineElement({ id: toElementId('l'), start: { x: 300, y: 100 }, end: { x: 500, y: 100 }, layerId: 'walls' })
+  const run = createPolylineElement({ id: toElementId('p'), points: [{ x: 300, y: 300 }, { x: 500, y: 300 }, { x: 500, y: 500 }] })
+  const two: EditorDocument = { ...drawing, elements: [rect, line, run] }
+  const grips = () => all('[data-grip]')
+  const pointer = (type: string, x: number, y: number) =>
+    act(() => void host.querySelector('svg.flowmat-editor-surface')!.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true })))
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const lineEnd = (document: EditorDocument) => {
+    const moved = document.elements[1]
+    return moved.type === 'line' ? [moved.x + moved.end.x, moved.y + moved.end.y] : null
+  }
+
+  it('drags the end of the selected line, as one change that one undo takes back', () => {
+    const { onChange } = show({ document: two })
+    expect(grips()).toEqual([])
+    point(400, 100)
+    expect(grips()).toHaveLength(3)
+    pointer('pointerdown', 500, 100)
+    pointer('pointermove', 550, 150)
+    pointer('pointermove', 600, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    pointer('pointerup', 600, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lineEnd(last(onChange))).toEqual([600, 200])
+    click(button('Undo')!)
+    expect(lineEnd(last(onChange))).toEqual([500, 100])
+  })
+
+  it('takes a click, snaps to other shapes, and goes back on Escape', () => {
+    const { onChange } = show({ document: two })
+    point(400, 100)
+    point(500, 100)
+    pointer('pointermove', 250, 250)
+    key('Escape')
+    expect(grips()).toHaveLength(3)
+    expect(onChange).not.toHaveBeenCalled()
+
+    point(500, 100)
+    // Near the rectangle's corner.
+    point(203, 197)
+    expect(lineEnd(last(onChange))).toEqual([200, 200])
+  })
+
+  it('takes a typed point after a grip chosen by keyboard', () => {
+    const { onChange } = show({ document: two })
+    point(400, 100)
+    const end = host.querySelector('[data-grip="vertex-1"]')!
+    expect(end.getAttribute('aria-label')).toBe('Point 2')
+    act(() => void end.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    const field = host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    expect(window.document.activeElement).toBe(field)
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '@0,-50')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void field.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    // Typed y grows upwards.
+    expect(lineEnd(last(onChange))).toEqual([500, 150])
+  })
+
+  it('adds, bends and removes points of a polyline', () => {
+    let document = two
+    const { onChange, again } = show({ document })
+    const step = (act: () => void) => {
+      act()
+      document = last(onChange)
+      again({ document, onChange })
+    }
+    const vertices = () => {
+      const shape = document.elements[2]
+      return shape.type === 'polyline' ? shape.points : []
+    }
+    point(400, 300)
+    point(400, 300)
+    step(() => click(button('Add point')!))
+    expect(vertices()).toHaveLength(4)
+    point(350, 300)
+    step(() => click(button('Make arc')!))
+    expect(vertices()[0].bulge).toBeGreaterThan(0)
+    point(500, 500)
+    step(() => key('Delete'))
+    expect(vertices()).toHaveLength(3)
+    expect(document.elements).toHaveLength(3)
+  })
+
+  it('shows none on a locked layer, when read-only, or for too many at once', () => {
+    const locked = { ...two, layers: [{ ...two.layers![0], locked: true }] }
+    const { again } = show({ document: locked })
+    point(400, 100)
+    expect(grips()).toEqual([])
+    again({ document: two, readOnly: true })
+    point(400, 100)
+    expect(grips()).toEqual([])
+
+    const many = Array.from({ length: 200 }, (_, index) =>
+      createLineElement({ id: toElementId(`m${index}`), start: { x: 0, y: index * 4 }, end: { x: 100, y: index * 4 } }),
+    )
+    again({ document: { ...drawing, elements: many } })
+    // A window from right to left takes all it crosses.
+    pointer('pointerdown', 900, 900)
+    pointer('pointermove', 50, -10)
+    pointer('pointerup', 50, -10)
+    expect(grips()).toEqual([])
+    expect(said()).toContain('Too many grips')
+  })
+
+  it('gives the members of a group their own grips, and keeps the group round them', () => {
+    const group = createGroupElement({ id: toElementId('g'), x: 100, y: 100, width: 400, height: 100, hidden: true, childIds: [rect.id, line.id] })
+    const grouped = { ...two, elements: [{ ...rect, parentId: group.id }, { ...line, parentId: group.id }, run, group] }
+    const { onChange } = show({ document: grouped })
+    point(400, 100)
+    expect(grips()).toHaveLength(9 + 3)
+    point(500, 100)
+    point(600, 100)
+    expect(last(onChange).elements[3]).toMatchObject({ x: 100, width: 500 })
   })
 })
