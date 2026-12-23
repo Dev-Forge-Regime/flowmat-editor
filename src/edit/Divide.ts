@@ -1,4 +1,4 @@
-import { arcFromBulge, getPolylineSegments, pointOnArc, type PolylineSegment, type PolylineVertex } from '../geometry/Arc'
+import { getPolylineSegments, pointOnArc, type PolylineSegment, type PolylineVertex } from '../geometry/Arc'
 import { isConstructionLine } from '../geometry/Construction'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorElement } from '../model/EditorElement'
@@ -107,18 +107,42 @@ export interface Lengthening {
  * an arc would pass a full turn, and for a spline that would have to grow.
  */
 export function lengthenElement(element: EditorElement, pick: Vec2, change: Lengthening): EditorElement | null {
-  if (element.type !== 'line' && element.type !== 'polyline') return null
+  const made = lengthen(element, pick, change)
+  return typeof made === 'string' ? null : made
+}
+
+/** Why `lengthenElement` gives nothing for these, or null when it gives an element. */
+export function lengthenProblem(element: EditorElement, pick: Vec2, change: Lengthening): PlacingProblem | null {
+  const made = lengthen(element, pick, change)
+  return typeof made === 'string' ? made : null
+}
+
+/**
+ * Why DIVIDE, MEASURE or LENGTHEN could not do what was asked: the number given, too many or too few places, a length
+ * that would leave nothing or go round past itself, a spline that would have to grow, or an object with no such path.
+ */
+export type PlacingProblem = 'value' | 'count' | 'length' | 'spline' | 'object'
+
+function lengthen(element: EditorElement, pick: Vec2, change: Lengthening): EditorElement | PlacingProblem {
+  if (element.type !== 'line' && element.type !== 'polyline') return 'object'
   const path = getElementPath(element)!
-  if (path.closed || path.points.length < 2) return null
-  let pieces = getPolylineSegments(path.points, false)
+  if (path.closed || path.points.length < 2) return 'object'
+  // A vertex on the next one makes a piece of no length, with no direction to go on in.
+  const points = path.points.filter((point, index) => {
+    const next = path.points[index + 1]
+    return !next || next.x !== point.x || next.y !== point.y
+  })
+  let pieces = getPolylineSegments(points, false)
   const length = pieces.reduce((sum, piece) => sum + lengthOf(piece), 0)
+  if (!(length > 0)) return 'object'
   const wanted =
     change.type === 'delta' ? length + change.value : change.type === 'percent' ? (length * change.value) / 100 : change.value
-  if (!(wanted > 1e-9) || !(length > 0) || Math.abs(wanted - length) <= 1e-9) return null
+  if (!Number.isFinite(wanted) || Math.abs(wanted - length) <= 1e-9) return 'value'
+  if (!(wanted > 1e-9)) return 'length'
 
   // Worked on as if the end to change were the last one.
   const atStart = shareAlong(element, pick) < 0.5
-  const vertices = atStart ? reversed(path.points) : path.points.map((point) => ({ ...point }))
+  const vertices = atStart ? reversed(points) : points.map((point) => ({ ...point }))
   pieces = getPolylineSegments(vertices, false)
 
   let made: PolylineVertex[]
@@ -128,13 +152,13 @@ export function lengthenElement(element: EditorElement, pick: Vec2, change: Leng
     while (left > lengthOf(pieces[index]) + 1e-9) left -= lengthOf(pieces[index++])
     made = subPath(pieces, 0, index + Math.min(1, left / lengthOf(pieces[index])))
   } else {
-    if (element.type === 'polyline' && element.spline) return null
+    if (element.type === 'polyline' && element.spline) return 'spline'
     const last = pieces[pieces.length - 1]
     const more = wanted - length
     made = vertices.map((point) => ({ ...point }))
     if (last.arc) {
       const sweep = last.arc.sweep + (Math.sign(last.arc.sweep) * more) / last.arc.radius
-      if (Math.abs(sweep) >= 2 * Math.PI - 1e-9) return null
+      if (Math.abs(sweep) >= 2 * Math.PI - 1e-9) return 'length'
       const arc = { ...last.arc, sweep }
       made[made.length - 1] = pointOnArc(arc, 1)
       made[made.length - 2] = { ...made[made.length - 2], bulge: -Math.tan(sweep / 4) }
@@ -146,9 +170,7 @@ export function lengthenElement(element: EditorElement, pick: Vec2, change: Leng
       }
     }
   }
-  if (made.length < 2 || (made.length === 2 && !arcFromBulge(made[0], made[1], made[0].bulge) && Math.hypot(made[1].x - made[0].x, made[1].y - made[0].y) === 0)) {
-    return null
-  }
+  if (made.length < 2) return 'length'
   return rebuild(element, atStart ? reversed(made) : made, element.id, !atStart, atStart)
 }
 

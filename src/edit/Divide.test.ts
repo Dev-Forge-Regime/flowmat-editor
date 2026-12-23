@@ -95,6 +95,43 @@ describe('LENGTHEN', () => {
     expect((lengthenElement(spline, { x: 100, y: 0 }, { type: 'delta', value: -5 }) as PolylineElement).spline).toBeUndefined()
   })
 
+  it('is not led astray by vertices on top of each other, at either end, several of them or after an arc', () => {
+    const cases = [
+      [[0, 0], [10, 0], [10, 0]],
+      [[0, 0], [0, 0], [10, 0]],
+      [[0, 0], [0, 0], [0, 0], [10, 0], [10, 0], [10, 0]],
+    ].map((list) => createPolylineElement({ id: id('p'), points: list.map(([x, y]) => ({ x, y })) }))
+    const arced = createPolylineElement({ id: id('q'), points: [{ x: 0, y: 0, bulge: 1 }, { x: 10, y: 0 }, { x: 10, y: 0 }] })
+    for (const element of [...cases, arced]) {
+      for (const end of [0, 10]) {
+        for (const value of [5, -5]) {
+          const made = lengthenElement(element, { x: end, y: 0 }, { type: 'delta', value }) as PolylineElement
+          expect(made).not.toBeNull()
+          const numbers = [made.x, made.y, made.width, made.height, ...made.points.flatMap((point) => [point.x, point.y, point.bulge ?? 0])]
+          expect(numbers.every(Number.isFinite)).toBe(true)
+          expect(measuredPath(made)!.length).toBeCloseTo(measuredPath(element)!.length + value)
+        }
+      }
+    }
+    const nothing = createPolylineElement({ id: id('z'), points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] })
+    expect(lengthenElement(nothing, { x: 1, y: 1 }, { type: 'delta', value: 5 })).toBeNull()
+  })
+
+  it('says why it did nothing', () => {
+    const refused = (command: ModifyCommand, element: EditorElement, x = 50, y = 0) =>
+      modifyAt(startModify(command), holding(element), { x, y }, { tolerance: 3 }).refused
+    expect(refused({ type: 'lengthen', change: { type: 'delta', value: Number.NaN } }, line)).toBe('value')
+    expect(refused({ type: 'lengthen', change: { type: 'delta', value: -9999 } }, line)).toBe('length')
+    expect(refused({ type: 'divide', count: 1 }, line)).toBe('count')
+    expect(refused({ type: 'divide', count: 6000 }, line)).toBe('count')
+    expect(refused({ type: 'measure-place', length: 500 }, line)).toBe('length')
+    const spline = createSplineElement({ id: id('s'), spline: { degree: 3, fit: [{ x: 0, y: 0 }, { x: 100, y: 0 }] } })
+    expect(refused({ type: 'lengthen', change: { type: 'delta', value: 5 } }, spline)).toBe('spline')
+    const oval = createEllipseElement({ id: id('e'), x: 0, y: 0, width: 100, height: 40 })
+    expect(refused({ type: 'divide', count: 4 }, oval, 100, 20)).toBe('object')
+    expect(refused({ type: 'divide', count: 4 }, line)).toBeUndefined()
+  })
+
   it('takes its dimensions with it and leaves a locked layer alone', () => {
     const dimension = createDimensionElement({
       id: id('d'), from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, offset: 10, order: 2,
