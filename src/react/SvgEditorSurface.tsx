@@ -12,6 +12,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import type { Box2 } from '../geometry/Box2'
 import { getSelectedElementBounds } from '../selection/SelectionManager'
 import { CONNECTOR_ARROW_MARKER_ID, toSvgRenderNodes, type SvgElementRenderNode } from '../renderer/svg/SvgRenderer'
+import { screenColors } from '../renderer/svg/ScreenColors'
 import { ARROW_MARKER, getSvgElementShape, type SvgShape } from '../renderer/svg/SvgShapes'
 
 export interface SvgEditorPointerEvent {
@@ -104,11 +105,11 @@ export function SvgEditorSurface({
     >
       <defs>
         <pattern id="flowmat-editor-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-          <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(17,24,39,0.08)" strokeWidth="1" />
+          <path d="M 32 0 L 0 0 0 32" fill="none" stroke="var(--flowmat-grid, rgba(17,24,39,0.08))" strokeWidth="1" />
         </pattern>
         <ArrowMarkerDefs />
       </defs>
-      <rect width="100%" height="100%" fill="var(--surface, #ffffff)" />
+      <rect width="100%" height="100%" fill="var(--flowmat-background, var(--surface, #ffffff))" />
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
         {/* The visible area and a view's width around it, for the letterbox. Left out when the lines would crowd. */}
         {32 * document.camera.zoom >= 4 && (
@@ -310,7 +311,7 @@ export function SvgElementView({
 
 function renderShape(shape: SvgShape, key?: number): ReactElement {
   const children = shape.children ? shape.children.map(renderShape) : shape.text
-  return createElement(shape.tag, { ...shape.attrs, key }, children)
+  return createElement(shape.tag, { ...screenColors(shape.attrs), key }, children)
 }
 
 export function SelectionOutline({ element }: { element: EditorElement }) {

@@ -57,3 +57,5 @@
 - Fix: whether blocks nest too deep no longer depends on their order.
 - Large drawings: `DraftingEditor` draws only what is near the view and moves the painted picture during gestures;
   picking and snapping pass over far elements (`getPaintExtent`, `getSnapExtent`). `SvgEditorSurface` takes `cull`.
+- Dark screens: `DraftingEditor theme`, and the `--flowmat-*` colour variables on screen. Stored colours and exports are
+  unchanged.
