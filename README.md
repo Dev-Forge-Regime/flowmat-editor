@@ -150,6 +150,17 @@ use `toDxf` from `./dxf` on the host's side.
 `fromDxf` throws a `DxfError` with a `code` and `params`; the editor shows the label `dxf-<code>` (`DXF_ERRORS` holds the
 English), filling `{name}` from `params`.
 
+## Grips
+
+With elements selected, `DraftingEditor` shows their grips: the ends and middle of a line, the vertices and sides of a
+polyline or polygon, the corners, sides and centre of a rectangle, the centre and quadrants of a circle or ellipse, the
+base point of a block, where a text starts, and a dimension's measured points and line. Drag a grip, or click it (Tab to
+it and press Enter) and then click or type where it goes; object snap, ortho and typed points work as when drawing, and
+Escape leaves the element as it was. A held vertex can be removed (Delete) and a held side can get a new point, be bent
+into an arc or straightened. Locked layers and `readOnly` show none, and with more than 500 in view none show until you
+zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
+React, and `useGripEdit` puts them on an `SvgEditorSurface`.
+
 ## Blocks
 
 `document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,

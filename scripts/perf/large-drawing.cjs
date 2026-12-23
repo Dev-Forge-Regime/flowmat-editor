@@ -100,6 +100,23 @@ server.listen(0, async () => {
   await zoomAndPan('close')
 
   results['pick (click)'] = await measure((index) => page.mouse.click(middle.x + index * 7, middle.y + index * 5), 15)
+
+  // Click about until something is chosen, then drag one of its grips.
+  const grips = page.locator('[data-grip]')
+  for (let index = 0; index < 400 && (await grips.count()) === 0; index += 1) {
+    await page.mouse.click(box.x + 40 + (index % 40) * 37, box.y + 40 + Math.floor(index / 40) * 71)
+  }
+  if ((await grips.count()) > 0) {
+    const grip = await grips.first().boundingBox()
+    const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    results['grip drag (pointer move)'] = await measure((index) => page.mouse.move(from.x + index * 7, from.y + index * 5))
+    const released = await page.evaluate(() => performance.now())
+    await page.mouse.up()
+    results['grip drop ms'] = Math.round((await frame()) - released)
+  }
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Line', exact: true }).click()
   await page.mouse.click(middle.x, middle.y)
   results['snap (pointer move)'] = await measure((index) => page.mouse.move(middle.x + index * 7, middle.y + index * 5))

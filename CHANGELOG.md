@@ -55,6 +55,8 @@
   fields show only when they apply. `pickElement` picks a block by what it draws.
 - `insert.mirrored`: MIRROR now flips a block; DXF import reads mirrored inserts. `fromDxf` also returns `blockBytes`.
 - Fix: whether blocks nest too deep no longer depends on their order.
+- Grip editing of selected elements, adding, removing and bending polyline vertices: `getGrips`, `dragGrip`,
+  `addVertex`, `removeVertex`, `setSegmentBulge`, `useGripEdit`; `SvgEditorSurface` takes `omit`.
 - `DraftingEditor` takes `readOnly` and `onImport`. DXF import throws `DxfError` with a code, shown through `dxf-<code>`
   labels.
 - Fix: DXF hatches with elliptic or spline edges no longer fail the whole file; a broken entity is skipped; dimension
