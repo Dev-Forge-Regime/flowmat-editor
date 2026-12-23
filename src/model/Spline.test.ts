@@ -204,3 +204,33 @@ describe('a spline through the commands', () => {
     plain(joinElements([open, createLineElement({ id: id('j'), start: { x: 120, y: 20 }, end: { x: 150, y: 20 } })])!.element)
   })
 })
+
+describe('a spline changed out of shape', () => {
+  // As read from a file that gave both.
+  const both = createSplineElement({
+    id: id('b'),
+    spline: {
+      degree: 2,
+      control: [{ x: 0, y: 0 }, { x: 50, y: 80 }, { x: 100, y: 0 }],
+      knots: [0, 0, 0, 1, 1, 1],
+      fit: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+    },
+  })
+
+  it('lets fit points go that are no longer its own', () => {
+    const [stretched] = stretchElements([both], { x: 90, y: -10, width: 20, height: 20 }, { x: 30, y: 0 })
+    expect(handles(stretched)[2]).toEqual([130, 0])
+    expect((stretched as PolylineElement).spline).not.toHaveProperty('fit')
+    const taller = resizeElementToBox(both, { x: both.x, y: both.y, width: both.width, height: both.height * 2 })
+    expect(taller.spline).not.toHaveProperty('fit')
+    // Grown alike both ways, they still are.
+    const larger = resizeElementToBox(both, { x: both.x, y: both.y, width: both.width * 2, height: both.height * 2 })
+    expect(larger.spline!.fit).toHaveLength(2)
+  })
+
+  it('stays as it was where nothing would be left of it', () => {
+    expect(resizeElementToBox(open, { x: 0, y: 0, width: 0, height: 0 })).toBe(open)
+    const short = createSplineElement({ id: id('t'), spline: { degree: 3, fit: [{ x: 0, y: 0 }, { x: 10, y: 0 }] } })
+    expect(stretchElements([short], { x: 9, y: -1, width: 2, height: 2 }, { x: -10, y: 0 })[0]).toBe(short)
+  })
+})

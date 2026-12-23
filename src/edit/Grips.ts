@@ -1,4 +1,4 @@
-import { getSpline, mapSpline, splineHandles, splinePoints } from '../geometry/Spline'
+import { getSpline, mapSpline, splineHandles, splinePoints, withHandles } from '../geometry/Spline'
 import { boxFromPoints, normalizeBox, type Box2 } from '../geometry/Box2'
 import { arcFromBulge, bulgeThrough, getPolylineBounds, pointOnArc, type PolylineVertex } from '../geometry/Arc'
 import { getDimensionExtent, getDimensionGeometry } from '../geometry/Dimension'
@@ -151,10 +151,7 @@ function withPoints<T extends VertexElement>(element: T, points: readonly Polyli
 /** The spline with these defining points, in its old local coordinates; itself where they make no curve. */
 function withSpline(element: PolylineElement, points: readonly Vec2[]): PolylineElement {
   const spline = element.spline!
-  const { key } = splineHandles(spline)
-  // Fit points that were kept beside control points no longer say what the curve is.
-  const { fit: _, ...rest } = spline
-  const changed = key === 'control' ? { ...rest, control: points } : { ...spline, fit: points }
+  const changed = withHandles(spline, points)
   const drawn = splinePoints(changed, element.closed)
   if (!drawn) return element
   const box = boxFromPoints(drawn)

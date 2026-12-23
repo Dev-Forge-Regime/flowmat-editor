@@ -1,4 +1,4 @@
-import { getSpline, mapSpline, splineHandles } from '../geometry/Spline'
+import { getSpline, mapSpline, splineHandles, splinePoints, withHandles } from '../geometry/Spline'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolygonElement } from '../elements/PolygonElement'
@@ -58,8 +58,10 @@ function stretch(element: EditorElement, box: Box2, by: Vec2): EditorElement {
         if (count === handles.length) return translateElement(element, by)
         // The defining points in the box move, and the curve is drawn again.
         const canvas = mapSpline(spline, place)
-        const { key, points } = splineHandles(canvas)
-        const made = createSplineElement({ id: element.id, closed: element.closed, spline: { ...canvas, [key]: points.map(move) } })
+        const changed = withHandles(canvas, splineHandles(canvas).points.map(move))
+        // Points brought together may no longer make a curve.
+        if (!splinePoints(changed, element.closed)) return element
+        const made = createSplineElement({ id: element.id, closed: element.closed, spline: changed })
         const { x, y, width, height } = made
         return { ...element, x, y, width, height, points: made.points, spline: made.spline, rotation: 0 }
       }

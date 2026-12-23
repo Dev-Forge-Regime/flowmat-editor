@@ -189,6 +189,16 @@ export function mapSpline(definition: SplineDefinition, map: (point: Vec2) => Ve
   }
 }
 
+/**
+ * The definition with its defining points replaced. Fit points that were kept beside control points are let go: they
+ * would no longer be on the curve.
+ */
+export function withHandles(definition: SplineDefinition, points: readonly Vec2[]): SplineDefinition {
+  if (!definition.control) return { ...definition, fit: points }
+  const { fit: _, ...rest } = definition
+  return { ...rest, control: points }
+}
+
 /** The points that define the curve, and that it is changed by. */
 export function splineHandles(definition: SplineDefinition): { key: 'fit' | 'control'; points: readonly Vec2[] } {
   return definition.control ? { key: 'control', points: definition.control } : { key: 'fit', points: definition.fit ?? [] }
