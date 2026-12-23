@@ -59,6 +59,7 @@
   without losing them (`merge`, also on `useDocumentHistory`). Undo never takes back another's change (`applyStep`).
 - New dimensions in a drawing with a scale are lettered 2.5 mm on paper. `DraftingEditor` can size selected dimensions'
   text and hatch selected shapes; the input hint and new layer names are labels.
+- Fix: DXF export keeps screen line widths (`strokeWidth`), and R12 names Korean layers `LAYER1`… and reports renames.
 - DXF export writes AutoCAD 2007 by default, keeping blocks, attributes, hatching, fills, line widths, true colours and
   dimensions; `{ version: 'R12' }` gives the old output. The result also has `skipped`.
 - Fix: DXF import no longer loses the layer of elements whose layer name is not ASCII.
