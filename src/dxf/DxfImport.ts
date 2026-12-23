@@ -2,13 +2,18 @@ import { createEllipseElement } from '../elements/EllipseElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createTextElement } from '../elements/TextElement'
+import { createDimensionElement } from '../elements/DimensionElement'
+import { rotateElementsAbout } from '../edit/Transforms'
+import { formatDimensionValue } from '../geometry/Dimension'
+import { crossLines } from '../geometry/Unbounded'
 import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import { createBlock, createInsertElement, MAX_BLOCK_DEPTH, type BlockDefinition } from '../model/Block'
 import { createEmptyEditorDocument, type EditorDocument, type LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement, StrokeStyle } from '../model/EditorElement'
 import { createLayer, type EditorLayer } from '../model/EditorLayer'
-import { createElementId } from '../model/ElementId'
+import { createElementId, type ElementId } from '../model/ElementId'
+import { sampleSpline, smoothThrough } from './DxfSpline'
 
 export interface DxfImportLimits {
   /** Length of the file's text. */
@@ -23,6 +28,16 @@ export interface DxfImportResult {
   blockBytes: number
   /** What was not read, counted by DXF entity type. */
   skipped: Record<string, number>
+  /** What was read but only nearly: splines and partial ellipses as polylines, hatches without their holes. */
+  approximated: Record<string, number>
+}
+
+interface DimensionSettings {
+  /** Text height times the dimension scale. */
+  height: number
+  /** Multiplies what is measured before it is written. */
+  factor: number
+  precision?: number
 }
 
 const DEFAULT_LIMITS = { characters: 30_000_000, entities: 50_000 }
@@ -64,6 +79,12 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     skipped[type] = (skipped[type] ?? 0) + 1
   }
 
+  const approximated: Record<string, number> = {}
+  const approximate = (type: string) => {
+    approximated[type] = (approximated[type] ?? 0) + 1
+  }
+
+  const dimensionStyles = readDimensionStyles(sections.HEADER ?? [], sections.TABLES ?? [])
   const units = readUnits(sections.HEADER ?? [])
   const layers = readLayers(sections.TABLES ?? [])
   const layerIds = new Map(layers.map((layer) => [layer.name.toUpperCase(), layer]))
@@ -158,14 +179,27 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         return polyline([{ ...at(from), bulge }, { ...at(from + sweep / 2), bulge }, at(from + sweep)], false)
       }
       case 'ELLIPSE': {
-        const sweep = numberOf(entity, 42, 2 * Math.PI) - numberOf(entity, 41, 0)
+        const start = numberOf(entity, 41, 0)
+        const sweep = numberOf(entity, 42, 2 * Math.PI) - start
         const major = { x: numberOf(entity, 11, 0), y: -numberOf(entity, 21, 0) }
         const half = Math.hypot(major.x, major.y)
         const ratio = numberOf(entity, 40, 1)
-        if (Math.abs(sweep - 2 * Math.PI) > 1e-6) return skip('ELLIPSE (partial)'), []
         if (!(half > 0) || !(ratio > 0)) return skip(type), []
         // An ellipse's centre and axis are in world coordinates.
         const center = { x: numberOf(entity, 10, 0), y: -numberOf(entity, 20, 0) }
+        if (Math.abs(sweep - 2 * Math.PI) > 1e-6) {
+          // Part of an ellipse, run counterclockwise from the start as DXF does.
+          const turn = ((sweep % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+          approximate('ELLIPSE (partial)')
+          const points = Array.from({ length: 49 }, (_, index) => {
+            const t = start + (turn * index) / 48
+            const along = Math.cos(t)
+            const across = Math.sin(t) * ratio
+            // The minor axis is the major one turned a quarter counterclockwise as seen.
+            return { x: center.x + major.x * along + major.y * across, y: center.y + major.y * along - major.x * across }
+          })
+          return polyline(points, false)
+        }
         return [
           createEllipseElement({
             ...common, id: nextId(), x: center.x - half, y: center.y - half * ratio, width: half * 2, height: half * ratio * 2,
@@ -191,6 +225,45 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
           return { x: flip * numberOf(vertex, 10, 0) + 0, y: -numberOf(vertex, 20, 0) + 0, ...(bulge ? { bulge } : null) }
         })
         return polyline(points, (flags & 1) !== 0)
+      }
+      case 'SPLINE': {
+        const flags = numberOf(entity, 70, 0)
+        const controls = pairs(entity, 10, 20)
+        const sampled =
+          sampleSpline({
+            degree: numberOf(entity, 71, 3),
+            knots: all(entity, 40).map(toNumber),
+            points: controls,
+            weights: all(entity, 41).map(toNumber),
+          }) ?? (controls.length === 0 ? smoothThrough(pairs(entity, 11, 21)) : null)
+        if (!sampled || sampled.length < 2) return skip(type), []
+        approximate(type)
+        return polyline(sampled.map(({ x, y }) => ({ x: x + 0, y: -y + 0 })), (flags & 1) !== 0)
+      }
+      case 'DIMENSION': {
+        const made = readDimension(entity, {
+          ...common,
+          id: nextId(),
+          settings: dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!,
+          color: style.color,
+        })
+        return made ? [made] : (skip(type), [])
+      }
+      case 'HATCH': {
+        const hatch = readHatch(entity, style.color)
+        if (!hatch || hatch.paths.length === 0) return skip(type), []
+        if (hatch.partial) approximate('HATCH (curved edges left out)')
+        if (hatch.paths.length > 1) approximate('HATCH (holes filled)')
+        return hatch.paths.map((points) =>
+          createPolylineElement({
+            ...common,
+            id: nextId(),
+            points: points.map(({ x, y, bulge }) => ({ x: flip * x + 0, y: -y + 0, ...(bulge ? { bulge: flip * bulge } : null) })),
+            closed: true,
+            // The outline is drawn by the lines of the drawing itself.
+            style: { stroke: 'none', fill: hatch.fill, ...(hatch.pattern ? { hatch: { ...hatch.pattern, angle: flip * hatch.pattern.angle + 0 } } : null) },
+          }),
+        )
       }
       case 'TEXT':
       case 'MTEXT': {
@@ -286,7 +359,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     ...(blocks.length ? { blocks } : null),
   }
   const blockBytes = blocks.length ? new TextEncoder().encode(JSON.stringify(blocks)).length : 0
-  return { document, skipped, blockBytes }
+  return { document, skipped, approximated, blockBytes }
 }
 
 /**
@@ -520,4 +593,269 @@ function plainMText(value: string): string[] {
     .replace(/\u0002/g, '{')
     .replace(/\u0003/g, '}')
   return bare.split(/\\P|\^J/).map(plainText)
+}
+
+/** The points given by two repeated group codes, in the order they appear. */
+function pairs(entity: Entity, x: number, y: number): Vec2[] {
+  const points: Vec2[] = []
+  for (const { code, value } of entity.groups) {
+    if (code === x) points.push({ x: toNumber(value), y: 0 })
+    else if (code === y && points.length) points[points.length - 1].y = toNumber(value)
+  }
+  return points
+}
+
+/** Text sizes of the dimension styles by name; the entry '' is for a dimension that names none that is there. */
+function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[]): Map<string, DimensionSettings> {
+  const variable = (name: string, code: number, fallback: number) => {
+    const entry = header.find((item) => item.type === name)
+    return entry ? numberOf(entry, code, fallback) : fallback
+  }
+  const settings = (height: number, scale: number, factor: number, precision?: number): DimensionSettings => ({
+    height: (height > 0 ? height : 2.5) * (scale > 0 ? scale : 1),
+    factor: factor > 0 ? factor : 1,
+    ...(precision !== undefined && precision >= 0 ? { precision: Math.min(8, Math.round(precision)) } : null),
+  })
+  const styles = new Map<string, DimensionSettings>([
+    ['', settings(variable('$DIMTXT', 40, 2.5), variable('$DIMSCALE', 40, 1), variable('$DIMLFAC', 40, 1))],
+  ])
+  for (const entry of tables) {
+    if (entry.type !== 'DIMSTYLE') continue
+    const precision = first(entry, 271)
+    styles.set(
+      (first(entry, 2) ?? '').toUpperCase(),
+      settings(numberOf(entry, 140, 2.5), numberOf(entry, 40, 1), numberOf(entry, 144, 1), precision === undefined ? undefined : toNumber(precision)),
+    )
+  }
+  return styles
+}
+
+/**
+ * A DIMENSION as one of this editor's: linear (turned or not), aligned, radius, diameter and angle. Null for ordinate
+ * ones, angles of 180° or more and ones whose points say nothing. The points are in world coordinates.
+ */
+function readDimension(
+  entity: Entity,
+  given: {
+    id: ElementId
+    order: number
+    layerId?: string
+    byLayer?: ByLayer
+    settings: DimensionSettings
+    color: string
+  },
+): EditorElement | null {
+  const { settings, color, ...common } = given
+  const at = (code: number): Vec2 => ({ x: numberOf(entity, code, 0) + 0, y: -numberOf(entity, code + 10, 0) + 0 })
+  const type = numberOf(entity, 70, 0) & 7
+  const style = { stroke: color, color, fontSize: settings.height / CAP_HEIGHT }
+  const override = plainMText(first(entity, 1) ?? '').join(' ')
+  const apart = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y)
+
+  /** What the file says to write, where it says something of its own. */
+  const text = (measured: number, prefix = ''): { text?: string } => {
+    const value = `${prefix}${formatDimensionValue(measured * settings.factor, settings.precision)}`
+    if (override.trim() !== '') return { text: override.replace('<>', value) }
+    // The editor writes a plain value and `R` by itself.
+    return prefix === '⌀' || settings.factor !== 1 ? { text: value } : {}
+  }
+  const base = { ...common, ...(settings.precision === undefined ? null : { precision: settings.precision }), style }
+
+  if (type === 0 || type === 1) {
+    const from = at(13)
+    const to = at(14)
+    const line = at(10)
+    if (!(apart(from, to) > 0)) return null
+    if (type === 1) {
+      const length = apart(from, to)
+      const offset = ((line.x - from.x) * (to.y - from.y) - (line.y - from.y) * (to.x - from.x)) / length
+      return createDimensionElement({ ...base, ...text(length), kind: 'aligned', from, to, offset })
+    }
+    // Turned: laid out level, then turned back about the first point.
+    const degrees = -numberOf(entity, 50, 0)
+    const radians = (-degrees * Math.PI) / 180
+    const level = (point: Vec2) => {
+      const x = point.x - from.x
+      const y = point.y - from.y
+      return { x: from.x + x * Math.cos(radians) - y * Math.sin(radians), y: from.y + x * Math.sin(radians) + y * Math.cos(radians) }
+    }
+    const quarter = (((degrees % 180) + 180) % 180)
+    const upright = Math.abs(quarter - 90) < 1e-6
+    const flat = quarter < 1e-6 || quarter > 180 - 1e-6
+    if (upright || flat) {
+      const offset = upright ? line.x - from.x : from.y - line.y
+      return createDimensionElement({
+        ...base, ...text(Math.abs(upright ? to.y - from.y : to.x - from.x)),
+        kind: 'linear', axis: upright ? 'vertical' : 'horizontal', from, to, offset,
+      })
+    }
+    const end = level(to)
+    // Turned to lie along its own points, it is an aligned dimension.
+    if (Math.abs(end.y - from.y) <= 1e-9 * apart(from, to)) {
+      const length = apart(from, to)
+      const offset = ((line.x - from.x) * (to.y - from.y) - (line.y - from.y) * (to.x - from.x)) / length
+      return createDimensionElement({ ...base, ...text(length), kind: 'aligned', from, to, offset })
+    }
+    const element = createDimensionElement({
+      ...base, ...text(Math.abs(end.x - from.x)), kind: 'linear', axis: 'horizontal', from, to: end, offset: from.y - level(line).y,
+    })
+    return rotateElementsAbout([element], from, degrees)[0]
+  }
+
+  if (type === 3 || type === 4) {
+    const a = at(10)
+    const b = at(15)
+    // A diameter gives two opposite points of the circle, a radius its centre and one point.
+    const center = type === 3 ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : a
+    const radius = apart(center, b)
+    if (!(radius > 0)) return null
+    const value = type === 3 ? text(radius * 2, '⌀') : text(radius, 'R')
+    return createDimensionElement({ ...base, ...value, kind: 'radius', from: center, to: b })
+  }
+
+  if (type === 2 || type === 5) {
+    let vertex: Vec2
+    let start: Vec2
+    let second: Vec2
+    let place: Vec2
+    if (type === 5) {
+      vertex = at(15)
+      start = at(13)
+      second = at(14)
+      place = at(10)
+    } else {
+      // Two lines; the point on the arc says which of the four angles between them is meant.
+      const lines = [[at(13), at(14)], [at(15), at(10)]] as const
+      const crossing = crossLines(lines[0][0], lines[0][1], lines[1][0], lines[1][1])
+      if (!crossing) return null
+      vertex = crossing
+      place = at(16)
+      const along = lines.map(([p, q]) => ({ x: q.x - p.x, y: q.y - p.y }))
+      const cross = along[0].x * along[1].y - along[0].y * along[1].x
+      const to = { x: place.x - vertex.x, y: place.y - vertex.y }
+      const shares = [(to.x * along[1].y - to.y * along[1].x) / cross, (along[0].x * to.y - along[0].y * to.x) / cross]
+      const ends = lines.map(([p, q], index) => {
+        const sign = shares[index] >= 0 ? 1 : -1
+        const length = Math.hypot(along[index].x, along[index].y)
+        const reach = Math.max(apart(vertex, p), apart(vertex, q))
+        return { x: vertex.x + (along[index].x / length) * sign * reach, y: vertex.y + (along[index].y / length) * sign * reach }
+      })
+      ;[start, second] = ends
+    }
+    const offset = apart(vertex, place)
+    if (!(offset > 0 && apart(vertex, start) > 0 && apart(vertex, second) > 0)) return null
+    const angle = (point: Vec2) => Math.atan2(point.y - vertex.y, point.x - vertex.x)
+    const turn = (from: number, to: number) => ((((to - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI))
+    const sweep = turn(angle(start), angle(second))
+    const toPlace = turn(angle(start), angle(place))
+    // Only the angle under 180° can be said; the other way round is left out.
+    const inside = sweep <= Math.PI ? toPlace <= sweep + 1e-9 : toPlace >= sweep - 1e-9
+    if (!inside) return null
+    const measured = (Math.min(sweep, 2 * Math.PI - sweep) * 180) / Math.PI
+    const written = override.trim() === '' ? {} : { text: override.replace('<>', `${formatDimensionValue(measured, settings.precision)}°`) }
+    return createDimensionElement({ ...base, ...written, kind: 'angular', vertex, from: start, to: second, offset })
+  }
+  return null
+}
+
+interface ReadHatch {
+  /** Each boundary as a closed polyline in the hatch's own coordinates, y up. */
+  paths: PolylineVertex[][]
+  fill: string
+  pattern?: { pattern: 'lines' | 'cross'; angle: number; spacing: number; color: string }
+  /** Some edges were curves that could not be followed. */
+  partial: boolean
+}
+
+/** A HATCH's boundaries and look. Its group codes repeat, so they are walked in order. */
+function readHatch(entity: Entity, color: string): ReadHatch | null {
+  const groups = entity.groups
+  let index = groups.findIndex((group) => group.code === 91)
+  if (index < 0) return null
+  const pathCount = toNumber(groups[index].value)
+  if (!(pathCount >= 0 && pathCount <= 1000)) return null
+  index += 1
+
+  /** The value of the next group, when it has the code wanted. */
+  const take = (code: number): number | null => (groups[index]?.code === code ? toNumber(groups[index++].value) : null)
+  const need = (code: number): number => {
+    const value = take(code)
+    if (value === null) throw new Error('DXF hatch boundary is broken.')
+    return value
+  }
+
+  const paths: PolylineVertex[][] = []
+  let partial = false
+  for (let path = 0; path < pathCount; path += 1) {
+    const flags = need(92)
+    const vertices: PolylineVertex[] = []
+    let broken = false
+    if (flags & 2) {
+      const bulged = need(72) !== 0
+      need(73)
+      const count = need(93)
+      for (let at = 0; at < count; at += 1) {
+        const x = need(10)
+        const y = need(20)
+        const bulge = bulged ? take(42) : null
+        vertices.push({ x, y, ...(bulge ? { bulge } : null) })
+      }
+    } else {
+      const count = need(93)
+      for (let edge = 0; edge < count; edge += 1) {
+        const type = need(72)
+        if (type === 1) {
+          vertices.push({ x: need(10), y: need(20) })
+          need(11)
+          need(21)
+        } else if (type === 2) {
+          const center = { x: need(10), y: need(20) }
+          const radius = need(40)
+          const start = need(50)
+          const end = need(51)
+          const counter = need(73) !== 0
+          const sweep = ((((end - start) % 360) + 360) % 360) || 360
+          // A clockwise edge has its angles measured the other way.
+          const way = counter ? 1 : -1
+          const on = (degrees: number) => ({
+            x: center.x + radius * Math.cos((degrees * way * Math.PI) / 180),
+            y: center.y + radius * Math.sin((degrees * way * Math.PI) / 180),
+          })
+          const bulge = way * Math.tan((sweep * Math.PI) / 180 / 8)
+          vertices.push({ ...on(start), bulge }, { ...on(start + sweep / 2), bulge })
+        } else {
+          // Elliptic and spline edges have codes of their own; give the whole path up.
+          broken = true
+          while (index < groups.length && groups[index].code !== 92 && groups[index].code !== 97) index += 1
+          break
+        }
+      }
+    }
+    // The entities the boundary was made from.
+    const sources = take(97) ?? 0
+    for (let source = 0; source < sources; source += 1) if (groups[index]?.code === 330) index += 1
+    if (broken) partial = true
+    else if (vertices.length >= 2) paths.push(vertices)
+  }
+
+  const solid = numberOf(entity, 70, 0) === 1
+  if (solid) return { paths, partial, fill: color }
+
+  // The pattern lines: their angle and how far apart they are.
+  const rest = groups.slice(index)
+  const valuesOf = (code: number) => rest.filter((group) => group.code === code).map((group) => toNumber(group.value))
+  const angles = valuesOf(53)
+  const offsetX = valuesOf(45)
+  const offsetY = valuesOf(46)
+  const scale = valuesOf(41)[0] ?? 1
+  const angle = angles[0] ?? (valuesOf(52)[0] ?? 0) + 45
+  const radians = (angle * Math.PI) / 180
+  const spacing =
+    offsetX.length && offsetY.length
+      ? Math.abs(-Math.sin(radians) * offsetX[0] + Math.cos(radians) * offsetY[0])
+      : 3.175 * (scale > 0 ? scale : 1)
+  if (!(spacing > 0)) return { paths, partial, fill: 'none' }
+  const crossed = angles.length > 1 && angles.some((other) => Math.abs((((other - angle) % 180) + 180) % 180 - 90) < 1)
+  // Counterclockwise in DXF, clockwise on the canvas.
+  return { paths, partial, fill: 'none', pattern: { pattern: crossed ? 'cross' : 'lines', angle: -angle + 0, spacing, color } }
 }

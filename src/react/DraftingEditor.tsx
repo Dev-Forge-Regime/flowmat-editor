@@ -117,6 +117,7 @@ const DEFAULT_LABELS = {
   'date-field': 'Date',
   'cut-off': 'The drawing does not fit the sheet at this scale.',
   'not-read': 'Not read',
+  approximated: 'Approximated',
   'open-failed': 'Could not open the file',
   'line-type': 'Line type',
   'line-width': 'Line width (mm)',
@@ -129,7 +130,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -329,14 +330,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     try {
       // Before reading it all into memory: a byte is at least a third of a character.
       if (file.size > 90_000_000) throw new Error('The file is too large.')
-      const { document: read, skipped } = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
+      const { document: read, skipped, approximated } = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
       finish()
       setSelection([])
       commit(read)
       const { bounds } = toSvgFragment(read.elements, { layers: read.layers, blocks: read.blocks })
       if (bounds) view.setCamera(fitCamera(bounds, width, height))
-      const left = Object.entries(skipped).map(([type, count]) => `${type} × ${count}`)
-      setNotice(left.length > 0 ? `${text['not-read']}: ${left.join(', ')}` : null)
+      const counted = (label: string, counts: Record<string, number>) => {
+        const list = Object.entries(counts).map(([type, count]) => `${type} × ${count}`)
+        return list.length > 0 ? `${label}: ${list.join(', ')}` : ''
+      }
+      setNotice([counted(text['not-read'], skipped), counted(text.approximated, approximated)].filter(Boolean).join('  ·  ') || null)
     } catch (error) {
       setNotice(`${text['open-failed']}: ${error instanceof Error ? error.message : String(error)}`)
     }

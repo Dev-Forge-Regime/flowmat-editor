@@ -55,6 +55,8 @@
   fields show only when they apply. `pickElement` picks a block by what it draws.
 - `insert.mirrored`: MIRROR now flips a block; DXF import reads mirrored inserts. `fromDxf` also returns `blockBytes`.
 - Fix: whether blocks nest too deep no longer depends on their order.
+- DXF import reads dimensions and hatches, and splines and partial ellipses as polylines (`approximated`). Hatch lines
+  are wider where they stand far apart.
 - Large drawings: `DraftingEditor` draws only what is near the view and moves the painted picture during gestures;
   picking and snapping pass over far elements (`getPaintExtent`, `getSnapExtent`). `SvgEditorSurface` takes `cull`.
 - Dark screens: `DraftingEditor theme`, and the `--flowmat-*` colour variables on screen. Stored colours and exports are
