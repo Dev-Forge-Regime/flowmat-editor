@@ -171,7 +171,13 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     }
     case 'text':
       if (mirrored && rotation > 90 && rotation < 270) rotation = (rotation + 180) % 360
-      return { ...element, ...box, rotation, style: { ...element.style, fontSize: element.style.fontSize * scale } }
+      return {
+        ...element,
+        ...box,
+        rotation,
+        ...(element.wrapWidth === undefined ? null : { wrapWidth: element.wrapWidth * scale }),
+        style: { ...element.style, fontSize: element.style.fontSize * scale },
+      }
     case 'polygon':
     case 'freehand':
       return { ...element, ...box, rotation, points: element.points.map(local) }

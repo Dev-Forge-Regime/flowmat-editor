@@ -1,3 +1,4 @@
+import { estimateTextWidth, isTextBlock } from '../../elements/TextLayout'
 import { unionBoxes, type Box2 } from '../../geometry/Box2'
 import { getPolylineSegments, pointOnArc } from '../../geometry/Arc'
 import { getDimensionGeometry } from '../../geometry/Dimension'
@@ -234,6 +235,9 @@ function toDrawableElement(element: EditorElement): EditorElement {
         ...element,
         ...base,
         text: asString(element.text, ''),
+        wrapWidth: length(element.wrapWidth) || undefined,
+        lineSpacing: length(element.lineSpacing) || undefined,
+        align: element.align === 'center' || element.align === 'right' ? element.align : undefined,
         style: {
           color: asString(element.style.color, DEFAULT_TEXT_STYLE.color),
           fontFamily: asString(element.style.fontFamily, DEFAULT_TEXT_STYLE.fontFamily),
@@ -345,10 +349,9 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
     case 'text': {
       if (element.text.trim() === '') return null
       const { fontSize } = element.style
-      return around(
-        corners(0, 0, Math.max(element.width, estimateTextWidth(element.text, fontSize)), Math.max(element.height, fontSize * 1.3)),
-        0,
-      )
+      // A text laid out in lines has a box that holds it; a single line may run past the box it was given.
+      const wide = isTextBlock(element) ? element.width : Math.max(element.width, estimateTextWidth(element.text, fontSize))
+      return around(corners(0, 0, wide, Math.max(element.height, fontSize * 1.3)), 0)
     }
     case 'dimension': {
       const { line, arc, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
@@ -389,11 +392,4 @@ function arrowCorners(tip: Vec2, from: Vec2, strokeWidth: number): Vec2[] {
     { x: tip.x - ux * behind - uy * side, y: tip.y - uy * behind + ux * side },
     { x: tip.x - ux * behind + uy * side, y: tip.y - uy * behind - ux * side },
   ]
-}
-
-/** No DOM to measure with: wide (East Asian, emoji) characters count one em, the rest 0.65. */
-function estimateTextWidth(text: string, fontSize: number): number {
-  let ems = 0
-  for (const char of text) ems += char.codePointAt(0)! >= 0x1100 ? 1 : 0.65
-  return ems * fontSize
 }

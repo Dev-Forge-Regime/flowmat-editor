@@ -5,9 +5,10 @@ import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
 import { getDimensionGeometry, getDimensionLine } from '../geometry/Dimension'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
+import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
 import { getBlockById, getInsertionPoint, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
-import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement } from '../model/EditorElement'
+import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
 
@@ -149,6 +150,22 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     out.point(at).pair(40, height).pair(1, text(value)).pair(50, rotation).pair(7, 'Standard')
     if (centred) out.pair(72, 1).point(at, 11)
     out.pair(100, 'AcDbText')
+  }
+
+  /** Lines of text as one MTEXT, which breaks them at its width itself. */
+  function writeTextBlock(target: Target, element: TextElement) {
+    const { x } = layoutText(element)
+    // Placed by the top of its first capitals.
+    const at = toCanvasPoint(element)({ x, y: element.style.fontSize * CAP_TOP })
+    const out = head(target, 'MTEXT', lookOf(element, element.style.color, 'CONTINUOUS', undefined), 'AcDbMText')
+    out.point(at).pair(40, element.style.fontSize * CAP_HEIGHT).pair(41, element.wrapWidth ?? 0)
+    out.pair(71, { left: 1, center: 2, right: 3 }[element.align ?? 'left'])
+    const whole = element.text.split('\n').map((line) => mtext(line).replace(/\^/g, '^ ')).join('\\P')
+    // A long text is given in pieces of 250, the last under its own code.
+    const pieces = whole.match(/[\s\S]{1,250}/g) ?? ['']
+    for (const piece of pieces.slice(0, -1)) out.pair(3, piece)
+    out.pair(1, pieces[pieces.length - 1]).pair(7, 'Standard').pair(50, -element.rotation)
+    out.pair(73, 1).pair(44, element.lineSpacing ?? 1)
   }
 
   function writeOutline(target: Target, look: Look, points: readonly PolylineVertex[], closed: boolean, id?: string) {
@@ -345,6 +362,10 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       switch (element.type) {
         case 'text': {
           if (element.text.trim() === '') break
+          if (isTextBlock(element)) {
+            writeTextBlock(target, element)
+            break
+          }
           const at = toCanvasPoint(element)({ x: 0, y: element.style.fontSize })
           writeText(target, lookOf(element, element.style.color, 'CONTINUOUS', undefined), at, element.style.fontSize * CAP_HEIGHT, element.text, -element.rotation)
           break

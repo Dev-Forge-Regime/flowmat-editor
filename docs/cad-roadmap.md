@@ -31,8 +31,8 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | SPLINE | 없음 | 드묾 | M | 뒤 | |
 | XLINE, RAY, POINT | 없음 | 배치 | S | 뒤 | |
 | HATCH | 일부 | 배치 | M | 2 | 닫힌 도형의 평행선·격자선. 경계를 골라 채우지 않는다 |
-| TEXT | 일부 | 공정·배치 | S | 2 | 한 줄만 |
-| MTEXT, TABLE | 없음 | 공정·배치 | M | 3 | |
+| TEXT | 일부 | 공정·배치 | S | 2 | 한 줄 |
+| MTEXT, TABLE | 일부 | 공정·배치 | M | 3 | 여러 줄 문자(폭, 정렬, 줄 간격). TABLE은 없다 |
 | SKETCH | 있음 | 공정 | - | - | 자유 곡선 |
 
 ### 고치기
@@ -309,7 +309,8 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 
 ## 저장이 늘어나는 기능의 설계: LEADER, MTEXT, 따라가는 치수, ATTDEF (구현 전)
 
-2026-12-23에 쓴 설계다. 구현하지 않았다. AutoCAD 도움말은 접속하지 못해 대조하지 않았다.
+2026-12-23에 쓴 설계다. 관제탑이 채택했고 순서는 MTEXT → ATTDEF → LEADER → 따라가는 치수다. MTEXT는 구현했고 나머지는
+아직이다. AutoCAD 도움말은 접속하지 못해 직접 대조하지 않았다.
 
 ### 옛 판이 읽을 때의 규칙 (지금 코드 기준)
 
@@ -323,7 +324,7 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 | 기능 | 요소·필드 | 형 | 판 | 옛 판(2)이 읽으면 |
 |---|---|---|---|---|
 | LEADER | 새 종류 `leader` | `points: {x, y}[]`(2개 이상, 첫 점이 화살표 끝), `text?: 문자열`(줄 바꿈 허용), `arrow?: 'arrow'\|'none'`, `style`은 치수 스타일과 같음 | 3 | 문서를 거절 |
-| MTEXT | 새 종류 없이 `text` 확장 | `text`에 `\n` 허용, `wrapWidth?: 0보다 큰 수`, `lineSpacing?: 0보다 큰 배수`, `align?: 'left'\|'center'\|'right'` | 2 | 열린다. 한 줄로 그리고 필드는 보존 |
+| MTEXT | 일부 | `text`에 `\n` 허용, `wrapWidth?: 0보다 큰 수`, `lineSpacing?: 0보다 큰 배수`, `align?: 'left'\|'center'\|'right'` | 2 | 여러 줄 문자(폭, 정렬, 줄 간격). TABLE은 없다 |
 | 따라가는 치수 | `dimension.anchors?` | `{from?, to?, vertex?}`, 각 값 `{elementId: 문자열, grip: 문자열}`. `grip`은 손잡이 이름(`vertex-1`, `corner-2`, `quadrant-0`, `move-0`) | 2 | 열린다. 따라가지 않고 필드는 보존 |
 | ATTDEF | 블록 정의의 `attributeDefinitions?` | `{tag: 비지 않은 문자열, prompt?, default?: 문자열, at: {x, y}(블록 좌표), fontSize: 0보다 큼, rotation?: 도, visible: 참·거짓}[]` | 2 | 열린다. 정의 글은 안 보이고 필드는 보존. 값(`insert.attributes`)은 지금도 읽음 |
 
@@ -342,13 +343,32 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 
 ### FlowMat에서 바꿀 곳
 
+FlowMat `dev`의 서버와 변환기를 읽고 고친 것이다(관제탑 확인).
+
 | 곳 | LEADER | MTEXT | 따라가는 치수 | ATTDEF |
 |---|---|---|---|---|
-| 서버 `element_type` | `leader` 추가 | 그대로 | 그대로 | 그대로 |
-| 서버 `schemaVersion` | 3 허용 | 그대로 | 그대로 | 그대로 |
-| 서버 요소 필드(`EditorElementRequest`와 저장) | `points`(치수·폴리라인과 같은 JSON), `text`, `arrow`, `style` | `wrapWidth`, `lineSpacing`, `align`. 글 칸이 줄 바꿈과 긴 글을 받는지 확인 | `anchors`(JSON) | 문서의 `blocks`를 통째로 저장하면 그대로. 2MiB 한도에 포함 |
-| `editorDocumentBackendAdapter` | 새 종류와 필드를 옮김 | 필드 세 개를 옮김 | `anchors`를 옮김. 요소 복제·삭제 때 `elementId`가 서버 id로 바뀌면 함께 바꿈 | 바꿀 것 없음(블록 그대로) |
-| 도면 화면 | 단추·명령 이름 | 여러 줄 입력칸 | 공정 상자(`references`)에는 붙지 않음 | 속성 값 입력(지금 `BlockPanel`) |
+| 서버 `element_type` | `leader` 추가. DB의 `element_type` 검사를 넓히는 **마이그레이션**이 필요하다(V170과 같은 방식) | 그대로 | 그대로 | 그대로 |
+| 서버 `schemaVersion` | 지금은 1·2만 받고 3은 거절한다. 서버가 먼저 `dev`에 들어간 뒤 화면에서 쓴다 | 그대로 | 그대로 | 그대로 |
+| 서버 요소 필드 | `points`, `text`, `arrow`, `style` | 바꾸지 않아도 `extra`에 보관해 돌려준다. 값 검사만 더한다 | 왼쪽과 같다 | 문서의 `blocks`를 통째로 저장하면 그대로. 2MiB 한도에 포함 |
+| `editorDocumentBackendAdapter` | 새 종류와 필드를 옮김 | `GEOMETRY_KEYS`의 `text`에 `wrapWidth`, `lineSpacing`, `align` | `GEOMETRY_KEYS`의 `dimension`에 `anchors` | 바꿀 것 없음 |
+| 도면 화면 | 단추·명령 이름 | 편집기가 입력칸을 가진다 | 요소 id를 바꿀 때 `anchors`의 `elementId`도 바꾼다(아래). 공정 상자(`references`)에는 붙지 않음 | 속성 값 입력(지금 `BlockPanel`) |
 | 함께 편집(ADR-042, 요소 단위) | 요소 하나 | 요소 하나 | 도형을 옮기면 치수 요소도 함께 바뀌어 두 요소를 저장 | 문서 수준 |
 
-먼저 할 순서는 MTEXT(가장 작고 판을 안 올림) → ATTDEF → LEADER(판 3) → 따라가는 치수(가장 큼)를 권한다.
+- 문서 하나의 `extra`는 도면층 등과 합쳐 256KB까지다. 그래서 MTEXT 세 필드와 `anchors`는 `extra`가 아니라 `geometry`로
+  옮긴다.
+- 두 사람이 같은 번호의 요소를 만들면 도면 화면이 내 요소의 id를 바꾼다. 따라가는 치수를 만들 때 편집기가 "한 id를
+  가리키는 곳을 모두 바꾸는" 함수를 함께 내보낸다.
+- 앞으로 더할 요소 종류로 이 로드맵에 확정된 것은 `leader` 하나다. 마이그레이션에 넣을 다른 이름은 없다.
+
+순서는 MTEXT → ATTDEF → LEADER(판 3) → 따라가는 치수다.
+
+## 검색 요약으로 확인한 AutoCAD 동작 (2026-12-23, 관제탑)
+
+Autodesk 도움말은 열리지 않아 검색 결과의 요약으로 확인했다.
+
+- DIMCONTINUE: 마지막에 만든 선형·각도·세로좌표 치수에서 잇고, 이번 작업에서 만든 것이 없으면 기준을 고르게 한다. 안내 중
+  Enter를 누르면 다른 기준을 고른다. **우리와 다른 점:** 고른 것이 없으면 문서의 마지막 치수를 쓰고, Enter는 끝낸다.
+- DIMBASELINE: 간격은 치수 스타일의 DIMDLI. 기준을 직접 고르면 누른 곳에서 가까운 치수보조선이 원점이다. **우리와 다른
+  점:** 원점은 늘 첫 점이고 간격은 글자 높이의 1.5배다.
+- HATCH 틈 허용(HPGAPTOL): 기본 0. 우리는 틈 허용이 없어 기본과 같다. 열린 끝의 빨간 원은 ARES 도움말에서 본 것이다.
+- 줄임말 MA = MATCHPROP은 확인했다. DCO, DBA, AL은 확인하지 못했다.

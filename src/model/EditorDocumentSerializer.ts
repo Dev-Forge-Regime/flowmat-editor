@@ -242,8 +242,15 @@ function readElement(value: unknown): EditorElement {
       }
       return { ...base, type, points, style: readLineStyle(record, 'style') }
     }
-    case 'text':
+    case 'text': {
+      for (const key of ['wrapWidth', 'lineSpacing']) {
+        if (record[key] !== undefined && !(readNumber(record, key) > 0)) throw new Error(`${key} must be positive.`)
+      }
+      if (record.align !== undefined && !['left', 'center', 'right'].includes(record.align as string)) {
+        throw new Error(`Unsupported text align: ${String(record.align)}`)
+      }
       return { ...base, type, text: readString(record, 'text'), style: readTextStyle(record, 'style') }
+    }
     case 'dimension': {
       const kind = readDimensionKind(record)
       return {

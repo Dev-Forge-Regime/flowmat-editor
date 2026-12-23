@@ -2,6 +2,7 @@ import { getElementPath } from '../edit/Path'
 import { arcFromBulge, type Arc, type PolylineVertex } from '../geometry/Arc'
 import { getDimensionGeometry } from '../geometry/Dimension'
 import { toCanvasPoint } from '../geometry/Placement'
+import { isTextBlock, layoutText } from '../elements/TextLayout'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement } from '../model/EditorElement'
 import { explodeInserts } from '../model/Block'
@@ -139,11 +140,15 @@ function writeElement(out: Writer, element: Exclude<EditorElement, { type: 'grou
   if (element.type === 'text') {
     if (element.text.trim() === '') return
     const look = { layer, color: colorIndex(element.style.color), lineType: 'CONTINUOUS' }
-    head(out, 'TEXT', look)
-      .point(place({ x: 0, y: element.style.fontSize }))
-      .pair(40, element.style.fontSize * CAP_HEIGHT)
-      .pair(1, text(element.text))
-      .pair(50, -element.rotation)
+    // R12 has no text in lines: each line is a text of its own.
+    const block = isTextBlock(element) ? layoutText(element) : null
+    const lines = block ? block.lines : [element.text]
+    lines.forEach((line, index) => {
+      if (line.trim() === '') return
+      const at = place({ x: block?.x ?? 0, y: element.style.fontSize + index * (block?.lineHeight ?? 0) })
+      head(out, 'TEXT', look).point(at).pair(40, element.style.fontSize * CAP_HEIGHT).pair(1, text(line)).pair(50, -element.rotation)
+      if (block && block.anchor !== 'start') out.pair(72, block.anchor === 'middle' ? 1 : 2).point(at, 11)
+    })
     return
   }
 

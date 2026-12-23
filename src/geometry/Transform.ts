@@ -45,9 +45,17 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
   switch (element.type) {
     case 'rectangle':
     case 'ellipse':
-    case 'text':
     case 'group':
       return { ...element, x: nextBox.x, y: nextBox.y, width: nextBox.width, height: nextBox.height } as T
+    case 'text':
+      return {
+        ...element,
+        x: nextBox.x,
+        y: nextBox.y,
+        width: nextBox.width,
+        height: nextBox.height,
+        ...(element.wrapWidth === undefined ? null : { wrapWidth: element.wrapWidth * widthScale }),
+      } as T
     case 'polygon':
       return {
         ...element,

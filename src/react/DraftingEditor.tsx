@@ -2,7 +2,7 @@ import { useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, typ
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
-import { parseLength } from '../input/PointInput'
+import { parseLength, parsePointInput } from '../input/PointInput'
 import { deleteElements, insertElement, type EditorDocument } from '../model/EditorDocument'
 import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorGroupOperations'
 import { applyLayers, setLineStyle } from '../model/EditorLayer'
@@ -37,6 +37,9 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { TextFields, type TextValues } from './TextFields'
+import { fitTextBox } from '../elements/TextLayout'
+import { createTextElement } from '../elements/TextElement'
 import { findBoundary } from '../edit/Boundary'
 import { createPolylineElement } from '../elements/PolylineElement'
 import type { Hatch } from '../model/EditorElement'
@@ -64,6 +67,15 @@ const DEFAULT_LABELS = {
   polygon: 'Polygon',
   rectangle: 'Rectangle',
   text: 'Text',
+  mtext: 'Multiline text',
+  'text-lines': 'Words',
+  'text-width': 'Width',
+  'line-spacing': 'Line spacing',
+  'align-text': 'Alignment',
+  'align-left': 'Left',
+  'align-center': 'Centre',
+  'align-right': 'Right',
+  'apply-text': 'Apply',
   move: 'Move',
   copy: 'Copy',
   rotate: 'Rotate',
@@ -184,13 +196,13 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
 ]
@@ -202,7 +214,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}`, string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -243,6 +255,9 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'second-line': 'Second line',
   start: 'Start point',
   next: 'Next point (Escape to finish)',
+  'text-corner': 'First corner of the text',
+  'text-across': 'Opposite corner: how wide the lines may be',
+  'text-words': 'Type the words; Ctrl+Enter takes them, Escape drops them',
   'pick-inside': 'Click inside the area to hatch (Enter to finish)',
   'next-measure': 'Next point to measure to (Enter to finish)',
   grip: 'Drag or click to place it, or type a point (Escape leaves it)',
@@ -371,6 +386,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** What `hatch-area` hatches with, and where the last pick found its outline open. */
   const areaHatch = useRef<Hatch | null>(null)
   const [openEnds, setOpenEnds] = useState<readonly Vec2[]>([])
+  /** MTEXT: the corners of the box as they are given. */
+  const [textBox, setTextBox] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
   const typedSinceEnter = useRef(false)
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
@@ -610,6 +627,38 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setNotice(found.islands ? text['boundary-islands'] : null)
   }
 
+  /** MTEXT's corners: the first, then the opposite one. */
+  function textCorner(point: Vec2) {
+    if (!textBox || textBox.done) setTextBox({ from: point, to: point, done: false })
+    else if (point.x !== textBox.from.x) setTextBox({ ...textBox, to: point, done: true })
+  }
+
+  function addTextBlock(values: TextValues) {
+    if (!textBox) return
+    const { id, sequence } = newId('shape')
+    const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
+    const x = Math.min(textBox.from.x, textBox.to.x)
+    const y = Math.min(textBox.from.y, textBox.to.y)
+    const fontSize = parseLength(textSize, document.units) ?? 14
+    const made = createTextElement({ id, order, x, y, width: 0, height: 0, text: values.text, style: { fontSize: fontSize > 0 ? fontSize : 14 } })
+    addElement(fitTextBox({ ...made, ...values }), sequence)
+    setTextBox(null)
+  }
+
+  /** New words or a new setting for a text that is there. */
+  function changeText(id: ElementId, values: TextValues) {
+    const doc = history.current.current
+    const elements = doc.elements.map((element) => {
+      if (element.id !== id || element.type !== 'text') return element
+      const same = (['text', 'wrapWidth', 'lineSpacing', 'align'] as const).every((key) => element[key] === values[key])
+      if (same) return element
+      const next = { ...element, ...values }
+      for (const key of ['wrapWidth', 'lineSpacing', 'align'] as const) if (next[key] === undefined) delete next[key]
+      return fitTextBox(next)
+    })
+    if (elements.some((element, index) => element !== doc.elements[index])) commit({ ...doc, elements })
+  }
+
   /** The visible, unlocked elements: what can be picked. */
   const pickable = () => applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
 
@@ -661,6 +710,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     }
     chain.cancel()
     setOpenEnds([])
+    setTextBox(null)
     // A polyline being drawn is kept.
     draw.finish()
     draw.cancel()
@@ -721,7 +771,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -782,7 +832,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       else finish()
       return true
     }
-    const taken = tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
+    const corner = tool === 'mtext' ? parsePointInput(typed, { from: textBox?.from, units: document.units }) : null
+    if (corner) textCorner(corner)
+    const taken = corner !== null ? true : tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
     if (taken || !commandLine || draw.step === 'text') return taken
     const command = findCommand(typed)
     if (command) runCommand(command)
@@ -793,6 +845,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   function cancel() {
     // A held grip goes back first; the selection stays.
     if (grips.cancel()) return
+    setTextBox(null)
     setPending(null)
     setNotice(null)
     // With nothing under way, Escape leaves the command.
@@ -838,6 +891,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
     setNotice(null)
+    if (tool === 'mtext') {
+      textCorner(snapped(event.point))
+      return
+    }
     if (tool === 'hatch-area') {
       hatchAt(event.point)
       return
@@ -883,6 +940,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (tool === 'insert') setInsertAt(snapped(event.point))
     else if (tool === 'hatch-area') return
+    else if (tool === 'mtext') {
+      if (textBox && !textBox.done) setTextBox({ ...textBox, to: snapped(event.point) })
+    }
     else if (tool === 'measure') {
       if (measure && !measure.done) setMeasure({ ...measure, to: measured(event.point) })
     } else if (selecting) return
@@ -989,7 +1049,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? 'next-measure' : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
@@ -1212,6 +1272,27 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             <button type="button" onClick={() => modify.submit('n')}>{text['align-scale-no']}</button>
           </>
         )}
+        {!readOnly && tool === 'mtext' && textBox?.done && (
+          <TextFields
+            value={{ text: '', wrapWidth: Math.abs(textBox.to.x - textBox.from.x) }}
+            units={document.units}
+            labels={text}
+            autoFocus
+            onSubmit={addTextBlock}
+            onCancel={() => setTextBox(null)}
+          />
+        )}
+        {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'text' && (
+          <TextFields
+            // Made anew when the text changes from elsewhere.
+            key={JSON.stringify(chosenElements[0])}
+            value={chosenElements[0]}
+            units={document.units}
+            labels={text}
+            onSubmit={(values) => changeText(chosenElements[0].id, values)}
+            onCancel={cancel}
+          />
+        )}
         {tool === 'array-polar' && (
           <label>
             {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
@@ -1227,7 +1308,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {text.sides} <input size={3} value={sides} onChange={(event) => setSides(event.target.value)} />
           </label>
         )}
-        {tool === 'text' && (
+        {(tool === 'text' || tool === 'mtext') && (
           <label>
             {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
           </label>
@@ -1347,6 +1428,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             />
           )}
           {grips.overlay}
+          {textBox && !textBox.done && (
+            <rect className="flowmat-drafting-reference" {...boxBetween(textBox.from, textBox.to)} />
+          )}
           {openEnds.map((end) => (
             <circle
               key={`${end.x} ${end.y}`}

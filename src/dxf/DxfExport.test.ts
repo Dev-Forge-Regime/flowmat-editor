@@ -68,9 +68,11 @@ describe('toDxf', () => {
 
   it('keeps text on one line and escapes what is beyond ASCII', () => {
     const note = createTextElement({ id: id('t'), x: 0, y: 0, width: 50, height: 20, text: '벽\r\n0\r\nENDSEC 😀' })
-    const [entity, ...rest] = entities(toDxf(doc(note), { version: 'R12' }).dxf)
-    expect(rest).toEqual([])
-    expect(entity.codes[1]).toBe('\\U+BCBD 0 ENDSEC ?')
+    // Each of its lines is a TEXT, and nothing in one can end the section.
+    const found = entities(toDxf(doc(note), { version: 'R12' }).dxf)
+    expect(found.map((entity) => [entity.type, entity.codes[1]])).toEqual([
+      ['TEXT', '\\U+BCBD '], ['TEXT', '0 '], ['TEXT', 'ENDSEC ?'],
+    ])
   })
 
   it('draws dimensions as lines, arrowheads and text', () => {

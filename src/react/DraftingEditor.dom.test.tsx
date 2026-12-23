@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { createGroupElement } from '../elements/GroupElement'
+import { createTextElement } from '../elements/TextElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
@@ -414,7 +415,7 @@ describe('the command line', () => {
 
   it('leaves the words of a text alone', () => {
     const { onChange } = show()
-    type('t')
+    type('dt')
     type('0,0')
     type('line 채')
     expect(last(onChange).elements[1]).toMatchObject({ type: 'text', text: 'line 채' })
@@ -638,5 +639,55 @@ describe('keys typed in an empty input line', () => {
     act(() => void sides.dispatchEvent(event))
     expect(event.defaultPrevented).toBe(false)
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('multiline text', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const write = (element: HTMLTextAreaElement | HTMLInputElement, value: string) =>
+    act(() => {
+      const proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+      Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(element, value)
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const area = () => host.querySelector('textarea')
+  const inArea = (name: string, extra: KeyboardEventInit = {}) =>
+    act(() => void area()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })))
+
+  it('takes two corners and the words, and Ctrl+Enter', () => {
+    const { onChange } = show()
+    click(button('Multiline text')!)
+    point(300, 300)
+    point(500, 360)
+    expect(said()).toContain('Ctrl+Enter')
+    write(area()!, 'one\ntwo')
+    inArea('Enter')
+    expect(onChange).not.toHaveBeenCalled()
+    inArea('Enter', { ctrlKey: true })
+    expect(last(onChange).elements[1]).toMatchObject({ type: 'text', text: 'one\ntwo', x: 300, y: 300, wrapWidth: 200 })
+    expect(area()).toBeNull()
+  })
+
+  it('drops them on Escape', () => {
+    const { onChange } = show()
+    click(button('Multiline text')!)
+    point(300, 300)
+    point(500, 360)
+    write(area()!, 'x')
+    inArea('Escape')
+    expect(area()).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('edits a selected text, and changes nothing when nothing differs', () => {
+    const words = createTextElement({ id: toElementId('w'), x: 300, y: 300, width: 40, height: 18, text: 'old' })
+    const { onChange } = show({ document: { ...drawing, elements: [words] } })
+    point(310, 310)
+    click(button('Apply')!)
+    expect(onChange).not.toHaveBeenCalled()
+    write(area()!, 'new\nlines')
+    click(button('Apply')!)
+    expect(last(onChange).elements[0]).toMatchObject({ text: 'new\nlines', x: 300, y: 300 })
+    expect(last(onChange).elements[0]).not.toHaveProperty('wrapWidth')
   })
 })

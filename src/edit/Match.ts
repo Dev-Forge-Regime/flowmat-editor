@@ -56,6 +56,7 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
       const factor = (style.fontSize as number) / was
       next.width *= factor
       next.height *= factor
+      if (next.type === 'text' && next.wrapWidth !== undefined) next.wrapWidth *= factor
     }
   }
   next.style = style as never
