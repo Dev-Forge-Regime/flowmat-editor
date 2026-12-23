@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tables: rows and columns in and out, cells merged and split.
 - `DraftingEditor` makes tables (`TABLE`, `TB`), writes their cells, and pastes and copies spreadsheet cells.
 - New element type `table`: `createTableElement`, `fitTableRows`, `explodeTable`, DXF as a block. A document that holds
   one is written with `schemaVersion` 5. Code that switches over every element type has to handle it.

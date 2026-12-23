@@ -2,19 +2,39 @@ import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type
 import type { TableElement } from '../model/EditorElement'
 import { tableCellAt, type CellPlace } from '../model/Table'
 
-export type TableLabel = 'table-cell' | 'table-row' | 'table-column' | 'apply-text'
+export type TableLabel = 'table-cell' | 'table-row' | 'table-column' | 'apply-text' | TableAction
+
+export type TableAction =
+  | 'row-above' | 'row-below' | 'column-left' | 'column-right' | 'delete-row' | 'delete-column' | 'merge-cells' | 'split-cell'
+const ACTIONS: readonly TableAction[] = [
+  'row-above', 'row-below', 'column-left', 'column-right', 'delete-row', 'delete-column', 'merge-cells', 'split-cell',
+]
+
+/** Whether a paste is cells of a spreadsheet rather than words: tabs, or lines of what it also gives as a table. */
+export function isCells(data: Pick<DataTransfer, 'getData'>): boolean {
+  const text = data.getData('text/plain')
+  // The HTML only says what the text is; the cells are read from the text.
+  return text.includes('\t') || (/\n./.test(text) && /<table[\s>]/i.test(data.getData('text/html')))
+}
 
 interface Props {
   element: TableElement
   place: CellPlace
   labels: Record<TableLabel, string>
-  autoFocus?: boolean
+  /** Takes the focus each time this is another number. */
+  focus?: number
+  /** Ctrl+Z or Y with nothing typed here: the drawing's undo or redo. */
+  onHistory: (redo: boolean) => void
   /** Takes the words for the place; false when they cannot be taken. */
   onText: (place: CellPlace, text: string) => boolean
   onPlace: (place: CellPlace) => void
   /** Cells pasted from a spreadsheet, from the place on. */
   onPaste: (place: CellPlace, text: string) => void
   onDone: () => void
+  /** The other end of a range chosen for merging. */
+  onRange: (place: CellPlace) => void
+  range?: CellPlace
+  onAction: (action: TableAction) => void
 }
 
 /** The place `by` rows or columns on, stepping over what a merged cell covers; the same one at an edge. */
@@ -35,42 +55,53 @@ function step(element: TableElement, place: CellPlace, rows: number, columns: nu
  * Ctrl or Cmd with an arrow goes that way, Escape leaves the cell as it was. Typing changes only this field; the drawing
  * changes, as one step to undo, when the cell is left.
  */
-export function TableFields({ element, place, labels, autoFocus, onText, onPlace, onPaste, onDone }: Props) {
+export function TableFields({ element, place, labels, focus, onHistory, onText, onPlace, onPaste, onDone, onRange, range, onAction }: Props) {
   const held = tableCellAt(element, place)?.text ?? ''
   // The field stays the same element from cell to cell, so that no key typed on the way is lost.
   const shown = `${place.row} ${place.col} ${held}`
-  const [field, setField] = useState({ shown, text: held })
-  if (field.shown !== shown) setField({ shown, text: held })
-  const text = field.shown === shown ? field.text : held
-  const setText = (next: string) => setField({ shown, text: next })
   // What was typed and not yet taken, with the cell it was typed for.
   const typed = useRef<{ place: CellPlace; value: string; held: string } | null>(null)
+  // What is shown is what leaving would take: words typed here stay, even if the cell changes from elsewhere meanwhile.
+  const own = typed.current && typed.current.place.row === place.row && typed.current.place.col === place.col ? typed.current.value : held
+  const [field, setField] = useState({ shown, text: held })
+  if (field.shown !== shown) setField({ shown, text: own })
+  const text = field.shown === shown ? field.text : own
+  const setText = (next: string) => setField({ shown, text: next })
   const latest = useRef(onText)
   latest.current = onText
   const area = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    if (!autoFocus) return
+    if (focus === undefined) return
     const timer = window.setTimeout(() => area.current?.focus())
     return () => window.clearTimeout(timer)
-  }, [autoFocus, place.row, place.col])
+  }, [focus])
 
   const type = (value: string) => {
     typed.current = { place, value, held }
     setText(value)
   }
 
-  function take() {
+  /** False when the words cannot be taken; they stay typed. */
+  function take(): boolean {
     const pending = typed.current
+    if (pending && pending.value !== pending.held && !latest.current(pending.place, pending.value)) return false
     typed.current = null
-    if (pending && pending.value !== pending.held && !latest.current(pending.place, pending.value)) setText(pending.held)
+    return true
   }
 
-  // Leaving a cell by any way, a click elsewhere in the drawing too, takes what was typed for it.
-  useLayoutEffect(() => take, [place.row, place.col])
+  // Leaving a cell by any way, a click elsewhere in the drawing too, takes what was typed for it; when it cannot be
+  // taken, the cell is gone back to.
+  useLayoutEffect(
+    () => () => {
+      const pending = typed.current
+      if (!take() && pending) onPlace(pending.place)
+    },
+    [place.row, place.col],
+  )
 
   function go(rows: number, columns: number) {
-    take()
+    if (!take()) return
     onPlace(step(element, place, rows, columns))
   }
 
@@ -78,7 +109,18 @@ export function TableFields({ element, place, labels, autoFocus, onText, onPlace
     // Enter and Tab that end a syllable being composed, as in Korean, are the input method's.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     const arrow = event.ctrlKey || event.metaKey ? { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key] : undefined
-    if (event.key === 'Escape') {
+    if (arrow && event.shiftKey) {
+      // Ctrl or Cmd with Shift and an arrow reaches out a range to merge.
+      onRange(step(element, range ?? place, arrow[0], arrow[1]))
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    const undo = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)
+    if (undo && (!typed.current || typed.current.value === typed.current.held)) {
+      typed.current = null
+      onHistory(event.key.toLowerCase() === 'y' || event.shiftKey)
+    } else if (event.key === 'Escape') {
       typed.current = null
       setText(held)
       onDone()
@@ -95,9 +137,9 @@ export function TableFields({ element, place, labels, autoFocus, onText, onPlace
   }
 
   function pasted(event: ClipboardEvent) {
-    const found = event.clipboardData.getData('text/plain')
     // Words go into the field as usual; cells of a spreadsheet go into the table.
-    if (!found.includes('\t')) return
+    if (!isCells(event.clipboardData)) return
+    const found = event.clipboardData.getData('text/plain')
     event.preventDefault()
     event.stopPropagation()
     typed.current = null
@@ -107,8 +149,7 @@ export function TableFields({ element, place, labels, autoFocus, onText, onPlace
   const at = (field: 'row' | 'col', value: string) => {
     const count = field === 'row' ? element.rows.length : element.columns.length
     const index = Math.min(count, Math.max(1, Math.round(Number(value)) || 1)) - 1
-    take()
-    onPlace({ ...place, [field]: index })
+    if (take()) onPlace({ ...place, [field]: index })
   }
 
   return (
@@ -129,12 +170,16 @@ export function TableFields({ element, place, labels, autoFocus, onText, onPlace
           cols={24}
           value={text}
           onChange={(event) => type(event.target.value)}
-          onBlur={take}
+          onBlur={() => take()}
           onKeyDown={keyDown}
           onPaste={pasted}
         />
       </label>
-      <button type="button" onClick={take}>{labels['apply-text']}</button>
+      <button type="button" onClick={() => take()}>{labels['apply-text']}</button>
+      {ACTIONS.map((action) => (
+        // What was typed is taken first; nothing is done to the table while it cannot be.
+        <button key={action} type="button" onClick={() => take() && onAction(action)}>{labels[action]}</button>
+      ))}
     </span>
   )
 }

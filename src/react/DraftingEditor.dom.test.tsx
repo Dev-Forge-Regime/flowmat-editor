@@ -1243,10 +1243,10 @@ describe('TABLE', () => {
     })
   const press = (name: string, extra: KeyboardEventInit = {}) =>
     act(() => void field().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })))
-  const paste = (target: Element, text: string) =>
+  const paste = (target: Element, text: string, html = '') =>
     act(() => {
       const event = new Event('paste', { bubbles: true, cancelable: true })
-      Object.defineProperty(event, 'clipboardData', { value: { getData: (kind: string) => (kind === 'text/plain' ? text : ''), setData() {} } })
+      Object.defineProperty(event, 'clipboardData', { value: { getData: (kind: string) => (kind === 'text/plain' ? text : kind === 'text/html' ? html : ''), setData() {} } })
       target.dispatchEvent(event)
     })
   const word = (table: TableElement, row: number, col: number) => table.cells.find((cell) => cell.row === row && cell.col === col)?.text
@@ -1263,6 +1263,7 @@ describe('TABLE', () => {
     // Nothing changes while typing.
     expect(onChange).toHaveBeenCalledTimes(1)
     press('Tab')
+    expect(table().cells).toEqual([{ row: 0, col: 0, text: 'first' }])
     expect(word(table(), 0, 0)).toBe('first')
     type('second')
     press('Enter', { isComposing: true })
@@ -1315,6 +1316,100 @@ describe('TABLE', () => {
       host.querySelector('.flowmat-drafting')!.dispatchEvent(event)
     })
     expect(copied['text/plain']).toBe('name\tqty\nP-101\t2')
+  })
+
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)))
+
+  it('takes the focus back when the cell being written in is clicked again', async () => {
+    held()
+    make()
+    await settle()
+    type('zero')
+    act(() => host.querySelector<HTMLElement>('.flowmat-drafting')!.focus())
+    point(110, 110)
+    await settle()
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('undoes from the field with nothing typed there, right after Tab or a paste', () => {
+    const { table } = held()
+    make()
+    type('one')
+    press('Tab')
+    press('z', { ctrlKey: true })
+    expect(word(table(), 0, 0)).toBeUndefined()
+    press('y', { ctrlKey: true })
+    expect(word(table(), 0, 0)).toBe('one')
+    paste(field(), 'a\tb')
+    press('z', { ctrlKey: true })
+    expect(word(table(), 0, 1)).toBeUndefined()
+    // With words typed, the field keeps the key.
+    type('draft')
+    press('z', { ctrlKey: true })
+    expect(word(table(), 0, 0)).toBe('one')
+    expect(field().value).toBe('draft')
+    // Not left typed: taking the editor down would otherwise take the words.
+    press('Escape')
+  })
+
+  it('takes one column of a spreadsheet as cells, told by its HTML', () => {
+    const { table } = held()
+    make()
+    paste(field(), 'x\ny\nz\n', '<html><table><tr><td>x</td></tr></table></html>')
+    expect([word(table(), 0, 0), word(table(), 1, 0), word(table(), 2, 0)]).toEqual(['x', 'y', 'z'])
+  })
+
+  it('keeps words too long for a cell in the field, and stays on the cell', () => {
+    const { table, onChange } = held()
+    make()
+    const long = 'x'.repeat(2001)
+    type(long)
+    press('Tab')
+    expect(field().value).toBe(long)
+    expect(said()).toContain('2,000')
+    point(200, 130)
+    expect(field().value).toBe(long)
+    expect(word(table(), 0, 0)).toBeUndefined()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    press('Escape')
+  })
+
+  it('shows what leaving would take, when the cell changes from elsewhere while being written in', () => {
+    let latest: EditorDocument = { ...drawing, elements: [createTableElement({ id: toElementId('t'), at: { x: 100, y: 100 }, columns: [80], rows: [30] })] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    point(140, 115)
+    type('mine')
+    const table = latest.elements[0] as TableElement
+    shown.again({ document: { ...latest, elements: [{ ...table, cells: [{ row: 0, col: 0, text: 'theirs' }] }] }, onChange })
+    point(140, 115)
+    expect(field().value).toBe('mine')
+    press('Tab')
+    expect((latest.elements[0] as TableElement).cells[0].text).toBe('mine')
+  })
+
+  it('puts rows in and out and merges a range, each one step to undo', () => {
+    const { table } = held()
+    make()
+    type('a')
+    click(button('Row below')!)
+    expect(word(table(), 0, 0)).toBe('a')
+    expect(table().rows).toHaveLength(4)
+    click(button('Delete column')!)
+    expect(table().columns).toHaveLength(2)
+    key('z', { ctrlKey: true })
+    expect(table().columns).toHaveLength(3)
+    // From the first cell, two to the right and one down.
+    point(110, 110)
+    for (const arrow of ['ArrowRight', 'ArrowDown']) press(arrow, { ctrlKey: true, shiftKey: true })
+    click(button('Merge cells')!)
+    expect(table().cells).toEqual([{ row: 0, col: 0, text: 'a', rowSpan: 2, colSpan: 2 }])
+    click(button('Split cell')!)
+    expect(table().cells).toEqual([{ row: 0, col: 0, text: 'a' }])
   })
 
   it('is not written in when its layer is locked or the editor is read-only', () => {

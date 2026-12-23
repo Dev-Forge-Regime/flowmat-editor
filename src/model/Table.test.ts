@@ -20,7 +20,7 @@ import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocu
 import type { EditorElement, TableElement, TextElement } from './EditorElement'
 import { applyLayers, createLayer } from './EditorLayer'
 import { toElementId } from './ElementId'
-import { explodeTable, fitTableRows, parseCellText, pasteCells, setCellText, tableCellAt, tablePlaceAt, tableText } from './Table'
+import { explodeTable, fitTableRows, insertInTable, mergeCells, parseCellText, pasteCells, removeFromTable, setCellText, splitCell, tableCellAt, tablePlaceAt, tableRange, tableText } from './Table'
 
 const id = toElementId
 const table = createTableElement({
@@ -207,9 +207,47 @@ describe('cells typed and pasted', () => {
     expect(pasteCells(table, { row: 499, col: 0 }, [['a'], ['b']])).toBeNull()
   })
 
+  it('stores nothing of the place it was given but the row and column', () => {
+    const given = { row: 2, col: 1, focus: 3, id: 'x' }
+    expect(tableCellAt(setCellText(table, given, 'n')!, given)).toEqual({ row: 2, col: 1, text: 'n' })
+  })
+
   it('tells which cell a point is in', () => {
     expect(tablePlaceAt(table, { x: 130, y: 50 })).toEqual({ row: 1, col: 2 })
     expect(tablePlaceAt(table, { x: 70, y: 10 })).toEqual({ row: 0, col: 0 })
     expect(tablePlaceAt(table, { x: 150, y: 10 })).toBeNull()
+  })
+})
+
+describe('rows, columns and merged cells', () => {
+  const spans = (element: TableElement) => element.cells.map((cell) => [cell.row, cell.col, cell.rowSpan ?? 1, cell.colSpan ?? 1, cell.text])
+
+  it('puts a row or column in, growing what runs across it', () => {
+    const taller = insertInTable(table, 'row', 2)!
+    expect(taller.rows).toEqual([20, 20, 20, 20])
+    expect(spans(taller)).toContainEqual([1, 2, 3, 1, '2'])
+    const wider = insertInTable(table, 'column', 0)!
+    expect(wider.columns).toEqual([60, 60, 40, 40])
+    expect(spans(wider)).toContainEqual([0, 1, 1, 3, '설비 목록'])
+    expect(insertInTable(table, 'row', 3)!.rows).toHaveLength(4)
+    expect(insertInTable({ ...table, rows: Array(500).fill(20), cells: [] }, 'row', 0)).toBeNull()
+  })
+
+  it('takes one out, a merged cell only getting smaller', () => {
+    const shorter = removeFromTable(table, 'row', 1)!
+    expect(shorter.rows).toEqual([20, 20])
+    // 'P-101' went with its row; the cell that reached below stays with its words.
+    expect(spans(shorter)).toEqual([[0, 0, 1, 3, '설비 목록'], [1, 2, 1, 1, '2']])
+    expect(spans(removeFromTable(table, 'column', 0)!)).toContainEqual([0, 0, 1, 2, '설비 목록'])
+    expect(removeFromTable({ ...table, rows: [20], cells: [] }, 'row', 0)).toBeNull()
+  })
+
+  it('merges a range with all the merged cells it touches, and takes it apart', () => {
+    expect(tableRange(table, { row: 2, col: 1 }, { row: 2, col: 2 })).toEqual({ row: 1, col: 1, rowSpan: 2, colSpan: 2 })
+    const merged = mergeCells(table, { row: 1, col: 0 }, { row: 2, col: 1 })
+    expect(spans(merged)).toEqual([[0, 0, 1, 3, '설비 목록'], [1, 2, 2, 1, '2'], [1, 0, 2, 2, 'P-101']])
+    expect(spans(splitCell(merged, { row: 2, col: 1 }))).toContainEqual([1, 0, 1, 1, 'P-101'])
+    expect(mergeCells(table, { row: 0, col: 1 }, { row: 0, col: 2 })).toBe(table)
+    expect(splitCell(table, { row: 1, col: 0 })).toBe(table)
   })
 })
