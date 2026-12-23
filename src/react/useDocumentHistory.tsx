@@ -5,9 +5,9 @@ const MOST_STEPS = 100
 
 /**
  * Undo and redo over a controlled document. Changes go through `commit`; a document that arrives from elsewhere (another
- * file, another user's edit) empties the history, so that undo cannot write over it.
+ * file, another user's edit) empties the history, so that undo cannot write over it. With `readOnly`, nothing changes.
  */
-export function useDocumentHistory(document: EditorDocument, onChange: (document: EditorDocument) => void) {
+export function useDocumentHistory(document: EditorDocument, onChange: (document: EditorDocument) => void, readOnly = false) {
   const [history, setHistory] = useState<{ past: EditorDocument[]; future: EditorDocument[] }>({ past: [], future: [] })
   // Events can arrive faster than renders, so changes build on the newest document.
   const current = useRef(document)
@@ -36,19 +36,19 @@ export function useDocumentHistory(document: EditorDocument, onChange: (document
   return {
     /** The newest document, which may be ahead of the one rendered. */
     current,
-    canUndo: history.past.length > 0,
-    canRedo: history.future.length > 0,
+    canUndo: !readOnly && history.past.length > 0,
+    canRedo: !readOnly && history.future.length > 0,
     commit(next: EditorDocument) {
-      if (next === current.current) return
+      if (readOnly || next === current.current) return
       show(next, [...steps.current.past, current.current].slice(-MOST_STEPS), [])
     },
     undo() {
       const { past, future } = steps.current
-      if (past.length > 0) show(past[past.length - 1], past.slice(0, -1), [current.current, ...future])
+      if (!readOnly && past.length > 0) show(past[past.length - 1], past.slice(0, -1), [current.current, ...future])
     },
     redo() {
       const { past, future } = steps.current
-      if (future.length > 0) show(future[0], [...past, current.current], future.slice(1))
+      if (!readOnly && future.length > 0) show(future[0], [...past, current.current], future.slice(1))
     },
   }
 }

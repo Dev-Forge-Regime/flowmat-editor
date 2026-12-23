@@ -64,8 +64,40 @@ interface DxfBlock {
   entities: Entity[]
 }
 
-/** A limit of the whole import; unlike a broken entity, it stops it. */
-class DxfLimitError extends Error {}
+/**
+ * Why a file could not be read, with a message for each as a template: `{name}` is filled from the error's `params`.
+ */
+export const DXF_ERRORS = Object.freeze({
+  'file-too-large': 'The file is too large.',
+  'too-large': 'DXF file is too large: more than {limit} characters.',
+  'too-many-entities': 'DXF drawing has more than {limit} entities.',
+  binary: 'Binary DXF is not supported; save the drawing as ASCII DXF.',
+  'not-dxf': 'Not a DXF file, or a broken one: line {line}.',
+  'cut-short': 'DXF file is cut short: it has no end.',
+  'no-sections': 'DXF file has no sections.',
+  'unnamed-section': 'DXF section has no name.',
+  'bad-number': 'DXF file has a value that is not a usable number: {value}',
+  'broken-hatch': 'DXF hatch boundary is broken.',
+})
+
+export type DxfErrorCode = keyof typeof DXF_ERRORS
+
+export function formatDxfError(template: string, params: Readonly<Record<string, string | number>>): string {
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match))
+}
+
+/** What `fromDxf` throws: tell it apart by `code`, not by the English of `message`. */
+export class DxfError extends Error {
+  readonly code: DxfErrorCode
+  readonly params: Readonly<Record<string, string | number>>
+
+  constructor(code: DxfErrorCode, params: Readonly<Record<string, string | number>> = {}) {
+    super(formatDxfError(DXF_ERRORS[code], params))
+    this.name = 'DxfError'
+    this.code = code
+    this.params = params
+  }
+}
 
 /**
  * Reads an ASCII DXF drawing: lines, circles, arcs, full ellipses, polylines, text, blocks and their inserts, layers and
@@ -74,10 +106,10 @@ class DxfLimitError extends Error {}
 export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImportResult {
   const most = { ...DEFAULT_LIMITS, ...limits }
   if (source.length > most.characters) {
-    throw new Error(`DXF file is too large: more than ${most.characters} characters.`)
+    throw new DxfError('too-large', { limit: most.characters })
   }
   if (source.startsWith('AutoCAD Binary DXF')) {
-    throw new Error('Binary DXF is not supported; save the drawing as ASCII DXF.')
+    throw new DxfError('binary')
   }
   const sections = readSections(readGroups(source))
   const skipped: Record<string, number> = {}
@@ -104,7 +136,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   const spend = (count: number) => {
     budget -= count
     if (budget < 0) {
-      throw new DxfLimitError(`DXF drawing has more than ${most.entities} entities.`)
+      throw new DxfError('too-many-entities', { limit: most.entities })
     }
   }
   /** How many elements one placing of each block draws, to hold the limit against blocks in blocks. */
@@ -119,7 +151,8 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
       try {
         made = convertEntity(entity, depth, elements.length + 1)
       } catch (error) {
-        if (error instanceof DxfLimitError) throw error
+        // A limit of the whole import; unlike a broken entity, it stops it.
+        if (error instanceof DxfError && error.code === 'too-many-entities') throw error
         skip(`${entity.type} (broken)`)
         continue
       }
@@ -418,7 +451,7 @@ function readGroups(source: string): Group[] {
   for (let index = 0; index < lines.length; index += 2) {
     const code = lines[index].trim()
     if (!/^-?\d+$/.test(code) || index + 1 >= lines.length) {
-      throw new Error(`Not a DXF file, or a broken one: line ${index + 1}.`)
+      throw new DxfError('not-dxf', { line: index + 1 })
     }
     groups.push({ code: Number(code), value: lines[index + 1] })
   }
@@ -443,7 +476,7 @@ function readSections(groups: readonly Group[]): Record<string, Entity[]> {
       }
       if (type === 'SECTION') {
         const name = groups[index + 1]
-        if (name?.code !== 2) throw new Error('DXF section has no name.')
+        if (name?.code !== 2) throw new DxfError('unnamed-section')
         entities = sections[name.value.trim().toUpperCase()] = []
         entity = owner = null
         index += 1
@@ -469,10 +502,10 @@ function readSections(groups: readonly Group[]): Record<string, Entity[]> {
     if (entity && entity.type.startsWith('$') && code !== 9 && groups[index + 1]?.code === 9) entity = null
   }
   if (!ended) {
-    throw new Error('DXF file is cut short: it has no end.')
+    throw new DxfError('cut-short')
   }
   if (Object.keys(sections).length === 0) {
-    throw new Error('DXF file has no sections.')
+    throw new DxfError('no-sections')
   }
   return sections
 }
@@ -589,7 +622,7 @@ function all(entity: Entity, code: number): string[] {
 function toNumber(value: string): number {
   const number = Number(value)
   if (value.trim() === '' || !Number.isFinite(number) || Math.abs(number) > 1e12) {
-    throw new Error(`DXF file has a value that is not a usable number: ${value.slice(0, 40)}`)
+    throw new DxfError('bad-number', { value: value.slice(0, 40) })
   }
   return number
 }
@@ -855,7 +888,7 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
   const take = (code: number): number | null => (groups[index]?.code === code ? toNumber(groups[index++].value) : null)
   const need = (code: number): number => {
     const value = take(code)
-    if (value === null) throw new Error('DXF hatch boundary is broken.')
+    if (value === null) throw new DxfError('broken-hatch')
     return value
   }
 
@@ -873,7 +906,7 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
       const angle = (degrees * Math.PI) / 180
       return Math.atan2(Math.sin(angle) / ratio, Math.cos(angle))
     }
-    if (!(ratio > 0)) throw new Error('DXF hatch boundary is broken.')
+    if (!(ratio > 0)) throw new DxfError('broken-hatch')
     const from = parameter(start)
     const turn = sweep === 360 ? 2 * Math.PI : (((parameter(start + sweep) - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
     return Array.from({ length: 24 }, (_, step) => {
@@ -961,7 +994,7 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
           else broken = true
           curved = true
         } else {
-          throw new Error('DXF hatch boundary is broken.')
+          throw new DxfError('broken-hatch')
         }
       }
     }

@@ -134,6 +134,22 @@ They are outlined, snapped to and dimensioned like rectangles, and are not part 
 edited or exported. A dimension keeps the points it was given and does not follow a box that moves later. The tool hooks
 (`useLineTool`, `useDrawTool`, `useModifyTool`, `useDimensionTool`) take the same `references`.
 
+`readOnly` leaves looking: pan, zoom, select, measure, show and hide layers (for this view only), Print and Save SVG.
+The drawing, edit, undo and Open DXF controls and the input line are gone, the keyboard cannot change anything, and
+`onChange` is never called. Moving the view never calls `onChange`, read-only or not. The editor has no DXF save button;
+use `toDxf` from `./dxf` on the host's side.
+
+`onImport` is asked before an opened DXF file replaces the drawing. It gets what `fromDxf` returned (`document`,
+`skipped`, `approximated`, `blockBytes`); false, or a promise of false, keeps the drawing.
+
+```tsx
+<DraftingEditor document={document} onChange={setDocument}
+  onImport={({ blockBytes }) => blockBytes <= 2 * 1024 * 1024 && window.confirm('Replace this drawing?')} />
+```
+
+`fromDxf` throws a `DxfError` with a `code` and `params`; the editor shows the label `dxf-<code>` (`DXF_ERRORS` holds the
+English), filling `{name}` from `params`.
+
 ## Blocks
 
 `document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,

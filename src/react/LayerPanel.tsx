@@ -34,10 +34,12 @@ export interface LayerPanelProps {
   current: string | null
   onCurrentChange: (id: string | null) => void
   labels?: Partial<LayerLabels>
+  /** Layers can be shown and hidden, and nothing else. */
+  readOnly?: boolean
 }
 
 /** The document's layers: add, name, look, visibility, lock, and which one is drawn on. */
-export function LayerPanel({ document, onChange, current, onCurrentChange, labels }: LayerPanelProps) {
+export function LayerPanel({ document, onChange, current, onCurrentChange, labels, readOnly }: LayerPanelProps) {
   const text = { ...DEFAULT_LAYER_LABELS, ...labels }
   const layers = document.layers ?? []
 
@@ -63,11 +65,15 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
   return (
     <fieldset className="flowmat-drafting-layers">
       <legend>{text.layers}</legend>
-      <button type="button" onClick={add}>{text['add-layer']}</button>
-      <label>
-        <input type="radio" checked={current === null} onChange={() => onCurrentChange(null)} />
-        {text['no-layer']}
-      </label>
+      {!readOnly && (
+        <>
+          <button type="button" onClick={add}>{text['add-layer']}</button>
+          <label>
+            <input type="radio" checked={current === null} onChange={() => onCurrentChange(null)} />
+            {text['no-layer']}
+          </label>
+        </>
+      )}
       <table>
         <thead>
           <tr>
@@ -84,6 +90,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
                 <input
                   type="radio"
                   aria-label={`${text.current}: ${layer.name}`}
+                  disabled={readOnly}
                   checked={current === layer.id}
                   onChange={() => onCurrentChange(layer.id)}
                 />
@@ -93,6 +100,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
                   // Undo changes the name from outside, so the field is made anew for each name.
                   key={layer.name}
                   aria-label={`${text.name}: ${layer.name}`}
+                  disabled={readOnly}
                   defaultValue={layer.name}
                   size={12}
                   onBlur={(event) => rename(layer, event.currentTarget)}
@@ -103,6 +111,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
                 <input
                   type="color"
                   aria-label={`${text.color}: ${layer.name}`}
+                  disabled={readOnly}
                   value={/^#[0-9a-f]{6}$/i.test(layer.color ?? '') ? layer.color : '#111827'}
                   onChange={(event) => change(layer, { color: event.target.value })}
                 />
@@ -110,6 +119,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
               <td>
                 <select
                   aria-label={`${text['line-type']}: ${layer.name}`}
+                  disabled={readOnly}
                   value={layer.lineType ?? 'solid'}
                   onChange={(event) => change(layer, { lineType: event.target.value as StrokeStyle })}
                 >
@@ -121,6 +131,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
               <td>
                 <select
                   aria-label={`${text['line-weight']}: ${layer.name}`}
+                  disabled={readOnly}
                   value={layer.lineWeight ?? ''}
                   onChange={(event) =>
                     change(layer, { lineWeight: event.target.value === '' ? undefined : Number(event.target.value) })
@@ -146,6 +157,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
                 <input
                   type="checkbox"
                   aria-label={`${text.locked}: ${layer.name}`}
+                  disabled={readOnly}
                   checked={layer.locked}
                   onChange={(event) => change(layer, { locked: event.target.checked })}
                 />
@@ -153,6 +165,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
               <td>
                 <button
                   type="button"
+                  disabled={readOnly}
                   aria-label={`${text.remove}: ${layer.name}`}
                   onClick={() => {
                     onChange(removeLayer(document, layer.id))
