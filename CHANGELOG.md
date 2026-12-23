@@ -55,6 +55,8 @@
   fields show only when they apply. `pickElement` picks a block by what it draws.
 - `insert.mirrored`: MIRROR now flips a block; DXF import reads mirrored inserts. `fromDxf` also returns `blockBytes`.
 - Fix: whether blocks nest too deep no longer depends on their order.
+- New dimensions in a drawing with a scale are lettered 2.5 mm on paper. `DraftingEditor` can size selected dimensions'
+  text and hatch selected shapes; the input hint and new layer names are labels.
 - DXF export writes AutoCAD 2007 by default, keeping blocks, attributes, hatching, fills, line widths, true colours and
   dimensions; `{ version: 'R12' }` gives the old output. The result also has `skipped`.
 - Fix: DXF import no longer loses the layer of elements whose layer name is not ASCII.

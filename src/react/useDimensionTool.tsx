@@ -4,6 +4,7 @@ import type { EditorDocument } from '../model/EditorDocument'
 import type { DimensionElement, DimensionStyle } from '../model/EditorElement'
 import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
+import { paperFontSize } from '../model/PaperSize'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { dimensionAt, dimensionPreview, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
@@ -46,7 +47,8 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
   const elements = () => [...getDrawnElements(document), ...toReferenceElements(references)]
   const toolOptions = (id: ElementId) => ({
     id,
-    style,
+    // In a drawing with a scale, lettering is sized as it will be on paper.
+    style: { ...(paperFontSize(document) === null ? null : { fontSize: paperFontSize(document)! }), ...style },
     layerId,
     order: Math.max(0, ...document.elements.map((element) => element.order)) + 1,
     tolerance: pickPixels / document.camera.zoom,
