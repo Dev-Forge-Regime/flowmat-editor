@@ -1,3 +1,4 @@
+import { drawnPoints } from './Spline'
 import { constructionSegment } from './Construction'
 import { getElementBounds } from './Bounds'
 import { getElementPath } from '../edit/Path'
@@ -62,7 +63,7 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
       )
     }
     case 'polyline': {
-      const segments = getPolylineSegments(element.points, element.closed)
+      const segments = getPolylineSegments(drawnPoints(element), element.closed)
       const near = segments.some(
         ({ start, end, arc }) => (arc ? distanceToArc(localPoint, arc) : distanceToSegment(localPoint, start, end)) <= tolerance,
       )

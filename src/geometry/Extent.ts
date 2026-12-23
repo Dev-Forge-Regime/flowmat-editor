@@ -1,3 +1,4 @@
+import { drawnPoints } from './Spline'
 import { CONSTRUCTION_REACH } from './Construction'
 import { getArcBounds, getPolylineBounds, getPolylineSegments } from './Arc'
 import { boxFromPoints, unionBoxes, type Box2 } from './Box2'
@@ -92,13 +93,14 @@ function computePaintExtent(element: EditorElement): Box2 {
     case 'freehand':
       return element.points.length ? boxFromPoints(element.points.map(place)) : own
     case 'polyline': {
-      const bounds = getPolylineBounds(element.points, element.closed)
+      const points = drawnPoints(element)
+      const bounds = getPolylineBounds(points, element.closed)
       // Turning a box keeps all it holds.
       return element.rotation === 0
         ? around(bounds.x, bounds.y, bounds.width, bounds.height)
         : unionBoxes([
-            boxFromPoints(element.points.map(place)),
-            ...getPolylineSegments(element.points, element.closed).flatMap(({ arc }) => {
+            boxFromPoints(points.map(place)),
+            ...getPolylineSegments(points, element.closed).flatMap(({ arc }) => {
               if (!arc) return []
               const box = getArcBounds(arc)
               return [around(box.x, box.y, box.width, box.height)]

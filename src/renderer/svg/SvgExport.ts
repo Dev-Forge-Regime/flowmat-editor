@@ -1,3 +1,4 @@
+import { drawnPoints } from '../../geometry/Spline'
 import { getElementBounds } from '../../geometry/Bounds'
 import { isConstructionLine } from '../../geometry/Construction'
 import { estimateTextWidth, isTextBlock } from '../../elements/TextLayout'
@@ -366,7 +367,7 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
     case 'polyline': {
       if (element.points.length < 2) return null
       const half = strokeReach(element.style)
-      const outline = getPolylineSegments(element.points, element.closed).flatMap(({ start, end, arc }) =>
+      const outline = getPolylineSegments(drawnPoints(element), element.closed).flatMap(({ start, end, arc }) =>
         // Short chords along an arc are enough for a box, and they turn with the element.
         arc ? Array.from({ length: 33 }, (_, index) => pointOnArc(arc, index / 32)) : [start, end],
       )

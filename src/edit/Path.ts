@@ -1,3 +1,4 @@
+import { drawnPoints } from '../geometry/Spline'
 import { constructionSegment } from '../geometry/Construction'
 import { intersectArcs, intersectSegmentArc, type PolylineSegment, type PolylineVertex } from '../geometry/Arc'
 import { toCanvasPoint } from '../geometry/Placement'
@@ -22,7 +23,7 @@ export function getElementPath(element: EditorElement): Path | null {
     case 'line':
       return { points: placed([element.start, element.end]), closed: false }
     case 'polyline':
-      return { points: placed(element.points), closed: element.closed }
+      return { points: placed(drawnPoints(element)), closed: element.closed }
     case 'polygon':
       return { points: placed(element.points), closed: element.closed }
     case 'freehand':

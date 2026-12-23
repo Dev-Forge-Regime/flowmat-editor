@@ -1,4 +1,5 @@
 import type { PolylineElement, SplineDefinition } from '../model/EditorElement'
+import type { PolylineVertex } from './Arc'
 import type { Vec2 } from './Vec2'
 
 /** The highest degree a spline is read with, and the most points that may define one. */
@@ -14,17 +15,27 @@ export interface Spline {
 }
 
 /**
- * A curve is drawn by up to `PER_SPAN` chords between two knots, and by `MOST_SAMPLES` points in all. At 64 the chords of
- * a span that turns a right angle stay within a ten-thousandth of its radius of the curve. The count depends on the
- * number of spans alone, so that moving, turning or rounding a curve never changes it.
+ * PART OF THE SAVED FORMAT: DO NOT CHANGE. The `points` saved with a spline are `STORED_PER_SPAN` chords between two
+ * knots, and no more than `STORED_MOST` points in all. A spline is known by its points being exactly these, in number
+ * too: with other values every spline saved before would turn into a plain polyline.
  */
-const PER_SPAN = 64
-const MOST_SAMPLES = 3999
+const STORED_PER_SPAN = 16
+const STORED_MOST = 2000
+/**
+ * What is drawn and worked with is finer, and free to change. At 64 the chords of a span that turns a right angle stay
+ * within a ten-thousandth of its radius of the curve.
+ */
+const DRAWN_PER_SPAN = 64
+const DRAWN_MOST = 3999
 
 /**
  * Points along a B-spline, a few for each knot span, or null when its numbers do not make one (de Boor's algorithm).
  */
-export function sampleSpline({ degree, knots, points, weights }: Spline): Vec2[] | null {
+export function sampleSpline(
+  { degree, knots, points, weights }: Spline,
+  perSpan = STORED_PER_SPAN,
+  most = STORED_MOST,
+): Vec2[] | null {
   const count = points.length
   if (!Number.isInteger(degree) || degree < 1 || degree > MOST_DEGREE || count <= degree || knots.length !== count + degree + 1) {
     return null
@@ -35,8 +46,8 @@ export function sampleSpline({ degree, knots, points, weights }: Spline): Vec2[]
   const spans: number[] = []
   for (let index = degree; index < count; index += 1) if (knots[index + 1] > knots[index]) spans.push(index)
   if (spans.length === 0) return null
-  const each = Math.max(1, Math.min(PER_SPAN, Math.floor(MOST_SAMPLES / spans.length)))
-  if (spans.length * each > MOST_SAMPLES) return null
+  const each = Math.max(1, Math.min(perSpan, Math.floor(most / spans.length)))
+  if (spans.length * each > most) return null
 
   const at = (span: number, t: number): Vec2 => {
     // In homogeneous coordinates, so that weights are taken into account.
@@ -161,10 +172,17 @@ export function splineCurve(definition: SplineDefinition, closed: boolean): Spli
   return fit ? interpolateSpline(fit, closed) : null
 }
 
-/** The points a polyline draws the curve by. A closed curve's end, which is its start again, is left out. */
-export function splinePoints(definition: SplineDefinition, closed: boolean): Vec2[] | null {
+/**
+ * The points a polyline is saved with for the curve. A closed curve's end, which is its start again, is left out.
+ */
+export function splinePoints(
+  definition: SplineDefinition,
+  closed: boolean,
+  perSpan = STORED_PER_SPAN,
+  most = STORED_MOST,
+): Vec2[] | null {
   const curve = splineCurve(definition, closed)
-  const points = curve && sampleSpline(curve)
+  const points = curve && sampleSpline(curve, perSpan, most)
   if (!points || points.length < 2) return null
   const [first, last] = [points[0], points[points.length - 1]]
   if (closed && points.length > 2 && Math.hypot(last.x - first.x, last.y - first.y) <= slack(points)) points.pop()
@@ -228,4 +246,21 @@ export function getSpline(element: PolylineElement): SplineDefinition | null {
     known.set(element, found)
   }
   return found
+}
+
+const fine = new WeakMap<PolylineElement, readonly PolylineVertex[]>()
+
+/**
+ * The points a polyline is drawn and worked with: its own, or for a spline, finer ones along the curve. Remembered for
+ * each element object.
+ */
+export function drawnPoints(element: PolylineElement): readonly PolylineVertex[] {
+  const spline = getSpline(element)
+  if (!spline) return element.points
+  let points = fine.get(element)
+  if (!points) {
+    points = splinePoints(spline, element.closed, DRAWN_PER_SPAN, DRAWN_MOST)!
+    fine.set(element, points)
+  }
+  return points
 }

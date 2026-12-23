@@ -1,3 +1,4 @@
+import { drawnPoints } from '../geometry/Spline'
 import { createLineElement } from '../elements/LineElement'
 import { createPolygonElement } from '../elements/PolygonElement'
 import { createPolylineElement } from '../elements/PolylineElement'
@@ -55,7 +56,7 @@ export function offsetElement(element: EditorElement, distance: number, side: Ve
       return { ...copy, x, y, width, height, points, rotation: 0 } as EditorElement
     }
     case 'polyline': {
-      const placed = element.points.map((point) => ({ ...point, ...place(point) }))
+      const placed = drawnPoints(element).map((point) => ({ ...point, ...place(point) }))
       const moved = offsetPath(placed, element.closed, distance, side)
       if (!moved) return null
       const { x, y, width, height, points } = createPolylineElement({ id, points: moved, closed: element.closed })

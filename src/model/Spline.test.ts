@@ -1,3 +1,5 @@
+import { getElementPath } from '../edit/Path'
+import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { describe, expect, it } from 'vitest'
 import { filletCorners } from '../edit/Fillet'
 import { joinElements } from '../edit/Join'
@@ -11,7 +13,7 @@ import { fromDxf } from '../dxf/DxfImport'
 import { createLineElement } from '../elements/LineElement'
 import { createSplineElement } from '../elements/PolylineElement'
 import { toCanvasPoint } from '../geometry/Placement'
-import { getSpline, interpolateSpline, sampleSpline, splineHandles } from '../geometry/Spline'
+import { drawnPoints, getSpline, interpolateSpline, sampleSpline, splineHandles } from '../geometry/Spline'
 import { resizeElementToBox } from '../geometry/Transform'
 import { findObjectSnap } from '../snapping/ObjectSnap'
 import { findCommand } from '../tools/Commands'
@@ -188,10 +190,22 @@ describe('a spline through the commands', () => {
     }
   })
 
-  it('is drawn finely, within the points allowed', () => {
-    expect(open.points).toHaveLength(3 * 64 + 1)
+  it('is saved with 16 chords a span and drawn with 64, within the points allowed', () => {
+    expect(open.points).toHaveLength(3 * 16 + 1)
+    expect(drawnPoints(open)).toHaveLength(3 * 64 + 1)
+    expect(getElementPath(open)!.points).toHaveLength(3 * 64 + 1)
+    expect((toSvgFragment([open]).content.match(/ L /g) ?? []).length).toBe(3 * 64)
     const many = Array.from({ length: 1000 }, (_, index) => ({ x: index * 10, y: index % 2 }))
-    expect(createSplineElement({ id: id('m'), spline: { degree: 3, fit: many } }).points.length).toBeLessThanOrEqual(4000)
+    const long = createSplineElement({ id: id('m'), spline: { degree: 3, fit: many } })
+    expect(long.points).toHaveLength(999 * 2 + 1)
+    expect(drawnPoints(long)).toHaveLength(999 * 4 + 1)
+  })
+
+  it('is still read as a curve in the form it was first saved in', () => {
+    // A document written in this form. Do not regenerate it: if this fails, saved drawings have lost their splines.
+    const saved = `{"schemaVersion":2,"elements":[{"id":"saved","x":0,"y":0,"width":80,"height":30,"rotation":0,"opacity":1,"parentId":null,"locked":false,"hidden":false,"order":0,"type":"polyline","points":[{"x":0,"y":0},{"x":2.5,"y":2.808838},{"x":5,"y":5.595703},{"x":7.5,"y":8.338623},{"x":10,"y":11.015625},{"x":12.5,"y":13.604736},{"x":15,"y":16.083984},{"x":17.5,"y":18.431396},{"x":20,"y":20.625},{"x":22.5,"y":22.642822},{"x":25,"y":24.462891},{"x":27.5,"y":26.063232},{"x":30,"y":27.421875},{"x":32.5,"y":28.516846},{"x":35,"y":29.326172},{"x":37.5,"y":29.827881},{"x":40,"y":30},{"x":42.5,"y":29.827881},{"x":45,"y":29.326172},{"x":47.5,"y":28.516846},{"x":50,"y":27.421875},{"x":52.5,"y":26.063232},{"x":55,"y":24.462891},{"x":57.5,"y":22.642822},{"x":60,"y":20.625},{"x":62.5,"y":18.431396},{"x":65,"y":16.083984},{"x":67.5,"y":13.604736},{"x":70,"y":11.015625},{"x":72.5,"y":8.338623},{"x":75,"y":5.595703},{"x":77.5,"y":2.808838},{"x":80,"y":0}],"closed":false,"style":{"fill":"none","stroke":"#111827","strokeWidth":1,"strokeStyle":"solid","opacity":1},"spline":{"degree":3,"fit":[{"x":0,"y":0},{"x":40,"y":30},{"x":80,"y":0}]}}],"selectedIds":[],"camera":{"x":0,"y":0,"zoom":1},"nextElementSeq":1}`
+    const [element] = deserializeEditorDocument(saved).elements
+    expect(getSpline(element as PolylineElement)).not.toBeNull()
   })
 
   it('is left without its definition by what cannot keep it', () => {
