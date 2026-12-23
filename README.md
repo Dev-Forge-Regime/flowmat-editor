@@ -153,6 +153,13 @@ blocks. `DraftingEditor` has an Open DXF button.
 `DraftingEditor` has both behind its Print button. Text and dimension sizes are drawing sizes, so choose them for the
 scale.
 
+## Large drawings
+
+`DraftingEditor` draws only what is near the view, and above 1,000 elements it moves the painted picture during a wheel,
+pan or pinch and draws again when the gesture rests. Export and print always hold everything. `npm run perf` times a
+5,000 element drawing in Chromium (`npm run perf -- 4` with the CPU slowed four times); it needs Playwright, which is not
+a dependency.
+
 ## Export to SVG
 
 Both functions draw what `SvgEditorReadOnlyLayer` shows (without the camera), and need no DOM or React:

@@ -34,6 +34,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/add-js-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "perf": "npm run build && node scripts/perf/large-drawing.cjs",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {

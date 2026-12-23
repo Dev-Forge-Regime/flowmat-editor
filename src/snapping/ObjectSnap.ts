@@ -8,6 +8,7 @@ import {
   type Arc,
   type PolylineVertex,
 } from '../geometry/Arc'
+import { boxesMeet, getSnapExtent } from '../geometry/Extent'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorElement } from '../model/EditorElement'
@@ -78,8 +79,11 @@ export function findObjectSnap(
   const nearSegments: Segment[] = []
   const ellipses: Ellipse[] = []
 
+  const at = { x: cursor.x, y: cursor.y, width: 0, height: 0 }
   for (const element of elements) {
     if (element.hidden || excluded.has(element.id)) continue
+    // Every snap point of an element lies in its extent, so a far one has none within reach.
+    if (!boxesMeet(getSnapExtent(element), at, radius)) continue
     const place = toCanvasPoint(element)
 
     if (element.type === 'ellipse') {

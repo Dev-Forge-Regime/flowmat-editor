@@ -55,3 +55,5 @@
   fields show only when they apply. `pickElement` picks a block by what it draws.
 - `insert.mirrored`: MIRROR now flips a block; DXF import reads mirrored inserts. `fromDxf` also returns `blockBytes`.
 - Fix: whether blocks nest too deep no longer depends on their order.
+- Large drawings: `DraftingEditor` draws only what is near the view and moves the painted picture during gestures;
+  picking and snapping pass over far elements (`getPaintExtent`, `getSnapExtent`). `SvgEditorSurface` takes `cull`.

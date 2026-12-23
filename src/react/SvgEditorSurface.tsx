@@ -1,8 +1,9 @@
-import { createElement, type PointerEvent, type ReactElement, type ReactNode } from 'react'
+import { createElement, memo, useMemo, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { boxCenter } from '../geometry/Box2'
+import { boxesMeet, getPaintExtent } from '../geometry/Extent'
 import { getElementBounds } from '../geometry/Bounds'
 import { getAnchorPoints } from '../geometry/AnchorPoints'
-import { screenToCanvasPoint } from '../model/Camera'
+import { screenToCanvasPoint, type Camera } from '../model/Camera'
 import { applyLayers } from '../model/EditorLayer'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { AnchorSide, EditorElement } from '../model/EditorElement'
@@ -10,7 +11,7 @@ import type { ElementId } from '../model/ElementId'
 import type { Vec2 } from '../geometry/Vec2'
 import type { Box2 } from '../geometry/Box2'
 import { getSelectedElementBounds } from '../selection/SelectionManager'
-import { CONNECTOR_ARROW_MARKER_ID, toSvgRenderNodes } from '../renderer/svg/SvgRenderer'
+import { CONNECTOR_ARROW_MARKER_ID, toSvgRenderNodes, type SvgElementRenderNode } from '../renderer/svg/SvgRenderer'
 import { ARROW_MARKER, getSvgElementShape, type SvgShape } from '../renderer/svg/SvgShapes'
 
 export interface SvgEditorPointerEvent {
@@ -28,6 +29,8 @@ interface Props {
   height?: number
   /** Resize, rotate and line end handles on the selection. On unless turned off. */
   handles?: boolean
+  /** Leaves out of the page what is well outside the view, for large drawings. */
+  cull?: boolean
   /** Drawn over the elements, in canvas coordinates. */
   children?: ReactNode
   onPointerDown?: (event: SvgEditorPointerEvent) => void
@@ -58,14 +61,22 @@ export function SvgEditorSurface({
   height = 900,
   children,
   handles = true,
+  cull = false,
   onPointerDown,
   onPointerMove,
   onPointerUp,
 }: Props) {
   const selectedIds = new Set(document.selectedIds)
-  const elements = previewElement ? [...document.elements, previewElement] : document.elements
+  // Worked out when the drawing changes, not when only the view does.
+  const nodes = useMemo(
+    () => toSvgRenderNodes(document.elements, document.layers, document.blocks),
+    [document.elements, document.layers, document.blocks],
+  )
+  const previewNodes = previewElement ? toSvgRenderNodes([previewElement], document.layers, document.blocks) : []
+  const inView = cull ? culled(nodes, document.camera, width, height) : nodes
   // Elements of hidden layers get no outline or handles.
-  const shown = applyLayers(document.elements, document.layers).filter((element) => selectedIds.has(element.id))
+  const layered = useMemo(() => applyLayers(document.elements, document.layers), [document.elements, document.layers])
+  const shown = selectedIds.size > 0 ? layered.filter((element) => selectedIds.has(element.id)) : []
   const selectedElements = document.layers ? shown.filter((element) => !element.hidden) : shown
   const selectionBounds = getSelectedElementBounds({ ...document, elements: selectedElements })
   const selectionRotation = selectedElements.length === 1 ? selectedElements[0].rotation : 0
@@ -109,14 +120,17 @@ export function SvgEditorSurface({
             fill="url(#flowmat-editor-grid)"
           />
         )}
-        {toSvgRenderNodes(elements, document.layers, document.blocks).map((node) => (
-          <SvgElementView
+        {inView.map((node) => (
+          <DrawnElement
             key={node.id}
             element={node.element}
             transform={node.transform}
             selected={selectedIds.has(node.element.id)}
-            preview={previewElement?.id === node.element.id}
+            preview={false}
           />
+        ))}
+        {previewNodes.map((node) => (
+          <SvgElementView key={`preview-${node.id}`} element={node.element} transform={node.transform} selected={false} preview />
         ))}
         {selectedElements.map((element) => (
           <SelectionOutline key={`${element.id}-selection`} element={element} />
@@ -132,6 +146,23 @@ export function SvgEditorSurface({
       </g>
     </svg>
   )
+}
+
+/** An element is drawn again only when it or how it shows changes, so that zoom and pan move what is there. */
+const DrawnElement = memo(SvgElementView)
+
+/**
+ * The nodes that reach into the view or near it. The margin, half a view each way, covers the letterbox around the fitted
+ * viewBox and saves mounting at every step of a pan.
+ */
+function culled(nodes: SvgElementRenderNode[], camera: Camera, width: number, height: number): SvgElementRenderNode[] {
+  const view = {
+    x: (-width / 2 - camera.x) / camera.zoom,
+    y: (-height / 2 - camera.y) / camera.zoom,
+    width: (width * 2) / camera.zoom,
+    height: (height * 2) / camera.zoom,
+  }
+  return nodes.filter((node) => boxesMeet(getPaintExtent(node.element), view))
 }
 
 export function SelectionHandles({ bounds, rotation = 0 }: { bounds: Box2; rotation?: number }) {
