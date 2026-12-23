@@ -46,6 +46,7 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
     case 'rectangle':
     case 'ellipse':
     case 'group':
+    case 'point':
       return { ...element, x: nextBox.x, y: nextBox.y, width: nextBox.width, height: nextBox.height } as T
     case 'text':
       return {
@@ -100,6 +101,8 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
       } as T
     }
     case 'leader':
+    case 'xline':
+    case 'ray':
       return {
         ...element,
         x: nextBox.x,

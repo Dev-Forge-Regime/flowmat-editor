@@ -1,3 +1,5 @@
+import { getElementBounds } from '../../geometry/Bounds'
+import { isConstructionLine } from '../../geometry/Construction'
 import { estimateTextWidth, isTextBlock } from '../../elements/TextLayout'
 import { unionBoxes, type Box2 } from '../../geometry/Box2'
 import { getPolylineSegments, pointOnArc } from '../../geometry/Arc'
@@ -59,10 +61,14 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
   const boxes: Box2[] = []
   const groups: string[] = []
 
-  for (const { element, transform } of toSvgRenderNodes(
+  const nodes = toSvgRenderNodes(
     explodeInserts(applyLayers(elements, options.layers), options.blocks, options.layers).map(toDrawableElement),
-  )) {
-    const shape = getSvgElementShape(element)
+  )
+  // Construction lines run across what everything else takes up, and add nothing to it.
+  const across = constructionView(nodes.map((node) => node.element))
+
+  for (const { element, transform } of nodes) {
+    const shape = getSvgElementShape(element, across)
     if (!shape) continue
 
     // The screen colours arrowheads with `context-stroke`, which many SVG programs do not know. A file gets one marker
@@ -89,6 +95,16 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
     content: writeElement('g', {}, groups.join('')),
     bounds: boxes.length === 0 ? null : unionBoxes(boxes),
   }
+}
+
+/** Room left round a drawing that its construction lines reach across. */
+function constructionView(elements: readonly EditorElement[]): Box2 | undefined {
+  if (!elements.some(isConstructionLine)) return undefined
+  const drawn = elements.flatMap((element) => (isConstructionLine(element) ? [] : (getDrawnBounds(element) ?? [])))
+  // With nothing else to go by, round the points that give the lines.
+  const boxes = drawn.length > 0 ? drawn : elements.map(getElementBounds)
+  const { x, y, width, height } = unionBoxes(boxes)
+  return { x: x - DEFAULT_PADDING, y: y - DEFAULT_PADDING, width: width + DEFAULT_PADDING * 2, height: height + DEFAULT_PADDING * 2 }
 }
 
 /** The document as a stand-alone SVG file whose `viewBox` fits what is drawn. */
@@ -214,6 +230,11 @@ function toDrawableElement(element: EditorElement): EditorElement {
     order: finite(element.order),
   }
   switch (element.type) {
+    case 'point':
+      return { ...element, ...base, style: drawableStroke(element.style) }
+    case 'xline':
+    case 'ray':
+      return { ...element, ...base, points: (element.points ?? []).map(point), style: drawableStroke(element.style) }
     case 'rectangle':
       return { ...element, ...base, cornerRadius: length(element.cornerRadius), style: drawableStroke(element.style, 'fill') }
     case 'ellipse':
@@ -390,7 +411,10 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
       const line = around(path, strokeReach(element.style))!
       return unionBoxes([line, ...[arrow, textCorners].flatMap((corners) => (corners ? [around(corners, 0)!] : []))])
     }
+    case 'point':
+      return around([{ x: 0, y: 0 }], strokeReach(element.style))
     default:
+      // Construction lines add nothing to the bounds.
       return null
   }
 }

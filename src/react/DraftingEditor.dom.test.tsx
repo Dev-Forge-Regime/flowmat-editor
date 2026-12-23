@@ -1194,3 +1194,30 @@ describe('a dimension made on a shape', () => {
     expect(latest().elements[0]).not.toHaveProperty('anchors')
   })
 })
+
+describe('XLINE and POINT', () => {
+  it('draws lines through one base until Enter, and points one by one', () => {
+    let latest = drawing
+    const shown = show({ document: drawing })
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    shown.again({ document: drawing, onChange })
+    click(button('Construction line')!)
+    point(400, 400)
+    point(500, 500)
+    point(500, 400)
+    key('Enter')
+    expect(latest.elements.map((element) => element.type)).toEqual(['rectangle', 'xline', 'xline'])
+    click(button('Point')!)
+    point(600, 600)
+    point(620, 600)
+    expect(latest.elements.map((element) => element.type).slice(3)).toEqual(['point', 'point'])
+    expect(new Set(latest.elements.map((element) => element.id)).size).toBe(5)
+    // A construction line chosen is marked along itself.
+    click(button('Select')!)
+    point(450, 450)
+    expect(host.querySelector('line.flowmat-editor-selection')).not.toBeNull()
+  })
+})

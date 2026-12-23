@@ -14,10 +14,13 @@ export function cloneEditorElement(
     case 'rectangle':
     case 'ellipse':
     case 'text':
+    case 'point':
       return { ...element, id, x: element.x + offset.x, y: element.y + offset.y, order, parentId: null }
     case 'polygon':
     case 'polyline':
     case 'leader':
+    case 'xline':
+    case 'ray':
       return {
         ...element,
         id,

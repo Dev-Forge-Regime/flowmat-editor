@@ -104,6 +104,12 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
     }
     case 'leader':
       return element.points.map((point, index) => at('vertex', index, point))
+    case 'point':
+      return [at('move', 0, center)]
+    case 'xline':
+    case 'ray':
+      // The base moves the whole line, the other point turns it.
+      return [at('move', 0, element.points[0]), at('vertex', 1, element.points[1])]
     case 'group':
       return []
   }
@@ -264,6 +270,17 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
       const ry = circle ? reach : held.index % 2 === 0 ? center.y : along
       if (!(rx > 0 && ry > 0)) return element
       return rebox(element, { x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2 })
+    }
+    case 'point':
+      return moved()
+    case 'xline':
+    case 'ray': {
+      if (held.kind === 'move') return moved()
+      const points = element.points.map((point) => ({ ...point }))
+      points[held.index] = toLocalPoint(element, to)
+      const box = boxFromPoints(points)
+      if (box.width === 0 && box.height === 0) return element
+      return { ...rebox(element, box), points: points.map((point) => shifted(point, box)) }
     }
     case 'leader': {
       const points = element.points.map((point) => ({ ...point }))

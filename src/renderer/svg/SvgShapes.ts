@@ -1,8 +1,10 @@
+import { boxFromPoints, type Box2 } from '../../geometry/Box2'
+import { clipConstruction, isConstructionLine } from '../../geometry/Construction'
 import { isTextBlock, layoutText } from '../../elements/TextLayout'
 import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getLeaderGeometry } from '../../geometry/Leader'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import { strokeWidthOf, type DimensionElement, LeaderElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
+import { strokeWidthOf, type DimensionElement, LeaderElement, ConstructionLineElement, PointElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -31,9 +33,12 @@ export const ARROW_MARKER = Object.freeze({
   path: 'M 0 0 L 10 5 L 0 10 z',
 })
 
-/** Returns null for elements that draw nothing themselves (groups, unknown types). */
-export function getSvgElementShape(element: EditorElement): SvgShape | null {
-  const outline = getPlainShape(element)
+/**
+ * Returns null for elements that draw nothing themselves (groups, unknown types). A construction line is drawn across
+ * `view`, in canvas units, or far out without one.
+ */
+export function getSvgElementShape(element: EditorElement, view?: Box2): SvgShape | null {
+  const outline = isConstructionLine(element) ? getConstructionShape(element, view) : getPlainShape(element)
   const closed =
     element.type === 'rectangle' || element.type === 'ellipse' ||
     ((element.type === 'polygon' || element.type === 'polyline') && element.closed)
@@ -149,8 +154,57 @@ function getPlainShape(element: EditorElement): SvgShape | null {
       return getDimensionShape(element)
     case 'leader':
       return getLeaderShape(element)
+    case 'point':
+      return getPointShape(element)
     default:
       return null
+  }
+}
+
+/** How far a construction line is drawn when nothing says what is in view. */
+const UNSEEN_REACH = 1e5
+
+function getConstructionShape(element: ConstructionLineElement, view: Box2 | undefined): SvgShape | null {
+  const [base] = element.points
+  let box = { x: base.x - UNSEEN_REACH, y: base.y - UNSEEN_REACH, width: UNSEEN_REACH * 2, height: UNSEEN_REACH * 2 }
+  if (view) {
+    // The view in the element's own coordinates: the box round its corners turned back.
+    const radians = (-element.rotation * Math.PI) / 180
+    const center = { x: element.x + element.width / 2, y: element.y + element.height / 2 }
+    box = boxFromPoints(
+      [0, 1, 2, 3].map((corner) => {
+        const x = view.x + (corner === 1 || corner === 2 ? view.width : 0) - center.x
+        const y = view.y + (corner > 1 ? view.height : 0) - center.y
+        return {
+          x: element.width / 2 + x * Math.cos(radians) - y * Math.sin(radians),
+          y: element.height / 2 + x * Math.sin(radians) + y * Math.cos(radians),
+        }
+      }),
+    )
+  }
+  const ends = clipConstruction(element, box)
+  if (!ends) return null
+  const [a, b] = ends
+  const { startArrow: _, endArrow: __, ...style } = element.style
+  return { tag: 'line', attrs: { x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...lineStyleAttrs(style as LineStyle) } }
+}
+
+/** A dot: a line of no length with round ends, as wide on screen at any zoom. */
+function getPointShape(element: PointElement): SvgShape {
+  const { style } = element
+  return {
+    tag: 'line',
+    attrs: {
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0.001,
+      stroke: style.stroke,
+      strokeWidth: Math.max(4, strokeWidthOf(style) * 4),
+      strokeLinecap: 'round',
+      vectorEffect: 'non-scaling-stroke',
+      opacity: style.opacity,
+    },
   }
 }
 

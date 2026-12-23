@@ -1,3 +1,4 @@
+import { isConstructionLine } from '../geometry/Construction'
 import { placeElements } from '../edit/Transforms'
 import { createLineElement } from '../elements/LineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
@@ -257,7 +258,8 @@ function placeholder(element: InsertElement): EditorElement[] {
 /** The box around what the elements draw, in the coordinates they are given in. */
 function contentBox(elements: readonly EditorElement[], blocks: readonly BlockDefinition[] | undefined): Box2 {
   const boxes = explodeInserts(elements, blocks).map((element) => {
-    const path = getElementPath(element)
+    // A construction line counts by the points that give it, not by how far it runs.
+    const path = isConstructionLine(element) ? null : getElementPath(element)
     if (path) return getPolylineBounds(path.points, path.closed)
     const place = toCanvasPoint(element)
     return boxFromPoints(

@@ -1,3 +1,4 @@
+import { constructionSegment } from '../geometry/Construction'
 import {
   arcContainsAngle,
   arcFromBulge,
@@ -194,6 +195,12 @@ function getOutline(element: EditorElement): { points: readonly PolylineVertex[]
       return { points: element.points, closed: false, corners: true }
     case 'freehand':
       return { points: element.points, closed: false, corners: false }
+    // A ray's start is its end point, and an xline's base the middle of what is followed.
+    case 'xline':
+    case 'ray':
+      return { points: constructionSegment(element), closed: false, corners: true }
+    case 'point':
+      return { points: [{ x: 0, y: 0 }], closed: false, corners: true }
     default:
       return null
   }

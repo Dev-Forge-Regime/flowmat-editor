@@ -1,3 +1,4 @@
+import { constructionSegment } from './Construction'
 import { getElementBounds } from './Bounds'
 import { getElementPath } from '../edit/Path'
 import { distanceToArc, getPolylineSegments, pointOnArc } from './Arc'
@@ -41,6 +42,13 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
     }
     case 'line':
       return hitTestLine(element, localPoint, tolerance)
+    case 'point':
+      return Math.hypot(localPoint.x, localPoint.y) <= tolerance
+    case 'xline':
+    case 'ray': {
+      const [a, b] = constructionSegment(element)
+      return distanceToSegment(localPoint, a, b) <= tolerance
+    }
     case 'leader': {
       const { path, textCorners } = getLeaderGeometry(element)
       return hitTestPolyline(path, localPoint, tolerance) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))

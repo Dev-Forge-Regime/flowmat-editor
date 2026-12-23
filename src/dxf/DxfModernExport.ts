@@ -1,3 +1,4 @@
+import { isConstructionLine } from '../geometry/Construction'
 import { getElementPath } from '../edit/Path'
 import type { PolylineVertex } from '../geometry/Arc'
 import { getElementBounds } from '../geometry/Bounds'
@@ -436,6 +437,22 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         case 'leader':
           writeLeader(target, element)
           break
+        case 'point': {
+          const look = lookOf(element, element.style.stroke, 'CONTINUOUS', millimetresOf(element.style))
+          head(target, 'POINT', look, 'AcDbPoint').point(toCanvasPoint(element)({ x: 0, y: 0 }))
+          break
+        }
+        case 'xline':
+        case 'ray': {
+          const { style } = element
+          const look = lookOf(element, style.stroke, LINE_TYPES[style.strokeStyle] ?? 'CONTINUOUS', millimetresOf(style))
+          const [base, through] = element.points.map(toCanvasPoint(element))
+          const length = Math.hypot(through.x - base.x, through.y - base.y)
+          const out = head(target, element.type === 'xline' ? 'XLINE' : 'RAY', look, element.type === 'xline' ? 'AcDbXline' : 'AcDbRay')
+          // The base and a direction of length 1.
+          out.point(base).point({ x: (through.x - base.x) / length, y: (through.y - base.y) / length }, 11)
+          break
+        }
         case 'insert': {
           const block = getBlockById(document.blocks, element.blockId)
           if (block) writeInsert(target, element, block)
@@ -484,9 +501,11 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     ...pictures.map((picture) => ({ ...picture, base: { x: 0, y: 0 }, flags: 1 })),
   ]
 
+  // Construction lines say nothing about how large the drawing is.
+  const drawn = document.elements.filter((element) => !isConstructionLine(element))
   const bounds: Box2 =
-    document.elements.length > 0
-      ? unionBoxes(document.elements.map(getElementBounds))!
+    drawn.length > 0
+      ? unionBoxes(drawn.map(getElementBounds))!
       : boxFromPoints([{ x: 0, y: 0 }, { x: 420, y: 297 }])
 
   const tables = new Writer()

@@ -1,3 +1,4 @@
+import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
 import { createPolygonElement } from '../elements/PolygonElement'
@@ -13,7 +14,7 @@ import type { LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
-export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text' | 'leader'
+export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text' | 'leader' | 'xline' | 'ray' | 'point'
 
 export interface DrawState {
   shape: DrawShape
@@ -36,6 +37,10 @@ export type DrawStep =
   | 'text'
   | 'arrow-tip'
   | 'leader-next'
+  | 'xline-base'
+  | 'ray-start'
+  | 'through-point'
+  | 'point-position'
 
 export interface DrawOptions {
   /** The id and place of the element to make. */
@@ -76,6 +81,11 @@ export function getDrawStep(state: DrawState): DrawStep {
       return first ? 'text-position' : 'text'
     case 'leader':
       return first ? 'arrow-tip' : 'leader-next'
+    case 'xline':
+    case 'ray':
+      return first ? (shape === 'xline' ? 'xline-base' : 'ray-start') : 'through-point'
+    case 'point':
+      return 'point-position'
   }
 }
 
@@ -84,6 +94,7 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
   const last = points[points.length - 1]
   const more = { state: { ...state, points: [...points, { x: point.x, y: point.y }] }, element: null }
   if (shape === 'text') return { state: { ...state, points: [point] }, element: null }
+  if (shape === 'point') return { state, element: createPointElement({ ...place(options), at: point }) }
   if (!last) return more
   // A point on top of the previous one gives nothing to draw.
   if (last.x === point.x && last.y === point.y) return { state, element: null }
@@ -94,6 +105,10 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
       state: { ...state, points: [...points.slice(0, -1), bulge ? { ...last, bulge } : last, { x: point.x, y: point.y }] },
       element: null,
     }
+  }
+  // Lines through the same base, one for each further point, until ended.
+  if (shape === 'xline' || shape === 'ray') {
+    return { state, element: createConstructionLine({ ...place(options), type: shape, base: last, through: point }) }
   }
   // A leader goes on until it is ended.
   if (shape === 'leader' || (shape === 'arc' && points.length === 1)) return more
@@ -161,7 +176,11 @@ export function drawTyped(
 /** What would be drawn with the next point at `cursor`. */
 export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions): EditorElement | null {
   const { shape, points } = state
-  if (points.length === 0 || shape === 'text') return null
+  if (points.length === 0 || shape === 'text' || shape === 'point') return null
+  if (shape === 'xline' || shape === 'ray') {
+    const [base] = points
+    return base.x === cursor.x && base.y === cursor.y ? null : createConstructionLine({ ...place(options), type: shape, base, through: cursor })
+  }
   if (shape === 'polyline') {
     const next = drawAt(state, cursor, options).state.points
     return next.length < 2 ? null : createPolylineElement({ ...place(options), points: next })
