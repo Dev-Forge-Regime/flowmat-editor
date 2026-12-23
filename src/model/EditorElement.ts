@@ -128,8 +128,15 @@ export interface FreehandElement extends BaseElement {
 
 export interface TextElement extends BaseElement {
   type: 'text'
+  /** `\n` starts a new line. */
   text: string
   style: TextStyle
+  /** Lines are broken between words to keep to this width. */
+  wrapWidth?: number
+  /** Times the usual distance between lines. */
+  lineSpacing?: number
+  /** How lines stand in the box; left when unset. */
+  align?: 'left' | 'center' | 'right'
 }
 
 export interface GroupElement extends BaseElement {

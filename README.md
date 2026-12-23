@@ -196,11 +196,20 @@ lettering (a block takes the layer only). `matchProperties` does it without Reac
 ALIGN (`AL`) moves the selection so that a point of it lands on another, then, if a second pair is given, turns it to line
 up and, on `y`, scales it to fit. Enter at the second point only moves.
 
+## Text in lines
+
+A `text` element breaks its `text` at `\n`, and between words to keep to `wrapWidth`; `align` (`left`, `center`,
+`right`) and `lineSpacing` (times the usual) say how the lines stand. A text with none of these is one line, as before.
+`MT` or Multiline text takes two corners and the words (Ctrl or Cmd+Enter takes them, Escape drops them); a selected text
+has the same fields. `DT` is the single-line text. DXF reads and writes an MTEXT as one such element (R12 writes a TEXT for
+each line). Widths are estimated, so another program's fonts can break a wrapped line elsewhere; breaks written with `\n`
+are kept exactly. `wrapText`, `layoutText` and `fitTextBox` are the same parts.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones
 AutoCAD users know (`L`, `PL`, `C`, `REC`, `A`, `M`, `CO`, `RO`, `SC`, `MI`, `O`, `TR`, `EX`, `F`, `CHA`, `S`, `BR`,
-`AR`, `E`, `J`, `H`, `MA`, `AL`, `T`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DCO`, `DBA`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
+`AR`, `E`, `J`, `H`, `MA`, `AL`, `MT` (`T`), `DT`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DCO`, `DBA`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
 all). Enter or Space takes what is typed; with nothing typed they end what is running, then leave the command, then repeat
 the last one. Escape drops what is under way, then leaves the command. `E`, `J` and `AR` with nothing selected wait for
 the selection and Enter. `Z` fits the drawing in the view (AutoCAD asks for a further option). A command typed with the

@@ -1,6 +1,7 @@
+import { isTextBlock, layoutText } from '../../elements/TextLayout'
 import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import { strokeWidthOf, type DimensionElement, EditorElement, LineStyle, Hatch, ShapeStyle } from '../../model/EditorElement'
+import { strokeWidthOf, type DimensionElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -142,23 +143,29 @@ function getPlainShape(element: EditorElement): SvgShape | null {
         attrs: { d: freehandPointsToPath(element.points), fill: 'none', ...lineStyleAttrs(element.style) },
       }
     case 'text':
-      return {
-        tag: 'text',
-        attrs: {
-          x: 0,
-          y: element.style.fontSize,
-          fill: element.style.color,
-          fontFamily: element.style.fontFamily,
-          fontSize: element.style.fontSize,
-          fontWeight: element.style.fontWeight,
-          opacity: element.style.opacity,
-        },
-        text: element.text,
-      }
+      return getTextShape(element)
     case 'dimension':
       return getDimensionShape(element)
     default:
       return null
+  }
+}
+
+function getTextShape(element: TextElement): SvgShape {
+  const { style } = element
+  const look = { fill: style.color, fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight }
+  if (!isTextBlock(element)) {
+    return { tag: 'text', attrs: { x: 0, y: style.fontSize, ...look, opacity: style.opacity }, text: element.text }
+  }
+  const { lines, lineHeight, x, anchor } = layoutText(element)
+  return {
+    tag: 'g',
+    attrs: { opacity: style.opacity },
+    children: lines.flatMap((line, index): SvgShape[] =>
+      line === ''
+        ? []
+        : [{ tag: 'text', attrs: { x, y: style.fontSize + index * lineHeight, ...look, textAnchor: anchor }, text: line }],
+    ),
   }
 }
 

@@ -133,7 +133,8 @@ describe('fromDxf', () => {
     expect(points(arc)[2]).toEqual([-5, -5])
     expect(ellipse).toMatchObject({ width: 20, height: 10, rotation: 90 })
     expect(polyline).toMatchObject({ type: 'polyline', closed: true })
-    expect(texts.map((t) => (t as { text: string }).text)).toEqual(['Line ⌀5', 'two {ok}'])
+    // MTEXT's two paragraphs are one text of two lines.
+    expect(texts.map((t) => (t as { text: string }).text)).toEqual(['Line ⌀5\ntwo {ok}'])
   })
 
   it.each([

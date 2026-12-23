@@ -5,6 +5,7 @@ import { createLineElement } from '../elements/LineElement'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createTextElement } from '../elements/TextElement'
+import { fitTextBox } from '../elements/TextLayout'
 import { getGrips } from '../edit/Grips'
 import { getDimensionGeometry } from '../geometry/Dimension'
 import { toCanvasPoint } from '../geometry/Placement'
@@ -159,5 +160,44 @@ describe('line widths and R12 layer names', () => {
     for (const name of ['LAYER1', 'LAYER2', 'LAYER3_OUTER', 'WALLS', 'PIPES__HOT']) expect(dxf).toContain(`\r\n2\r\n${name}\r\n`)
     expect(notes.map((note) => note.id)).toEqual(['l0', 'l1', 'l2', 'l4'])
     expect(skipped).toEqual({ 'layer-renamed': 4 })
+  })
+})
+
+describe('text in lines through DXF', () => {
+  const block = (more: object, words = '첫 줄 {a} ^ \\ 끝\n둘째 줄') => ({
+    ...createTextElement({ ...next(), x: 10, y: 20, width: 0, height: 0, text: words, style: { fontSize: 10 } }),
+    ...more,
+  })
+  const back = (element: EditorElement) => {
+    const written = toDxf({ ...createEmptyEditorDocument(), elements: [fitTextBox(element as never)] })
+    const read = fromDxf(decodeDxf(new TextEncoder().encode(written.dxf)))
+    expect(written.skipped).toEqual({})
+    return { was: fitTextBox(element as never), written: written.dxf, now: read.document.elements }
+  }
+
+  it.each([
+    {},
+    { wrapWidth: 80, align: 'center', lineSpacing: 1.5 },
+    { wrapWidth: 50, align: 'right', rotation: 30 },
+  ])('comes back as one text, where and as it was (%o)', (more) => {
+    const { was, now, written } = back(block(more))
+    expect(written).toContain('MTEXT')
+    expect(now).toHaveLength(1)
+    const [element] = now
+    expect(element).toMatchObject({ type: 'text', text: was.text })
+    for (const key of ['wrapWidth', 'align', 'lineSpacing'] as const) expect(element.type === 'text' && element[key]).toBe(was[key])
+    for (const key of ['x', 'y', 'width', 'height', 'rotation'] as const) expect(element[key]).toBeCloseTo(was[key], 4)
+  })
+
+  it('gives a long text in pieces', () => {
+    const long = 'abcdefghij '.repeat(60).trim()
+    const { now, written } = back(block({ wrapWidth: 200 }, long))
+    expect(written).toContain('\r\n3\r\n')
+    expect(now[0]).toMatchObject({ text: long })
+  })
+
+  it('is a text to a line in R12', () => {
+    const { dxf } = toDxf({ ...createEmptyEditorDocument(), elements: [block({ align: 'center' }, 'a\n\nb')] }, { version: 'R12' })
+    expect(dxf.match(/\r\nTEXT\r\n/g)).toHaveLength(2)
   })
 })

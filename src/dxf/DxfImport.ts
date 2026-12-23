@@ -2,6 +2,8 @@ import { createEllipseElement } from '../elements/EllipseElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createTextElement } from '../elements/TextElement'
+import { CAP_TOP, layoutText, placeByPoint } from '../elements/TextLayout'
+import { DEFAULT_TEXT_STYLE } from '../model/EditorElement'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { rotateElementsAbout } from '../edit/Transforms'
 import { formatDimensionValue, getDimensionGeometry } from '../geometry/Dimension'
@@ -392,7 +394,38 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         const vertical = type === 'TEXT' ? numberOf(entity, 73, 0) : 0
         // Aligned text is placed by its second point; MTEXT by the top of its box.
         const anchor = type === 'TEXT' && (horizontal || vertical) ? point(11, 21) : point()
-        const rotation = -flip * numberOf(entity, 50, 0)
+        // MTEXT may say its turn as a direction instead.
+        const direction = type === 'MTEXT' && first(entity, 50) === undefined && first(entity, 11) !== undefined
+        const rotation = direction
+          ? (-flip * Math.atan2(numberOf(entity, 21, 0), numberOf(entity, 11, 1)) * 180) / Math.PI + 0
+          : -flip * numberOf(entity, 50, 0)
+        const width = type === 'MTEXT' ? numberOf(entity, 41, 0) : 0
+        // Several lines, a width to keep to or lines standing centred or right: one text laid out in lines.
+        if (type === 'MTEXT' && (lines.length > 1 || width > 0 || horizontal > 0)) {
+          const words = lines.join('\n').replace(/\n+$/, '')
+          if (words.trim() === '') return skip(`${type} (empty)`), []
+          const spacing = numberOf(entity, 44, 1)
+          const content = {
+            text: words,
+            style: { ...DEFAULT_TEXT_STYLE, color: style.color, fontSize },
+            ...(width > 0 ? { wrapWidth: width } : null),
+            ...(spacing > 0 && spacing !== 1 ? { lineSpacing: spacing } : null),
+            ...(horizontal > 0 ? { align: horizontal === 1 ? ('center' as const) : ('right' as const) } : null),
+          }
+          const block = layoutText(content)
+          const last = fontSize + (block.lines.length - 1) * block.lineHeight
+          const attached = Math.floor((numberOf(entity, 71, 1) - 1) / 3)
+          // By the top of the first capitals, the middle of the lines, or the last baseline.
+          const y = attached === 0 ? fontSize * CAP_TOP : attached === 1 ? (fontSize * CAP_TOP + last) / 2 : last
+          const box = { width: block.width, height: block.height, rotation }
+          const corner = placeByPoint(box, { x: block.x, y }, anchor)
+          return [
+            {
+              ...createTextElement({ ...common, id: nextId(), ...corner, ...box, text: words, style: content.style }),
+              ...content,
+            },
+          ]
+        }
         const row = type === 'MTEXT' ? Math.floor((numberOf(entity, 71, 1) - 1) / 3) : 0
         const block = lines.length * fontSize * 1.2
         const top =
@@ -717,7 +750,7 @@ function plainMText(value: string): string[] {
     .replace(/\u0001/g, '\\')
     .replace(/\u0002/g, '{')
     .replace(/\u0003/g, '}')
-  return bare.split(/\\P|\^J/).map(plainText)
+  return bare.split(/\\P|\^J/).map((line) => plainText(line.replace(/\^I/g, ' ').replace(/\^ /g, '^')))
 }
 
 /** The points given by two repeated group codes, in the order they appear. */
