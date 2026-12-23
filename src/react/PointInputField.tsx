@@ -9,10 +9,12 @@ interface Props {
   /** The hint in the empty field. */
   placeholder?: string
   className?: string
+  /** Space takes what is typed as Enter does, for commands and points. */
+  spaceSubmits?: boolean
 }
 
 /** A field for typed points and distances, read by `parsePointInput`. */
-export function PointInputField({ onSubmit, onCancel, label = 'Point or distance', placeholder = 'x,y  @dx,dy  @length<angle', className }: Props) {
+export function PointInputField({ onSubmit, onCancel, label = 'Point or distance', placeholder = 'x,y  @dx,dy  @length<angle', className, spaceSubmits }: Props) {
   const [text, setText] = useState('')
   const [refused, setRefused] = useState(false)
 
@@ -23,7 +25,13 @@ export function PointInputField({ onSubmit, onCancel, label = 'Point or distance
     if (accepted) setText('')
   }
 
-  function keyDown(event: KeyboardEvent) {
+  function keyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // A space that finishes a Korean syllable is the input method's.
+    if (event.key === ' ' && spaceSubmits && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      event.currentTarget.form?.requestSubmit()
+      return
+    }
     if (event.key !== 'Escape') return
     setText('')
     setRefused(false)

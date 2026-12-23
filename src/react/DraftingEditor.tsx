@@ -35,6 +35,7 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { findCommand, toEnglishKeys, type CommandName } from '../tools/Commands'
 import { canHatch, fromPaper, paperFontSize, paperTextHeight, setDimensionTextSize, setHatch } from '../model/PaperSize'
 import type { Grip } from '../edit/Grips'
 import { getSelectedElementBounds } from '../selection/SelectionManager'
@@ -124,6 +125,8 @@ const DEFAULT_LABELS = {
   'to-straight': 'Make straight',
   'too-many-grips': 'Too many grips in view: zoom in or select less',
   'input-placeholder': 'x,y  @dx,dy  @length<angle',
+  'unknown-command': 'Unknown command: {command}',
+  'select-first': 'Select objects, then press Enter',
   'dimension-text': 'Dimension text size',
   'dimension-paper-text': 'Dimension text on paper (mm)',
   hatch: 'Hatch',
@@ -165,7 +168,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | `dimension-${'text' | 'paper-text'}` | `hatch${string}` | 'apply-hatch' | 'remove-hatch' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `hatch${string}` | 'apply-hatch' | 'remove-hatch' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -287,6 +290,11 @@ export interface DraftingEditorProps {
    * then pass the same object as `document`.
    */
   historyRef?: Ref<DraftingHistory>
+  /**
+   * Command names typed as in AutoCAD: typing with the drawing in focus goes to the input line, Enter or Space ends what
+   * is running or repeats the last command. On unless set to false, when the line takes points only.
+   */
+  commandLine?: boolean
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -295,7 +303,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange, readOnly)
   useImperativeHandle(historyRef, () => ({ commit: history.commit, merge: history.merge, undo: history.undo, redo: history.redo }))
@@ -331,6 +339,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [placing, setPlacing] = useState({ scale: '1', rotation: '0' })
   const [insertAt, setInsertAt] = useState<Vec2 | null>(null)
   const [sheet, setSheet] = useState<{ paper: PaperSize; landscape: boolean; scale: string; title: string } | null>(null)
+  /** The command Enter repeats, and one that waits for its objects. */
+  const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
+  const [pending, setPending] = useState<'erase' | 'join' | 'array' | null>(null)
   /** What the last opened file left to say. */
   const [notice, setNotice] = useState<string | null>(null)
   // A layer that is gone (removed, undone, another document) is no longer current.
@@ -583,6 +594,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setMeasure(null)
     setInsertAt(null)
     setNotice(null)
+    setPending(null)
     setTool(tools)
   }
 
@@ -629,9 +641,77 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     })
   }
 
+  /** Whether a command has been given something and waits for more. */
+  const underway = () =>
+    Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
+    (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center'].includes(modify.step))
+
+  /** Runs a command by name, as its button would. */
+  function runCommand(name: CommandName) {
+    if (name !== 'undo' && name !== 'redo') setLastCommand(name)
+    setNotice(null)
+    if (name === 'undo') history.undo()
+    else if (name === 'redo') history.redo()
+    else if (name === 'zoom-extents') zoomExtents()
+    else if (name === 'layers') setShowLayers(!showLayers)
+    else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
+    else if (name === 'hatch') {
+      choose('select')
+      const field = root.current?.querySelector<HTMLSelectElement>('.flowmat-drafting-hatch select')
+      if (field) field.focus()
+      else setNotice(text['select-first'])
+    } else if (name === 'erase' || name === 'join' || name === 'array') {
+      choose('select')
+      // With objects chosen it acts at once; else it waits for them.
+      if (selected.length >= (name === 'join' ? 2 : 1)) act(name)
+      else {
+        setPending(name)
+        setNotice(text['select-first'])
+      }
+    } else choose(name)
+  }
+
+  function act(name: 'erase' | 'join' | 'array') {
+    setPending(null)
+    if (name === 'erase') erase()
+    else if (name === 'join') join()
+    else setShowArray(true)
+  }
+
+  /** Enter or Space with nothing typed: ends what is running, or repeats the last command. */
+  function enter() {
+    if (grips.held || draw.state.points.length > 0 || underway()) finish()
+    else if (pending && selected.length > 0) act(pending)
+    else if (tool !== 'select') choose('select')
+    else if (lastCommand) runCommand(lastCommand)
+  }
+
+  /** What was typed in the input line; false when it is not understood. */
+  function take(value: string): boolean {
+    // Only the words of a text are text; anything else may have been typed with the keyboard left in Korean.
+    const typed = draw.step === 'text' || !commandLine ? value : toEnglishKeys(value)
+    if (grips.held) return grips.submit(typed)
+    if (typed.trim() === '' && draw.step !== 'text') {
+      if (commandLine) enter()
+      else finish()
+      return true
+    }
+    const taken = tool === 'line' ? line.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
+    if (taken || !commandLine || draw.step === 'text') return taken
+    const command = findCommand(typed)
+    if (command) runCommand(command)
+    else if (/^\s*[^\d\s@<,.+-]/.test(typed)) setNotice(text['unknown-command'].replace('{command}', value.trim()))
+    return command !== null
+  }
+
   function cancel() {
     // A held grip goes back first; the selection stays.
     if (grips.cancel()) return
+    setPending(null)
+    setNotice(null)
+    // With nothing under way, Escape leaves the command.
+    if (commandLine && !underway() && tool !== 'select') setTool('select')
     draw.cancel()
     line.cancel()
     modify.cancel()
@@ -734,8 +814,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function keyDown(event: KeyboardEvent) {
-    // Fields keep their own keys.
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
+    // Fields keep their own keys, and a key the host has taken is the host's.
+    if (
+      event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
+      event.target instanceof HTMLTextAreaElement || event.defaultPrevented
+    ) return
     const key = event.key.toLowerCase()
     if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
       event.preventDefault()
@@ -758,11 +841,22 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       if (grips.removeVertex) grips.removeVertex()
       else if (!grips.held) erase()
     }
-    // A focused button takes Enter for itself.
-    else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) finish()
+    // A focused button takes Enter and Space for itself.
+    else if ((event.key === 'Enter' || (event.key === ' ' && commandLine)) && !(event.target instanceof HTMLButtonElement)) {
+      event.preventDefault()
+      if (commandLine && !readOnly) enter()
+      else finish()
+    }
     else if (tool === 'polyline' && draw.state.points.length > 0 && !event.ctrlKey && !event.metaKey && /^[alc]$/.test(key)) {
       event.preventDefault()
       draw.submit(key)
+    } else if (
+      commandLine && !readOnly && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      // `Process` is what a key is called while an input method has it.
+      ((event.key.length === 1 && event.key !== ' ') || event.key === 'Process')
+    ) {
+      // Not prevented: the character is typed into the line it now has focus on.
+      root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input')?.focus()
     }
   }
 
@@ -1118,21 +1212,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           {tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
-      <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held ? null : readout()) ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
+      <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held ? null : readout()) ?? (step ? `${commandLine && tool !== 'select' ? `${text[tool]}: ` : ''}${prompt?.(step) ?? PROMPTS[step]}` : '')}</output>
       {!readOnly && (
         <PointInputField
           label={text.input}
           placeholder={text['input-placeholder']}
           className="flowmat-drafting-input"
-          onSubmit={(value) => {
-            if (grips.held) return grips.submit(value)
-            // Enter on an empty field finishes what is running.
-            if (value.trim() === '' && draw.step !== 'text') {
-              finish()
-              return true
-            }
-            return tool === 'line' ? line.submit(value) : drawShape ? draw.submit(value) : modify.submit(value)
-          }}
+          onSubmit={take}
+          spaceSubmits={commandLine && draw.step !== 'text'}
           onCancel={cancel}
         />
       )}

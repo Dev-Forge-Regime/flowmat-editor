@@ -172,6 +172,19 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Command line
+
+With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones
+AutoCAD users know (`L`, `PL`, `C`, `REC`, `A`, `M`, `CO`, `RO`, `SC`, `MI`, `O`, `TR`, `EX`, `F`, `CHA`, `S`, `BR`,
+`AR`, `E`, `J`, `H`, `T`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
+all). Enter or Space takes what is typed; with nothing typed they end what is running, then leave the command, then repeat
+the last one. Escape drops what is under way, then leaves the command. `E`, `J` and `AR` with nothing selected wait for
+the selection and Enter. `Z` fits the drawing in the view (AutoCAD asks for a further option). A command typed with the
+keyboard in Korean counts by its keys (`ㅣ` is `l`, `채` is `co`); the words of a text are left as they are.
+
+Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none from a field, and none the host has called
+`preventDefault` on. `commandLine={false}` turns all of this off; the line then takes points only.
+
 ## Undo and changes from outside
 
 A new `document` that did not come from the editor is taken for another drawing and empties undo. For the same drawing,

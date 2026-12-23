@@ -287,3 +287,14 @@ Chromium 헤드리스, GPU 없음, Intel Xeon 2.3GHz 4코어, ms, 중앙값 / 95
   [ezdxf](https://github.com/mozman/ezdxf) 문서(MIT)에서 확인했다.
 - [LibreCAD](https://github.com/LibreCAD/LibreCAD)(GPLv2), [FreeCAD](https://github.com/FreeCAD/FreeCAD)(LGPL 2.1)는
   동작만 참고하고 코드는 옮기지 않는다.
+
+## 명령 입력과 확인하지 못한 것 (2026-12-23)
+
+Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 접속하지 못했다. 아래의 명령 이름·줄임말과 동작은
+**확인하지 못했다**. 일반적으로 알려진 AutoCAD 동작을 따랐고, 접속할 수 있을 때 대조한다.
+
+- 줄임말(acad.pgp 기본값): L, PL, C, REC, A, POL, M, CO/CP, RO, SC, MI, O, TR, EX, F, CHA, S, BR, AR, E, J, H, T/MT, DT, I,
+  DLI, DAL, DRA, DAN, DI, U, Z, LA, PLOT
+- Enter·Space: 입력을 마치고, 아무것도 없으면 직전 명령을 되풀이한다. 다만 이 편집기의 도구는 하나를 그린 뒤에도 켜져
+  있어, 빈 Enter 한 번은 명령을 끝내고 다음 Enter가 되풀이한다.
+- Z는 바로 전체 보기를 한다(AutoCAD는 옵션을 더 묻는다). E·J·AR은 선택이 없으면 고른 뒤 Enter를 기다린다.

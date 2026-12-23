@@ -365,3 +365,90 @@ describe('changes from outside', () => {
     expect(button('Undo')!.disabled).toBe(true)
   })
 })
+
+describe('the command line', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const field = () => host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+  function type(value: string, end: 'Enter' | ' ' = 'Enter') {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value)
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    if (end === ' ') act(() => void field().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })))
+    else act(() => void field().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  }
+  const pressed = (name: string) => button(name)!.getAttribute('aria-pressed') === 'true'
+
+  it('draws from typed commands and points alone, and repeats the last command', () => {
+    const { onChange, again } = show({ document: drawing })
+    type('l', ' ')
+    expect(pressed('Line')).toBe(true)
+    expect(said()).toBe('Line: Start point')
+    type('0,0', ' ')
+    type('@100,0')
+    again({ document: last(onChange), onChange })
+    expect(last(onChange).elements).toHaveLength(2)
+    // Ends the run, then the command, then starts it again.
+    type('')
+    type('')
+    expect(pressed('Select')).toBe(true)
+    type('', ' ')
+    expect(pressed('Line')).toBe(true)
+    type('rec')
+    expect(pressed('Rectangle')).toBe(true)
+  })
+
+  it('takes a command typed in Korean, and says when it knows none', () => {
+    show()
+    type('채')
+    expect(pressed('Copy')).toBe(true)
+    type('zzz')
+    expect(said()).toBe('Unknown command: zzz')
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    // A number that is no use here is not a command.
+    key('Escape')
+    type('5')
+    expect(said()).not.toContain('Unknown')
+  })
+
+  it('leaves the words of a text alone', () => {
+    const { onChange } = show()
+    type('t')
+    type('0,0')
+    type('line 채')
+    expect(last(onChange).elements[1]).toMatchObject({ type: 'text', text: 'line 채' })
+  })
+
+  it('erases what is selected, or asks for it first', () => {
+    const { onChange } = show()
+    type('e')
+    expect(said()).toBe('Select objects, then press Enter')
+    point(100, 150)
+    key('Enter')
+    expect(last(onChange).elements).toEqual([])
+  })
+
+  it('moves a letter typed on the drawing to the line, unless it is taken or has a modifier', () => {
+    show()
+    const drawingArea = host.querySelector<HTMLElement>('.flowmat-drafting')!
+    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      key('l', extra)
+      expect(window.document.activeElement).not.toBe(field())
+    }
+    const taken = new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })
+    taken.preventDefault()
+    act(() => void drawingArea.dispatchEvent(taken))
+    expect(window.document.activeElement).not.toBe(field())
+    key('l')
+    expect(window.document.activeElement).toBe(field())
+  })
+
+  it('can be turned off', () => {
+    show({ commandLine: false })
+    key('l')
+    expect(window.document.activeElement).not.toBe(field())
+    type('l')
+    expect(pressed('Select')).toBe(true)
+    expect(said()).toBe('')
+  })
+})
