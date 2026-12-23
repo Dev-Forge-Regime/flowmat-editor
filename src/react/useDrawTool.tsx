@@ -6,6 +6,7 @@ import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import {
   drawAt,
   drawFinish,
@@ -22,6 +23,8 @@ import type { SvgEditorPointerEvent } from './SvgEditorSurface'
 
 export interface UseDrawToolOptions {
   document: EditorDocument
+  /** The host's boxes to snap to; not part of the document. */
+  references?: readonly ReferenceBox[]
   /** The shape being drawn, or null when the tool is off. */
   shape: DrawShape | null
   /** Called with a finished element; add it to the document here. */
@@ -44,7 +47,7 @@ interface Running {
 
 /** Draws shapes on an `SvgEditorSurface`: pass it `previewElement`, the pointer handlers and `overlay`. */
 export function useDrawTool(options: UseDrawToolOptions) {
-  const { document, shape, onElement, nextId, ortho, snapPixels = 10 } = options
+  const { document, shape, onElement, nextId, ortho, snapPixels = 10, references = [] } = options
   const wanted = shape ?? 'polyline'
   const fresh = (): Running => ({ state: startDraw(wanted), cursor: null, snap: null })
   const [stored, setStored] = useState<Running>(fresh)
@@ -70,7 +73,7 @@ export function useDrawTool(options: UseDrawToolOptions) {
 
   function follow(pointer: Vec2): Vec2 {
     const { state } = latest.current
-    const found = resolveDrawingPoint(getDrawnElements(document), pointer, {
+    const found = resolveDrawingPoint([...getDrawnElements(document), ...toReferenceElements(references)], pointer, {
       from: state.points[state.points.length - 1],
       snapRadius: snapPixels / document.camera.zoom,
       ortho,

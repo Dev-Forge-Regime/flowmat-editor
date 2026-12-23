@@ -7,11 +7,14 @@ import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { dimensionAt, dimensionPreview, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { SnapMarker } from './SnapMarker'
 import type { SvgEditorPointerEvent } from './SvgEditorSurface'
 
 export interface UseDimensionToolOptions {
   document: EditorDocument
+  /** The host's boxes to snap to; not part of the document. */
+  references?: readonly ReferenceBox[]
   /** The kind being placed, or null when the tool is off. */
   kind: DimensionElement['kind'] | null
   /** Called with a finished dimension; add it to the document here. */
@@ -32,7 +35,7 @@ interface Running {
 
 /** Places dimensions on an `SvgEditorSurface`: pass it `previewElement`, the pointer handlers and `overlay`. */
 export function useDimensionTool(options: UseDimensionToolOptions) {
-  const { document, kind, onDimension, nextId, style, layerId, snapPixels = 10, pickPixels = 6 } = options
+  const { document, kind, onDimension, nextId, style, layerId, snapPixels = 10, pickPixels = 6, references = [] } = options
   const fresh = (): Running => ({ state: startDimension(kind ?? 'aligned'), cursor: null, snap: null })
   const [stored, setStored] = useState<Running>(fresh)
   // Events can arrive faster than renders, so handlers read the latest state from here.
@@ -40,7 +43,7 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
   if (latest.current.state.kind !== (kind ?? 'aligned')) latest.current = fresh()
   const running = stored.state.kind === (kind ?? 'aligned') ? stored : latest.current
 
-  const elements = () => getDrawnElements(document)
+  const elements = () => [...getDrawnElements(document), ...toReferenceElements(references)]
   const toolOptions = (id: ElementId) => ({
     id,
     style,

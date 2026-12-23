@@ -5,6 +5,7 @@ import { getDrawnElements } from '../model/Block'
 import type { ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import {
   getModifyStep,
   modifyAt,
@@ -19,6 +20,8 @@ import type { SvgEditorPointerEvent } from './SvgEditorSurface'
 
 export interface ModifyToolOptions {
   document: EditorDocument
+  /** The host's boxes to snap to; not part of the document. */
+  references?: readonly ReferenceBox[]
   /** The running command, or null when the tool is off. */
   command: ModifyCommand | null
   selection?: readonly ElementId[]
@@ -56,7 +59,7 @@ interface Running {
  * `overlay`, and give `submit` and `cancel` to a `PointInputField`.
  */
 export function useModifyTool(options: ModifyToolOptions) {
-  const { document, command, selection = [], onChange, snapPixels = 10, pickPixels = 6, ortho } = options
+  const { document, command, selection = [], onChange, snapPixels = 10, pickPixels = 6, ortho, references = [] } = options
   // A new command or selection starts over.
   const key = JSON.stringify([command, selection])
   const fresh = (): Running => ({ key, state: startModify(command ?? { type: 'move' }, selection), cursor: null, snap: null })
@@ -77,7 +80,7 @@ export function useModifyTool(options: ModifyToolOptions) {
       update({ ...latest.current, cursor: pointer, snap: null })
       return pointer
     }
-    const found = resolveDrawingPoint(getDrawnElements(document), pointer, {
+    const found = resolveDrawingPoint([...getDrawnElements(document), ...toReferenceElements(references)], pointer, {
       from: state.points[0],
       snapRadius: snapPixels / document.camera.zoom,
       ortho,

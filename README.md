@@ -124,6 +124,16 @@ Ctrl+Y). Zoom with the wheel or two fingers, pan by dragging with the middle but
 middle-click or Home for zoom extents; the view is the editor's own and does not change the document. Layers opens `LayerPanel`; new elements go on the current layer and take its colour, line type and
 width. `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.
 
+A host can show boxes of its own to draw against, such as the processes of a flow:
+
+```tsx
+<DraftingEditor document={document} onChange={setDocument} references={[{ id: 'mixer', x: 0, y: 0, width: 160, height: 80 }]} />
+```
+
+They are outlined, snapped to and dimensioned like rectangles, and are not part of the document: never saved, selected,
+edited or exported. A dimension keeps the points it was given and does not follow a box that moves later. The tool hooks
+(`useLineTool`, `useDrawTool`, `useModifyTool`, `useDimensionTool`) take the same `references`.
+
 ## Blocks
 
 `document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,

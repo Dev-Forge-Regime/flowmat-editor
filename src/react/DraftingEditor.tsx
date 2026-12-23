@@ -20,6 +20,7 @@ import { arrayRectangular } from '../edit/Transforms'
 import { bringToFront, sendToBack } from '../edit/Order'
 import { formatDimensionValue } from '../geometry/Dimension'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
 import { BlockPanel, type BlockLabels } from './BlockPanel'
@@ -198,6 +199,7 @@ const STYLE = `
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: var(--flowmat-selection, #0f766e); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.flowmat-drafting .flowmat-drafting-reference { fill: none; stroke: currentColor; stroke-opacity: 0.45; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .flowmat-drafting .flowmat-editor-marquee { fill: rgba(37, 99, 235, 0.08); stroke: var(--flowmat-window, #2563eb); }
 .flowmat-drafting .flowmat-editor-marquee--crossing { fill: rgba(15, 118, 110, 0.08); stroke: var(--flowmat-selection, #0f766e); stroke-dasharray: 5 4; }
 ${DARK_RULE('.flowmat-drafting--dark')}
@@ -223,6 +225,11 @@ export interface DraftingEditorProps {
    * without them. Exports and prints are always light.
    */
   theme?: 'light' | 'dark' | 'auto'
+  /**
+   * The host's boxes, such as processes, in canvas units: outlined, and snapped and dimensioned to. They are not part of
+   * the document. A dimension keeps the points it was given; it does not follow a box that moves later.
+   */
+  references?: readonly ReferenceBox[]
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -231,7 +238,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange)
   // A large drawing takes longer to draw than a frame lasts.
@@ -309,8 +316,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     commit({ ...insertElement({ ...doc, blocks }, insertOf(block, at, id)), nextElementSeq: sequence + 1 })
   }
 
+  const boxes = toReferenceElements(references)
   const snapped = (point: Vec2) =>
-    resolveDrawingPoint(getDrawnElements(document), point, { snapRadius: 10 / document.camera.zoom, ortho }).point
+    resolveDrawingPoint([...getDrawnElements(document), ...boxes], point, { snapRadius: 10 / document.camera.zoom, ortho }).point
 
   function makeSelectionBlock(name: string) {
     const doc = history.current.current
@@ -407,6 +415,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const line = useLineTool({
     document,
+    references,
     ortho,
     onSegment: ({ start, end }) => {
       const { id, sequence } = newId('shape')
@@ -416,6 +425,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   })
   const modify = useModifyTool({
     document,
+    references,
     command: selecting ? null : command,
     selection: needsSelection ? selected : [],
     ortho,
@@ -424,6 +434,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
   const draw = useDrawTool({
     document,
+    references,
     shape: drawShape,
     ortho,
     sides: parseLength(sides) ?? undefined,
@@ -434,6 +445,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
   const dimension = useDimensionTool({
     document,
+    references,
     kind: dimensionKind,
     nextId: () => newId('dim').id,
     onDimension: (made) => addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
@@ -518,7 +530,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function zoomExtents() {
-    const { bounds } = toSvgFragment(document.elements, { layers: document.layers })
+    const { bounds } = toSvgFragment([...document.elements, ...boxes], { layers: document.layers })
     if (bounds) view.setCamera(fitCamera(bounds, width, height))
   }
 
@@ -531,7 +543,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Where a measuring point lands: on an object snap if one is near. */
   const measured = (point: Vec2) =>
-    resolveDrawingPoint(pickable(), point, {
+    resolveDrawingPoint([...pickable(), ...boxes], point, {
       from: measure && !measure.done ? measure.from : undefined,
       snapRadius: 10 / document.camera.zoom,
       ortho,
@@ -884,6 +896,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onPointerMove={(event) => view.drag(event, pointerDown, pointerMove)}
           onPointerUp={(event) => view.release(event, pointerDown, pointerUp)}
         >
+          {boxes.map((box) => (
+            <rect
+              key={box.id}
+              className="flowmat-drafting-reference"
+              x={box.x}
+              y={box.y}
+              width={box.width}
+              height={box.height}
+              transform={box.rotation ? `rotate(${box.rotation} ${box.x + box.width / 2} ${box.y + box.height / 2})` : undefined}
+            />
+          ))}
           {tool === 'measure' && measure && (
             <line
               x1={measure.from.x}

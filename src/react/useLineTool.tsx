@@ -9,12 +9,15 @@ import { toElementId } from '../model/ElementId'
 import type { ObjectSnapKind } from '../snapping/ObjectSnap'
 import type { PolarTrackingOptions } from '../snapping/Tracking'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { IDLE_LINE_TOOL, placeLinePoint, type LineSegment, type LineToolState } from '../tools/LineTool'
 import { SnapMarker } from './SnapMarker'
 import type { SvgEditorPointerEvent } from './SvgEditorSurface'
 
 export interface LineToolOptions {
   document: EditorDocument
+  /** The host's boxes to snap to; not part of the document. */
+  references?: readonly ReferenceBox[]
   /** Called for each finished segment; add the element to the document here. */
   onSegment: (segment: LineSegment) => void
   /** Reach of object snap in screen pixels. 0 turns it off. */
@@ -31,7 +34,7 @@ export interface LineToolOptions {
  * children), and give `submit` and `cancel` to a `PointInputField`.
  */
 export function useLineTool(options: LineToolOptions) {
-  const { document, onSegment, snapPixels = 10, snapKinds, ortho, polar, gridSize, previewStyle } = options
+  const { document, onSegment, snapPixels = 10, snapKinds, ortho, polar, gridSize, previewStyle, references = [] } = options
   const [state, setState] = useState<LineToolState>(IDLE_LINE_TOOL)
   // Events can arrive faster than renders, so handlers read the latest state from here.
   const latest = useRef(state)
@@ -42,7 +45,7 @@ export function useLineTool(options: LineToolOptions) {
   }, [])
 
   function follow(pointer: Vec2): Vec2 {
-    const found = resolveDrawingPoint(getDrawnElements(document), pointer, {
+    const found = resolveDrawingPoint([...getDrawnElements(document), ...toReferenceElements(references)], pointer, {
       from: latest.current.from ?? undefined,
       snapRadius: snapPixels / document.camera.zoom,
       snapKinds,
