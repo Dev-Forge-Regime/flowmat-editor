@@ -10,7 +10,7 @@ import { formatDimensionValue, getDimensionGeometry } from '../geometry/Dimensio
 import { crossLines } from '../geometry/Unbounded'
 import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
-import { createBlock, createInsertElement, MAX_BLOCK_DEPTH, type BlockDefinition } from '../model/Block'
+import { createBlock, createInsertElement, MAX_BLOCK_DEPTH, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import { createEmptyEditorDocument, type EditorDocument, type LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement, StrokeStyle } from '../model/EditorElement'
 import { createLayer, type EditorLayer } from '../model/EditorLayer'
@@ -207,6 +207,40 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     return elements.map((element, index) => ({ ...element, order: index + 1 }))
   }
 
+  /** A block's ATTDEF entities; one without a tag or a height is counted as left out. */
+  const readDefinitions = (entities: readonly Entity[]): AttributeDefinition[] => {
+    const definitions: AttributeDefinition[] = []
+    for (const entity of entities) {
+      if (entity.type !== 'ATTDEF') continue
+      try {
+        const tag = plainText(first(entity, 2) ?? '')
+        const height = numberOf(entity, 40, 0)
+        if (!tag || !(height > 0) || definitions.some((other) => other.tag === tag)) {
+          skip('ATTDEF')
+          continue
+        }
+        // Text placed by another point than its start says so with a second one.
+        const aligned = numberOf(entity, 72, 0) !== 0 || numberOf(entity, 74, 0) !== 0
+        const prompt = plainText(first(entity, 3) ?? '')
+        const value = plainText(first(entity, 1) ?? '')
+        const rotation = -numberOf(entity, 50, 0) + 0
+        definitions.push({
+          tag,
+          ...(prompt ? { prompt } : null),
+          ...(value ? { default: value } : null),
+          at: { x: numberOf(entity, aligned ? 11 : 10, 0) + 0, y: -numberOf(entity, aligned ? 21 : 20, 0) + 0 },
+          fontSize: height / CAP_HEIGHT,
+          ...(rotation ? { rotation } : null),
+          visible: (numberOf(entity, 70, 0) & 1) === 0,
+        })
+      } catch (error) {
+        if (!(error instanceof DxfError)) throw error
+        skip('ATTDEF (broken)')
+      }
+    }
+    return definitions
+  }
+
   const buildBlock = (name: string, depth: number): BlockDefinition | null => {
     const key = name.toUpperCase()
     if (built.has(key)) return built.get(key)!
@@ -214,9 +248,13 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     if (!found || depth > MAX_BLOCK_DEPTH) return null
     // Marked as not ready, so that a block that holds itself finds nothing.
     built.set(key, null)
-    const elements = convert(found.entities, depth)
-    if (elements.length === 0) return null
-    const block = createBlock({ id: `block-${blocks.length + 1}`, name: plainText(name), base: found.base, elements }, blocks)
+    const elements = convert(found.entities.filter((entity) => entity.type !== 'ATTDEF'), depth)
+    const attributeDefinitions = readDefinitions(found.entities)
+    if (elements.length === 0 && attributeDefinitions.length === 0) return null
+    const block = createBlock(
+      { id: `block-${blocks.length + 1}`, name: plainText(name), base: found.base, elements, attributeDefinitions },
+      blocks,
+    )
     blocks.push(block)
     built.set(key, block)
     weights.set(

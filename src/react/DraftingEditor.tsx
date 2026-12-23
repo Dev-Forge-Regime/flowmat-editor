@@ -8,7 +8,7 @@ import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorG
 import { applyLayers, setLineStyle } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
 import type { StrokeStyle } from '../model/EditorElement'
-import { createInsertElement, explodeInsert, getBlockById, getDrawnElements, makeBlock, pickElement, setAttributes, type BlockDefinition } from '../model/Block'
+import { createInsertElement, explodeInsert, getBlockById, setAttributeDefinitions, toBlockPoint, type AttributeDefinition, getDrawnElements, makeBlock, pickElement, setAttributes, type BlockDefinition } from '../model/Block'
 import { BUILT_IN_SYMBOLS, createSymbolBlock, symbolBlockId, type SymbolName } from '../model/Symbols'
 import { createElementId, toElementId, type ElementId } from '../model/ElementId'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
@@ -214,7 +214,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}`, string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'attribute-point', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -256,6 +256,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   start: 'Start point',
   next: 'Next point (Escape to finish)',
   'text-corner': 'First corner of the text',
+  'attribute-point': 'Where the attribute text starts (Escape drops it)',
   'text-across': 'Opposite corner: how wide the lines may be',
   'text-words': 'Type the words; Ctrl+Enter takes them, Escape drops them',
   'pick-inside': 'Click inside the area to hatch (Enter to finish)',
@@ -388,6 +389,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [openEnds, setOpenEnds] = useState<readonly Vec2[]>([])
   /** MTEXT: the corners of the box as they are given. */
   const [textBox, setTextBox] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
+  /** ATTDEF: a definition waiting for the place of its text. */
+  const [defining, setDefining] = useState<{
+    insertId: ElementId
+    definition: Pick<AttributeDefinition, 'tag' | 'prompt' | 'default' | 'visible'>
+  } | null>(null)
   const typedSinceEnter = useRef(false)
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
@@ -627,6 +633,21 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setNotice(found.islands ? text['boundary-islands'] : null)
   }
 
+  function placeDefinition(point: Vec2) {
+    if (!defining) return
+    setDefining(null)
+    const doc = history.current.current
+    const insert = doc.elements.find((element) => element.id === defining.insertId)
+    if (insert?.type !== 'insert') return
+    const block = getBlockById(doc.blocks, insert.blockId)
+    if (!block) return
+    // Lettered as other text here, whatever the size of this insert.
+    const typed = parseLength(textSize, document.units)
+    const fontSize = (paperFontSize(document) ?? (typed !== null && typed > 0 ? typed : 14)) / insert.scale
+    const definition = { ...defining.definition, at: toBlockPoint(insert, point), fontSize }
+    commit(setAttributeDefinitions(doc, block.id, [...(block.attributeDefinitions ?? []), definition]))
+  }
+
   /** MTEXT's corners: the first, then the opposite one. */
   function textCorner(point: Vec2) {
     if (!textBox || textBox.done) setTextBox({ from: point, to: point, done: false })
@@ -711,6 +732,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     chain.cancel()
     setOpenEnds([])
     setTextBox(null)
+    setDefining(null)
     // A polyline being drawn is kept.
     draw.finish()
     draw.cancel()
@@ -771,7 +793,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    textBox !== null || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || defining !== null || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -832,6 +854,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       else finish()
       return true
     }
+    if (defining) {
+      const at = parsePointInput(typed, { units: document.units })
+      if (at) placeDefinition(at)
+      return at !== null
+    }
     const corner = tool === 'mtext' ? parsePointInput(typed, { from: textBox?.from, units: document.units }) : null
     if (corner) textCorner(corner)
     const taken = corner !== null ? true : tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
@@ -846,6 +873,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     // A held grip goes back first; the selection stays.
     if (grips.cancel()) return
     setTextBox(null)
+    if (defining) {
+      setDefining(null)
+      return
+    }
     setPending(null)
     setNotice(null)
     // With nothing under way, Escape leaves the command.
@@ -891,6 +922,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
     setNotice(null)
+    if (defining) {
+      placeDefinition(snapped(event.point))
+      return
+    }
     if (tool === 'mtext') {
       textCorner(snapped(event.point))
       return
@@ -1049,7 +1084,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : defining ? 'attribute-point' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? 'next-measure' : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
@@ -1361,6 +1396,15 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           }}
           onAttributes={(attributes) => commit(setAttributes(history.current.current, selected[0], attributes))}
           labels={blockLabels}
+          definitions={selectedInsert ? getBlockById(document.blocks, selectedInsert.blockId)?.attributeDefinitions : undefined}
+          onDefine={selectedInsert ? (definition) => setDefining({ insertId: selectedInsert.id, definition }) : undefined}
+          onRemoveDefinition={(tag) => {
+            const doc = history.current.current
+            const block = selectedInsert && getBlockById(doc.blocks, selectedInsert.blockId)
+            if (block) {
+              commit(setAttributeDefinitions(doc, block.id, (block.attributeDefinitions ?? []).filter((each) => each.tag !== tag)))
+            }
+          }}
         />
       )}
       {sheet && (

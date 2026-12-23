@@ -6,7 +6,7 @@ import { getDimensionGeometry, getDimensionLine } from '../geometry/Dimension'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
-import { getBlockById, getInsertionPoint, type BlockDefinition } from '../model/Block'
+import { getBlockById, getInsertionPoint, placeAttributes, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
 import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
@@ -325,27 +325,51 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     out.pair(1002, '}')
   }
 
+  /** A tag as DXF takes it: without spaces. */
+  function tagOf(name: string, id: string): string {
+    const tag = name.replace(/\s+/g, '_')
+    if (tag !== name) note(id, 'attribute-name-changed')
+    return text(tag)
+  }
+
   function writeInsert(target: Target, element: InsertElement, block: BlockDefinition) {
     const look = lookOf(element, '', 'CONTINUOUS', undefined)
     const id = handle()
-    const attributes = Object.entries(element.attributes ?? {})
+    const definitions = block.attributeDefinitions ?? []
+    const placed = placeAttributes(element, block)
+    // Values the block has no definition for are kept with the insert, unseen.
+    const others = Object.entries(element.attributes ?? {}).filter(([name]) => !definitions.some((each) => each.tag === name))
+    const count = definitions.length + others.length
     const out = head(target, 'INSERT', { ...look, byLayer: { color: true, lineType: true, lineWeight: true } }, 'AcDbBlockReference', id)
-    if (attributes.length) out.pair(66, 1)
+    if (count) out.pair(66, 1)
     const at = getInsertionPoint(element, block)
     out.pair(2, text(blockNames.get(block.id)!)).point(at)
     out.pair(41, element.mirrored ? -element.scale : element.scale).pair(42, element.scale).pair(43, element.scale)
     out.pair(50, -element.rotation)
-    if (!attributes.length) return
-    const height = (element.height || 1) / 10
-    for (const [index, [name, value]] of attributes.entries()) {
-      const tag = name.replace(/\s+/g, '_')
-      if (tag !== name) note(element.id, 'attribute-name-changed')
+    if (!count) return
+
+    const attribute = (where: Vec2, height: number, value: string, rotation: number, name: string, visible: boolean) => {
       const part = head({ out, owner: id }, 'ATTRIB', look, 'AcDbText')
-      part.point({ x: at.x, y: at.y + index * height * 1.5 }).pair(40, height).pair(1, text(value))
-      // Kept with the block but not shown, as the editor shows none.
-      part.pair(100, 'AcDbAttribute').pair(2, text(tag)).pair(70, 1)
+      part.point(where).pair(40, height).pair(1, text(value)).pair(50, rotation)
+      part.pair(100, 'AcDbAttribute').pair(2, tagOf(name, element.id)).pair(70, visible ? 0 : 1)
     }
+    definitions.forEach((definition, index) => {
+      const shown = placed[index]
+      const baseline = toCanvasPoint(shown)({ x: 0, y: shown.style.fontSize })
+      attribute(baseline, shown.style.fontSize * CAP_HEIGHT, shown.text, -shown.rotation, definition.tag, definition.visible)
+    })
+    const height = (element.height || 1) / 10
+    others.forEach(([name, value], index) => attribute({ x: at.x, y: at.y + index * height * 1.5 }, height, value, 0, name, false))
     out.pair(0, 'SEQEND').pair(5, handle()).pair(330, id).pair(100, 'AcDbEntity').pair(8, text(look.layer))
+  }
+
+  function writeDefinition(target: Target, block: BlockDefinition, definition: AttributeDefinition) {
+    const look: Look = { layer: '0', color: '', lineType: 'CONTINUOUS', weight: DEFAULT_WEIGHT, byLayer: { color: true } }
+    const out = head(target, 'ATTDEF', look, 'AcDbText')
+    out.point(definition.at).pair(40, definition.fontSize * CAP_HEIGHT).pair(1, text(definition.default ?? ''))
+    out.pair(50, -(definition.rotation ?? 0))
+    out.pair(100, 'AcDbAttributeDefinition').pair(3, text(definition.prompt ?? ''))
+    out.pair(2, tagOf(definition.tag, block.id)).pair(70, definition.visible ? 0 : 1)
   }
 
   function writeElements(target: Target, elements: readonly EditorElement[]) {
@@ -407,8 +431,12 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   writeElements({ out: entities, owner: modelRecord }, document.elements)
   const definitions = (document.blocks ?? []).map((block) => {
     const body = new Writer()
-    writeElements({ out: body, owner: blockRecords.get(block.id)! }, block.elements)
-    return { name: blockNames.get(block.id)!, record: blockRecords.get(block.id)!, base: block.base, body, flags: 0 }
+    const target = { out: body, owner: blockRecords.get(block.id)! }
+    writeElements(target, block.elements)
+    for (const definition of block.attributeDefinitions ?? []) writeDefinition(target, block, definition)
+    // Flag 2: the block has attributes to fill in.
+    const flags = block.attributeDefinitions?.length ? 2 : 0
+    return { name: blockNames.get(block.id)!, record: blockRecords.get(block.id)!, base: block.base, body, flags }
   })
   const blocks = [
     { name: '*Model_Space', record: modelRecord, base: { x: 0, y: 0 }, body: new Writer(), flags: 0 },

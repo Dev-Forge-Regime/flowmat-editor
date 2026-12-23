@@ -205,6 +205,14 @@ has the same fields. `DT` is the single-line text. DXF reads and writes an MTEXT
 each line). Widths are estimated, so another program's fonts can break a wrapped line elsewhere; breaks written with `\n`
 are kept exactly. `wrapText`, `layoutText` and `fitTextBox` are the same parts.
 
+## Attributes
+
+A block may define attributes (`attributeDefinitions`: tag, prompt, default, where the text stands, size, turn, shown or
+not). Each insert shows its own value from `attributes`, else the default; the text stays readable when the insert is
+mirrored. With an insert selected, `DraftingEditor` edits the values and can define a new attribute by placing its text,
+which every insert of the block then has. Clicking such text picks the insert, and exploding leaves it as text. DXF
+writes `ATTDEF` and `ATTRIB` and reads them; an `ATTRIB` moved on one insert comes back to the definition's place.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones

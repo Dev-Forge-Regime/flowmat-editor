@@ -7,7 +7,7 @@ import {
   requiredSchemaVersion,
 } from './EditorDocument'
 import type { AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
-import { findBlockCycle, type BlockDefinition } from './Block'
+import { findBlockCycle, type AttributeDefinition, type BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { toElementId } from './ElementId'
@@ -164,6 +164,30 @@ function readAttributes(record: Record<string, unknown>): Record<string, string>
   return attributes as Record<string, string>
 }
 
+function readAttributeDefinitions(block: Record<string, unknown>): AttributeDefinition[] {
+  const tags = new Set<string>()
+  return readArray(block, 'attributeDefinitions').map((value) => {
+    const definition = readRecordValue(value, 'attributeDefinitions[]')
+    const tag = readString(definition, 'tag')
+    if (tag === '' || tags.has(tag)) throw new Error(`Attribute tags must be given once each: ${tag}`)
+    tags.add(tag)
+    for (const key of ['prompt', 'default']) {
+      if (definition[key] !== undefined && typeof definition[key] !== 'string') throw new Error(`${key} must be a string.`)
+    }
+    const fontSize = readNumber(definition, 'fontSize')
+    if (!(fontSize > 0)) throw new Error('fontSize must be positive.')
+    if (typeof definition.visible !== 'boolean') throw new Error('visible must be true or false.')
+    return {
+      ...definition,
+      tag,
+      at: readVec2(definition, 'at'),
+      fontSize,
+      ...(definition.rotation === undefined ? null : { rotation: readNumber(definition, 'rotation') }),
+      visible: definition.visible,
+    }
+  })
+}
+
 function readBlocks(record: Record<string, unknown>): BlockDefinition[] {
   const ids = new Set<string>()
   const blocks = readArray(record, 'blocks').map((value) => {
@@ -173,7 +197,14 @@ function readBlocks(record: Record<string, unknown>): BlockDefinition[] {
       throw new Error(`Duplicate block id: ${id}`)
     }
     ids.add(id)
-    return { ...block, id, name: readString(block, 'name'), base: readVec2(block, 'base'), elements: readArray(block, 'elements').map(readElement) }
+    return {
+      ...block,
+      id,
+      name: readString(block, 'name'),
+      base: readVec2(block, 'base'),
+      elements: readArray(block, 'elements').map(readElement),
+      ...(block.attributeDefinitions === undefined ? null : { attributeDefinitions: readAttributeDefinitions(block) }),
+    }
   })
   // A block that is not there is drawn as a placeholder; one that holds itself could never be drawn.
   const cycle = findBlockCycle(blocks)

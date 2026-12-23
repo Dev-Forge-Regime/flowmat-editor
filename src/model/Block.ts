@@ -1,6 +1,8 @@
 import { placeElements } from '../edit/Transforms'
 import { createLineElement } from '../elements/LineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
+import { createTextElement } from '../elements/TextElement'
+import { estimateTextWidth, placeByPoint } from '../elements/TextLayout'
 import { findTopmostElementAtPoint } from '../geometry/HitTest'
 import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
 import { toCanvasPoint } from '../geometry/Placement'
@@ -8,9 +10,25 @@ import type { Vec2 } from '../geometry/Vec2'
 import { getElementPath } from '../edit/Path'
 import { getPolylineBounds } from '../geometry/Arc'
 import type { EditorDocument } from './EditorDocument'
-import type { EditorElement, InsertElement } from './EditorElement'
+import type { EditorElement, InsertElement, TextElement } from './EditorElement'
 import { applyLayers, type EditorLayer } from './EditorLayer'
 import { createElementId, toElementId, type ElementId } from './ElementId'
+
+/** ATTDEF: a named piece of text of a block, whose value each insert of it gives. */
+export interface AttributeDefinition {
+  tag: string
+  /** What to ask for when a value is wanted. */
+  prompt?: string
+  /** Shown by an insert that says nothing of its own. */
+  default?: string
+  /** Where its baseline starts, in the block's own coordinates. */
+  at: Vec2
+  fontSize: number
+  /** Degrees clockwise. */
+  rotation?: number
+  /** A hidden one is kept with each insert but not drawn. */
+  visible: boolean
+}
 
 /** A named group of elements that can be placed many times. */
 export interface BlockDefinition {
@@ -20,6 +38,7 @@ export interface BlockDefinition {
   base: Vec2
   /** In the block's own coordinates, whose origin is the top left of an insert's box. */
   elements: readonly EditorElement[]
+  attributeDefinitions?: readonly AttributeDefinition[]
 }
 
 /** How deep blocks may hold blocks. */
@@ -97,6 +116,66 @@ function placeBlock(insert: InsertElement, elements: readonly EditorElement[]): 
 }
 
 /**
+ * The texts an insert shows for its block's attribute definitions, in the block's coordinates. With `hidden`, those not
+ * drawn and those without words too.
+ */
+function attributeTexts(insert: InsertElement, block: BlockDefinition, hidden = false): TextElement[] {
+  return (block.attributeDefinitions ?? []).flatMap((definition) => {
+    const words = insert.attributes?.[definition.tag] ?? definition.default ?? ''
+    if (!hidden && (!definition.visible || words === '')) return []
+    const { fontSize } = definition
+    const box = {
+      width: Math.max(fontSize, estimateTextWidth(words, fontSize)),
+      height: fontSize * 1.3,
+      rotation: definition.rotation ?? 0,
+    }
+    return [
+      createTextElement({
+        id: toElementId(`attribute-${definition.tag}`),
+        ...placeByPoint(box, { x: 0, y: fontSize }, definition.at),
+        ...box,
+        text: words,
+        style: { fontSize },
+        // Ink, or the colour of the insert's layer.
+        byLayer: { color: true },
+        ...(insert.layerId === undefined ? null : { layerId: insert.layerId }),
+      }),
+    ]
+  })
+}
+
+/** An insert's attribute texts where it puts them, the hidden ones too; in the order of the block's definitions. */
+export function placeAttributes(insert: InsertElement, block: BlockDefinition): TextElement[] {
+  return placeBlock(insert, attributeTexts(insert, block, true)) as TextElement[]
+}
+
+/** A point of the canvas in the coordinates of an insert's block. */
+export function toBlockPoint(insert: InsertElement, point: Vec2): Vec2 {
+  const radians = (-insert.rotation * Math.PI) / 180
+  const dx = point.x - insert.x - insert.width / 2
+  const dy = point.y - insert.y - insert.height / 2
+  const x = insert.width / 2 + dx * Math.cos(radians) - dy * Math.sin(radians)
+  const y = insert.height / 2 + dx * Math.sin(radians) + dy * Math.cos(radians)
+  return { x: (insert.mirrored ? insert.width - x : x) / insert.scale + 0, y: y / insert.scale + 0 }
+}
+
+/** Gives a block its attribute definitions; with none, the field is removed. */
+export function setAttributeDefinitions(
+  document: EditorDocument,
+  blockId: string,
+  definitions: readonly AttributeDefinition[],
+): EditorDocument {
+  return {
+    ...document,
+    blocks: document.blocks?.map((block) => {
+      if (block.id !== blockId) return block
+      const { attributeDefinitions: _, ...rest } = block
+      return definitions.length > 0 ? { ...rest, attributeDefinitions: [...definitions] } : rest
+    }),
+  }
+}
+
+/**
  * Replaces each insert with the elements of its block, where they stand on the canvas. They carry the insert's id and
  * order, so that drawing, hit testing and snapping can treat them as the insert. An insert whose block is missing becomes a
  * crossed box. Elements inside with no layer of their own follow the insert's layer.
@@ -116,7 +195,7 @@ export function explodeInserts(
     const followed = block.elements.map((child) =>
       child.layerId == null && child.byLayer && element.layerId != null ? { ...child, layerId: element.layerId } : child,
     )
-    const children = applyLayers(followed, layers)
+    const children = applyLayers([...followed, ...attributeTexts(element, block)], layers)
       .filter((child) => !child.hidden && child.type !== 'group')
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -190,10 +269,17 @@ function contentBox(elements: readonly EditorElement[], blocks: readonly BlockDe
 
 /** A definition from elements placed anywhere: moved so that their box starts at the origin. */
 export function createBlock(
-  input: { id: string; name: string; base: Vec2; elements: readonly EditorElement[] },
+  input: {
+    id: string
+    name: string
+    base: Vec2
+    elements: readonly EditorElement[]
+    attributeDefinitions?: readonly AttributeDefinition[]
+  },
   blocks?: readonly BlockDefinition[],
 ): BlockDefinition {
-  const box = contentBox(input.elements, blocks)
+  // A block of attributes alone starts at its base point.
+  const box = input.elements.length > 0 ? contentBox(input.elements, blocks) : { ...input.base, width: 0, height: 0 }
   return {
     id: input.id,
     name: input.name,
@@ -202,6 +288,14 @@ export function createBlock(
       const moved = { ...element, x: element.x - box.x, y: element.y - box.y, parentId: null }
       return moved.type === 'line' ? { ...moved, startBinding: null, endBinding: null } : moved
     }),
+    ...(input.attributeDefinitions?.length
+      ? {
+          attributeDefinitions: input.attributeDefinitions.map((definition) => ({
+            ...definition,
+            at: { x: definition.at.x - box.x, y: definition.at.y - box.y },
+          })),
+        }
+      : null),
   }
 }
 
@@ -315,7 +409,8 @@ export function explodeInsert(document: EditorDocument, id: ElementId): { docume
 
   let sequence = Math.max(1, document.nextElementSeq)
   const taken = new Set(document.elements.map((element) => element.id))
-  const placed = placeBlock(insert, block.elements).map((child) => {
+  // What the attributes showed stays, as text.
+  const placed = placeBlock(insert, [...block.elements, ...attributeTexts(insert, block)]).map((child) => {
     while (taken.has(createElementId(sequence, 'shape'))) sequence += 1
     const childId = createElementId(sequence, 'shape')
     taken.add(childId)
