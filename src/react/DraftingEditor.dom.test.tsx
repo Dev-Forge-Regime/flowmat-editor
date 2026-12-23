@@ -739,3 +739,97 @@ describe('defining attributes', () => {
     expect(last(onChange).blocks![0]).not.toHaveProperty('attributeDefinitions')
   })
 })
+
+describe('the clipboard', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const field = () => host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+  /** What a browser sends for Ctrl+C, X or V, with a clipboard of its own. */
+  function send(type: 'copy' | 'cut' | 'paste', data: { text: string }, target: Element = host.querySelector('.flowmat-drafting')!) {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { setData: (_: string, value: string) => (data.text = value), getData: () => data.text },
+    })
+    act(() => void target.dispatchEvent(event))
+    return event.defaultPrevented
+  }
+
+  it('copies and pastes where clicked, as one step, with new ids', () => {
+    const data = { text: '' }
+    const { onChange, again } = show()
+    point(100, 150)
+    expect(send('copy', data)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(send('paste', data)).toBe(true)
+    expect(said()).toContain('Where to place it')
+    point(400, 500)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const made = last(onChange)
+    expect(made.elements.map((element) => [element.id, element.x, element.y])).toEqual([['r', 100, 100], ['shape-1', 400, 400]])
+    again({ document: made, onChange })
+    click(button('Undo')!)
+    expect(last(onChange).elements).toHaveLength(1)
+  })
+
+  it('cuts, but not what is on a locked layer, and drops a paste on Escape', () => {
+    const data = { text: '' }
+    const { onChange } = show()
+    point(100, 150)
+    send('cut', data)
+    expect(last(onChange).elements).toEqual([])
+    send('paste', data)
+    key('Escape')
+    point(400, 500)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    act(() => root!.unmount())
+    host.remove()
+    const locked = show({ document: { ...drawing, layers: [{ ...drawing.layers![0], locked: true }] } })
+    key('a', { ctrlKey: true })
+    send('cut', { text: '' })
+    expect(locked.onChange).not.toHaveBeenCalled()
+  })
+
+  it('leaves the keys to text in a field, and pastes only its own from the empty line', () => {
+    const data = { text: '' }
+    const { onChange } = show()
+    point(100, 150)
+    field().value = 'abc'
+    expect(send('copy', data, field())).toBe(false)
+    field().value = ''
+    expect(send('copy', data, field())).toBe(true)
+    expect(send('paste', { text: '10,20' }, field())).toBe(false)
+    expect(send('paste', data, field())).toBe(true)
+    key('Escape')
+    send('paste', { text: 'just words' })
+    expect(said()).toBe('The clipboard holds no drawing that can be pasted')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('copies by a base point, and works without the system’s clipboard from typed commands', async () => {
+    const { onChange } = show()
+    point(100, 150)
+    key('c', { ctrlKey: true, shiftKey: true })
+    expect(said()).toContain('Base point')
+    point(200, 200)
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'pasteclip')
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      field().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    point(700, 700)
+    expect(last(onChange).elements[1]).toMatchObject({ x: 600, y: 600 })
+  })
+
+  it('copies but does not cut or paste when read-only', () => {
+    const data = { text: '' }
+    const { onChange } = show({ readOnly: true })
+    point(100, 150)
+    expect(send('copy', data)).toBe(true)
+    expect(send('cut', data)).toBe(false)
+    expect(send('paste', data)).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})

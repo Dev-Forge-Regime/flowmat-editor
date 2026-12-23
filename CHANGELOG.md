@@ -59,6 +59,8 @@
   without losing them (`merge`, also on `useDocumentHistory`). Undo never takes back another's change (`applyStep`).
 - New dimensions in a drawing with a scale are lettered 2.5 mm on paper. `DraftingEditor` can size selected dimensions'
   text and hatch selected shapes; the input hint and new layer names are labels.
+- Cut, copy and paste, with a base point, within and between drawings (`copyElements`, `pasteClipboard`,
+  `renameElementIds`).
 - Fix: focus returns to the input line from the multiline text box, and a backslash typed in a text stays one through
   DXF.
 - Block attribute definitions (ATTDEF): shown per insert, defined and filled in `DraftingEditor`, read and written in
