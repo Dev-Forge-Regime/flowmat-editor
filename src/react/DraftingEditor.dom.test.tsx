@@ -562,3 +562,81 @@ describe('match properties and align', () => {
     expect([moved.rotation, moved.width, moved.x + moved.width / 2, moved.y + moved.height / 2].map(Math.round)).toEqual([90, 200, 100, 600])
   })
 })
+
+describe('keys typed in an empty input line', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const field = () => host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+  const write = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value)
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const enter = () => act(() => void field().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  const press = (name: string, extra: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })
+    act(() => void field().dispatchEvent(event))
+    return event.defaultPrevented
+  }
+  /** Draws a line from the keyboard alone and leaves the focus in the input line. */
+  function drawn() {
+    const shown = show()
+    for (const typed of ['l', '0,0', '@100,0', '', '']) {
+      write(typed)
+      enter()
+      if (shown.onChange.mock.calls.length) shown.again({ document: last(shown.onChange), onChange: shown.onChange })
+    }
+    field().focus()
+    const after = () => {
+      shown.again({ document: last(shown.onChange), onChange: shown.onChange })
+      return last(shown.onChange).elements.length
+    }
+    return { ...shown, after }
+  }
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])('undo, redo and select all there (%o)', (modifier) => {
+    const { after } = drawn()
+    expect(press('z', modifier)).toBe(true)
+    expect(after()).toBe(1)
+    press('y', modifier)
+    expect(after()).toBe(2)
+    press('z', modifier)
+    press('Z', { ...modifier, shiftKey: true })
+    expect(after()).toBe(2)
+    expect(press('a', modifier)).toBe(true)
+    press('Delete')
+    expect(after()).toBe(0)
+  })
+
+  it('leave the keys to the text while there is some', () => {
+    const { onChange } = drawn()
+    const calls = onChange.mock.calls.length
+    write('lin')
+    for (const [name, extra] of [['z', { ctrlKey: true }], ['a', { ctrlKey: true }], ['Delete', {}], ['Backspace', {}]] as const) {
+      expect(press(name, extra)).toBe(false)
+    }
+    // Rubbed out to nothing, one Backspace too many erases nothing.
+    write('')
+    press('Backspace')
+    expect(onChange).toHaveBeenCalledTimes(calls)
+  })
+
+  it('takes Backspace as erase when nothing has been typed since Enter, but not held down', () => {
+    const { after, onChange } = drawn()
+    press('a', { ctrlKey: true })
+    const calls = onChange.mock.calls.length
+    press('Backspace', { repeat: true })
+    expect(onChange).toHaveBeenCalledTimes(calls)
+    press('Backspace')
+    expect(after()).toBe(0)
+  })
+
+  it('leaves other fields alone', () => {
+    const { onChange } = show()
+    click(button('Polygon')!)
+    const sides = all<HTMLLabelElement>('label').find((label) => label.textContent?.startsWith('Sides'))!.querySelector('input')!
+    const event = new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true })
+    act(() => void sides.dispatchEvent(event))
+    expect(event.defaultPrevented).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
