@@ -59,6 +59,8 @@ export function offsetElement(element: EditorElement, distance: number, side: Ve
       const moved = offsetPath(placed, element.closed, distance, side)
       if (!moved) return null
       const { x, y, width, height, points } = createPolylineElement({ id, points: moved, closed: element.closed })
+      // Beside a spline there is no spline of the same points: the copy is a plain polyline.
+      delete (copy as { spline?: unknown }).spline
       return { ...copy, x, y, width, height, points, rotation: 0 } as EditorElement
     }
     default:

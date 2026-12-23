@@ -13,8 +13,13 @@ export interface Spline {
   weights: readonly number[]
 }
 
-const PER_SPAN = 16
-const MOST_SAMPLES = 2000
+/**
+ * A curve is drawn by up to `PER_SPAN` chords between two knots, and by `MOST_SAMPLES` points in all. At 64 the chords of
+ * a span that turns a right angle stay within a ten-thousandth of its radius of the curve. The count depends on the
+ * number of spans alone, so that moving, turning or rounding a curve never changes it.
+ */
+const PER_SPAN = 64
+const MOST_SAMPLES = 3999
 
 /**
  * Points along a B-spline, a few for each knot span, or null when its numbers do not make one (de Boor's algorithm).
@@ -162,8 +167,13 @@ export function splinePoints(definition: SplineDefinition, closed: boolean): Vec
   const points = curve && sampleSpline(curve)
   if (!points || points.length < 2) return null
   const [first, last] = [points[0], points[points.length - 1]]
-  if (closed && points.length > 2 && Math.hypot(last.x - first.x, last.y - first.y) <= 1e-9 * spread(points)) points.pop()
+  if (closed && points.length > 2 && Math.hypot(last.x - first.x, last.y - first.y) <= slack(points)) points.pop()
   return points
+}
+
+/** How far a stored point may be from the curve's and still be it: what a store that rounds numbers may move it. */
+function slack(points: readonly Vec2[]): number {
+  return Math.max(1e-3, 1e-6 * spread(points))
 }
 
 function spread(points: readonly Vec2[]): number {
@@ -195,7 +205,7 @@ export function getSpline(element: PolylineElement): SplineDefinition | null {
   let found = known.get(element)
   if (found === undefined) {
     const drawn = splinePoints(element.spline, element.closed)
-    const near = drawn ? 1e-6 * spread(drawn) : 0
+    const near = drawn ? slack(drawn) : 0
     found =
       drawn &&
       drawn.length === element.points.length &&

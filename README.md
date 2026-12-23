@@ -179,7 +179,9 @@ React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 `SPL` (Spline) takes fit points; Enter finishes and `c` closes. The curve is stored as a `polyline` that draws it, with a
 `spline` field that says what it is (`degree`, `fit` or `control` and `knots`, `weights`), so older readers show the same
 shape and the document version stays. A selected spline has a grip on each defining point; moving, turning, mirroring,
-scaling and stretching keep it a spline, while trimming, breaking or offsetting give a plain polyline. DXF reads and
+scaling and stretching keep it a spline. These give a plain polyline instead, without `spline`: TRIM, BREAK, JOIN,
+FILLET and CHAMFER of its corners, and the copy OFFSET makes. The curve is drawn by 64 chords between two knots, fewer
+where that would pass 4,000 points (over 62 spans). DXF reads and
 writes `SPLINE`; one that has fit points only is counted in `approximated`, since its end tangents are chosen here.
 
 ## Construction lines and points

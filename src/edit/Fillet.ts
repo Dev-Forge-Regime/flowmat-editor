@@ -86,7 +86,9 @@ export function filletCorners(element: EditorElement, radius: number): EditorEle
   if (rounded === 0) return null
 
   const { x, y, width, height, points: local } = createPolylineElement({ id: element.id, points: result, closed })
-  return { ...element, type: 'polyline', x, y, width, height, points: local, closed, rotation: 0 }
+  const made = { ...element, type: 'polyline' as const, x, y, width, height, points: local, closed, rotation: 0 }
+  delete (made as { spline?: unknown }).spline
+  return made
 }
 
 /** The arc that rounds the corner at `vertex`, or null when the two pieces are in line or have no length. */

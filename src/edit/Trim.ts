@@ -269,5 +269,7 @@ function rebuild(
   const style = { ...(target as PolylineElement).style, fill: 'none' }
   const { id: _, type: __, ...rest } = target as EditorElement & { cornerRadius?: number }
   delete (rest as { cornerRadius?: number }).cornerRadius
+  // A piece cut from a spline is no longer one.
+  delete (rest as { spline?: unknown }).spline
   return { ...rest, id, type: 'polyline', x, y, width, height, points: local, closed: false, rotation: 0, style } as EditorElement
 }

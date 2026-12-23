@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { filletCorners } from '../edit/Fillet'
+import { joinElements } from '../edit/Join'
+import { offsetElement } from '../edit/Offset'
 import { addVertex, dragGrip, getGrips, removeVertex, setSegmentBulge } from '../edit/Grips'
 import { stretchElements } from '../edit/Stretch'
 import { mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
-import { trimElement } from '../edit/Trim'
+import { breakElement, trimElement } from '../edit/Trim'
 import { toDxf } from '../dxf/DxfExport'
 import { fromDxf } from '../dxf/DxfImport'
 import { createLineElement } from '../elements/LineElement'
@@ -13,6 +16,9 @@ import { resizeElementToBox } from '../geometry/Transform'
 import { findObjectSnap } from '../snapping/ObjectSnap'
 import { findCommand } from '../tools/Commands'
 import { drawAt, drawFinish, drawTyped, startDraw } from '../tools/DrawTool'
+import { modifyAt, modifyTyped, startModify, type ModifyCommand } from '../tools/ModifyTool'
+import { explodeInsert, makeBlock } from './Block'
+import { copyElements, pasteClipboard, readClipboard, writeClipboard } from './Clipboard'
 import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
 import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
 import type { EditorElement, PolylineElement } from './EditorElement'
@@ -128,5 +134,73 @@ describe('a spline', () => {
     expect(drawTyped(state, 'c', options)!.element).toMatchObject({ closed: true })
     expect(drawFinish(drawAt(startDraw('spline'), fit[0], options).state, options).element).toBeNull()
     expect([findCommand('spl'), findCommand('SPLINE')]).toEqual(['spline', 'spline'])
+  })
+})
+
+describe('a spline through the commands', () => {
+  const points = (command: ModifyCommand, ...at: [number, number][]) => {
+    let state = startModify(command, [id('s')])
+    let document = holding(open)
+    for (const [x, y] of at) ({ state, document } = modifyAt(state, document, { x, y }, { tolerance: 3 }))
+    return { state, document }
+  }
+  const stillOne = (elements: readonly EditorElement[]) => {
+    for (const element of elements) expect(getSpline(element as PolylineElement)).not.toBeNull()
+  }
+
+  it.each([
+    ['move', [[0, 0], [15, 25]]],
+    ['copy', [[0, 0], [15, 25]]],
+    ['rotate', [[0, 0], [0, 100]]],
+    ['mirror', [[0, 0], [0, 100]]],
+  ] as const)('stays one through %s', (type, at) => {
+    const { document } = points({ type }, ...(at as unknown as [number, number][]))
+    expect(document.elements[document.elements.length - 1]).not.toBe(open)
+    stillOne(document.elements)
+  })
+
+  it('stays one through scale, align, stretch, array and a paste into other units', () => {
+    stillOne(modifyTyped(points({ type: 'scale' }, [0, 0], [10, 0]).state, holding(open), '2.5')!.document.elements)
+    const aligning = points({ type: 'align' }, [0, 0], [10, 10], [120, 20], [40, 200])
+    stillOne(modifyTyped(aligning.state, aligning.document, 'y')!.document.elements)
+    stillOne(points({ type: 'stretch' }, [110, 10], [130, 30], [0, 0], [10, 5]).document.elements)
+    stillOne(points({ type: 'array-polar', count: 3 }, [300, 300]).document.elements)
+    const source = { ...holding(open), units: 'cm' as const }
+    const pasted = pasteClipboard(
+      { ...holding(), units: 'mm' },
+      readClipboard(writeClipboard(copyElements(source, [id('s')])!))!,
+      { x: 5, y: 5 },
+    ).document
+    stillOne(pasted.elements)
+    expect(pasted.elements[0].width).toBeCloseTo(open.width * 10)
+    const block = makeBlock(holding(open), [id('s')], 'B', { x: 0, y: 0 })!
+    const turned = { ...block.document, elements: block.document.elements.map((element) => ({ ...element, rotation: 33, mirrored: true })) }
+    stillOne(explodeInsert(turned as EditorDocument, block.insertId)!.document.elements)
+  })
+
+  it('is still one after a store has rounded its numbers, and large and small curves are too', () => {
+    for (const scale of [0.01, 1, 1000]) {
+      const [curve] = scaleElementsAbout([rotateElementsAbout([closed], { x: 3, y: 7 }, 17)[0]], { x: 0, y: 0 }, scale)
+      const rounded = JSON.parse(JSON.stringify(curve), (_, value) =>
+        typeof value === 'number' ? Math.round(value * 1e4) / 1e4 : value,
+      ) as PolylineElement
+      expect(getSpline(rounded)).not.toBeNull()
+    }
+  })
+
+  it('is drawn finely, within the points allowed', () => {
+    expect(open.points).toHaveLength(3 * 64 + 1)
+    const many = Array.from({ length: 1000 }, (_, index) => ({ x: index * 10, y: index % 2 }))
+    expect(createSplineElement({ id: id('m'), spline: { degree: 3, fit: many } }).points.length).toBeLessThanOrEqual(4000)
+  })
+
+  it('is left without its definition by what cannot keep it', () => {
+    const cutter = createLineElement({ id: id('l'), start: { x: 60, y: -100 }, end: { x: 60, y: 100 } })
+    const plain = (element: EditorElement | null) => expect(element).not.toHaveProperty('spline')
+    trimElement(open, [cutter], { x: 120, y: 20 }, () => id('n'))!.forEach(plain)
+    breakElement(open, { x: 40, y: 30 }, { x: 80, y: -10 }, () => id('n'))!.forEach(plain)
+    plain(offsetElement(open, 5, { x: 0, y: 50 }, id('o')))
+    plain(filletCorners(open, 0.5) ?? cutter)
+    plain(joinElements([open, createLineElement({ id: id('j'), start: { x: 120, y: 20 }, end: { x: 150, y: 20 } })])!.element)
   })
 })
