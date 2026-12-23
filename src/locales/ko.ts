@@ -9,7 +9,8 @@ import type { SymbolName } from '../model/Symbols'
 
 const labels: DraftingLabels = {
   select: '선택', measure: '거리 재기', line: '선', polyline: '폴리라인', arc: '호', circle: '원', polygon: '다각형',
-  rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', xline: '구성선', ray: '광선', point: '점', spline: '스플라인', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
+  rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', xline: '구성선', ray: '광선', point: '점', spline: '스플라인', table: '표', 'table-rows': '행 수', 'table-columns': '열 수', 'table-row': '행', 'table-column': '열', 'table-cell': '칸 글',
+  'table-too-large': '표의 한도를 넘거나 병합된 칸 밑에 글이 들어가 바꾸지 않았음', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
   'leader-paper-text': '종이의 지시선 문자 (mm)', 'text-lines': '내용', 'text-width': '폭', 'line-spacing': '줄 간격',
   'align-text': '맞춤', 'align-left': '왼쪽', 'align-center': '가운데', 'align-right': '오른쪽', 'apply-text': '적용',
   move: '이동', copy: '복사', rotate: '회전', scale: '축척', mirror: '대칭', matchprop: '특성 일치',
@@ -74,6 +75,7 @@ const prompts: Record<DraftingPromptStep, string> = {
   'second-target': '둘째 점을 맞출 곳', 'align-scale': '크기도 맞춤? [y/N]', 'text-corner': '문자 상자의 첫 구석',
   'text-across': '반대쪽 구석: 줄의 폭', 'arrow-tip': '화살표가 가리킬 점', 'leader-next': '다음 점 (Enter: 글 쓰기)', 'xline-base': '구성선이 지나는 점', 'ray-start': '광선의 시작점',
   'through-point': '지나는 점 (Enter: 끝)', 'point-position': '점의 위치 (Esc: 끝)', 'fit-first': '스플라인의 첫 점', 'fit-next': '다음 점 (c: 닫기, Enter: 끝)',
+  'table-place': '표의 왼쪽 위 모서리 위치 (Esc: 취소)',
   'leader-words': '지시선 글 입력 (Ctrl+Enter: 넣기, 비우면 글 없음, Esc: 지시선 취소)', 'text-words': '내용 입력 (Ctrl+Enter: 넣기, Esc: 취소)', 'copy-base': '복사의 기준점 (Esc: 취소)',
   'paste-point': '붙여 넣을 곳 (Esc: 취소)', 'attribute-point': '속성 글이 시작할 곳 (Esc: 취소)',
   'pick-inside': '해치할 영역의 안쪽 누르기 (Enter: 끝)', 'next-measure': '다음에 잴 점 (Enter: 다른 기준 선택)',

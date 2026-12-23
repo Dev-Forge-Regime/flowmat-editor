@@ -20,7 +20,7 @@ import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocu
 import type { EditorElement, TableElement, TextElement } from './EditorElement'
 import { applyLayers, createLayer } from './EditorLayer'
 import { toElementId } from './ElementId'
-import { explodeTable, fitTableRows } from './Table'
+import { explodeTable, fitTableRows, parseCellText, pasteCells, setCellText, tableCellAt, tablePlaceAt, tableText } from './Table'
 
 const id = toElementId
 const table = createTableElement({
@@ -174,5 +174,42 @@ describe('a table', () => {
     const cells = Array.from({ length: 20 }, (_, row) => ({ row, col: 0, text: '가'.repeat(400) }))
     const long = createTableElement({ id: id('l'), at: { x: 0, y: 0 }, columns: [1000], rows: Array(20).fill(20), cells })
     expect(toDxf(holding(long)).dxf).not.toContain('\r\nTABLE\r\n1000')
+  })
+})
+
+describe('cells typed and pasted', () => {
+  it('reads what a spreadsheet copies, quoted cells and Windows line breaks too', () => {
+    expect(parseCellText('a\tb\r\n"two\r\nlines"\t"say ""hi"""\r\n')).toEqual([['a', 'b'], ['two\nlines', 'say "hi"']])
+    expect(parseCellText('"open\tc')).toEqual([['"open', 'c']])
+    expect(parseCellText('12"\t"x" y')).toEqual([['12"', '"x" y']])
+    expect(parseCellText('a\t\n\tb')).toEqual([['a', ''], ['', 'b']])
+    expect(parseCellText(tableText(table))[0]).toEqual(['설비 목록', '', ''])
+    const odd = setCellText(table, { row: 1, col: 1 }, 'x\ty\n"z"')!
+    expect(parseCellText(tableText(odd))[1][1]).toBe('x\ty\n"z"')
+  })
+
+  it('puts new words in a cell, the one that spans it for a covered place', () => {
+    const changed = setCellText(table, { row: 2, col: 2 }, '3')!
+    expect(changed.cells.filter((cell) => cell.col === 2)).toEqual([{ row: 1, col: 2, text: '3', align: 'right', rowSpan: 2 }])
+    expect(setCellText(table, { row: 1, col: 0 }, 'P-101')).toBe(table)
+    expect(setCellText(table, { row: 1, col: 0 }, '')!.cells).toHaveLength(2)
+    expect(tableCellAt(setCellText(table, { row: 2, col: 1 }, 'a\r\nb')!, { row: 2, col: 1 })!.text).toBe('a\nb')
+    expect(setCellText(table, { row: 1, col: 1 }, 'x'.repeat(TABLE_LIMITS.text + 1))).toBeNull()
+  })
+
+  it('pastes a block of cells, growing the table, and refuses what it cannot hold whole', () => {
+    const grown = pasteCells(table, { row: 2, col: 1 }, [['a', '', 'c'], ['d']])!
+    expect([grown.rows.length, grown.columns]).toEqual([4, [60, 40, 40, 40]])
+    expect(tableCellAt(grown, { row: 2, col: 3 })!.text).toBe('c')
+    // Words for a covered place would be lost.
+    expect(pasteCells(table, { row: 0, col: 0 }, [['a', 'b']])).toBeNull()
+    expect(pasteCells(table, { row: 0, col: 0 }, [['a', '']])).not.toBeNull()
+    expect(pasteCells(table, { row: 499, col: 0 }, [['a'], ['b']])).toBeNull()
+  })
+
+  it('tells which cell a point is in', () => {
+    expect(tablePlaceAt(table, { x: 130, y: 50 })).toEqual({ row: 1, col: 2 })
+    expect(tablePlaceAt(table, { x: 70, y: 10 })).toEqual({ row: 0, col: 0 })
+    expect(tablePlaceAt(table, { x: 150, y: 10 })).toBeNull()
   })
 })

@@ -181,7 +181,13 @@ A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col
 rows, 5,000 cells and 2,000 characters a cell. `createTableElement` makes one and `fitTableRows` raises rows for text
 that needs it. It moves, turns, mirrors (still reading from the left), scales and resizes as one (the lettering keeps its
 size on resize), and `explodeTable` gives its lines and texts. A document that holds one is written with `schemaVersion`
-5. The editor shows and moves tables; making and changing them in `DraftingEditor` is not there yet.
+5. In `DraftingEditor`, Table or `TB` asks for rows and columns and a place. A chosen table has a field for one cell
+(click a cell to go to it): Tab and Enter take the words and go across or down (Shift goes back), Alt+Enter starts a
+line, Ctrl or Cmd with an arrow moves, Escape leaves the cell; each cell is one step to undo. Cells copied in a
+spreadsheet paste from the chosen cell on, the table growing as needed, or make a new table where you click; a chosen
+table copies out as such cells. What would pass a limit, or fall under a merged cell, is refused whole. Locked tables and
+`readOnly` cannot be written in. Adding and removing rows and columns, and merging, are not in the editor yet.
+`setCellText`, `pasteCells`, `parseCellText` and `tableText` are the same parts.
 
 DXF writes a table as a block of lines and texts (not `ACAD_TABLE`), noted `table-as-block` (and `table-fill-left-out` for a `fill`, which is not drawn there); where it fits in 16 KB the
 definition goes along as extended data, which this editor does not read yet, so it comes back as that block.
