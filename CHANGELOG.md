@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DIVIDE (`DIV`), MEASURE (`ME`) and LENGTHEN (`LEN`). The typed command `measure` now starts MEASURE; the distance tool
+  is `dist` or `di`.
 - DXF import reads tables: this editor's own from their extended data, and `ACAD_TABLE`.
 - A click on an empty place of a table without a fill picks what lies under it, if anything does.
 - Tables: rows and columns in and out, cells merged and split.

@@ -196,7 +196,7 @@ function shareAt({ start, end, arc }: PolylineSegment, point: Vec2): number {
 }
 
 /** The position along the path nearest a point: piece number plus share. */
-function nearestAlong(pieces: readonly PolylineSegment[], point: Vec2): number {
+export function nearestAlong(pieces: readonly PolylineSegment[], point: Vec2): number {
   let best = { distance: Number.POSITIVE_INFINITY, at: 0 }
   pieces.forEach((piece, index) => {
     const { start, end, arc } = piece
@@ -217,7 +217,7 @@ function nearestAlong(pieces: readonly PolylineSegment[], point: Vec2): number {
 }
 
 /** The vertices from one position to a later one; positions past the last piece wrap round. */
-function subPath(pieces: readonly PolylineSegment[], from: number, to: number): PolylineVertex[] {
+export function subPath(pieces: readonly PolylineSegment[], from: number, to: number): PolylineVertex[] {
   const vertices: PolylineVertex[] = []
   let at = from
   while (to - at > SAME) {
@@ -240,7 +240,7 @@ function subPath(pieces: readonly PolylineSegment[], from: number, to: number): 
  * The target with a new outline. `keepsStart` and `keepsEnd` say which of its own ends are still there, for arrowheads
  * and bindings.
  */
-function rebuild(
+export function rebuild(
   target: EditorElement,
   points: readonly PolylineVertex[],
   id: ElementId,
