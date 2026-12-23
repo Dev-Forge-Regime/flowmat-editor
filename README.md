@@ -176,7 +176,9 @@ a dependency.
 `<DraftingEditor theme="dark" />` (or `"auto"`) turns the background dark and the drawing's ink light. A page can set the
 colours itself: `--flowmat-background`, `--flowmat-ink` (black and the default near-black strokes, text and fills),
 `--flowmat-paper` (white fills), `--flowmat-grid`, `--flowmat-selection` and `--flowmat-window`; they also apply to
-`SvgEditorSurface` and the read-only layer. Stored colours, exports and prints do not change.
+`SvgEditorSurface` and the read-only layer. `SvgEditorSurface` also keeps lines and text from being lost in the
+background: on a dark one, greys under 3:1 contrast become ink and dark colours lighter; on a light one, near-white lines
+become ink. Stored colours, exports and prints do not change.
 
 ## Export to SVG
 

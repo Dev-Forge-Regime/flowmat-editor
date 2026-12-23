@@ -1,4 +1,4 @@
-import { createElement, memo, useMemo, type PointerEvent, type ReactElement, type ReactNode } from 'react'
+import { createElement, memo, useEffect, useLayoutEffect, useMemo, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { boxCenter } from '../geometry/Box2'
 import { boxesMeet, getPaintExtent } from '../geometry/Extent'
 import { getElementBounds } from '../geometry/Bounds'
@@ -53,6 +53,61 @@ export function clientToViewBox(
   }
 }
 
+/**
+ * What of the viewBox units the element shows. The viewBox is fitted and centred, so a box of another shape shows more
+ * than `width` × `height`. Before the element is measured it is the viewBox itself.
+ */
+export function shownArea(width: number, height: number, element: { width: number; height: number } | null): Box2 {
+  const fit = element ? Math.min(element.width / width, element.height / height) : 0
+  if (!(fit > 0)) return { x: 0, y: 0, width, height }
+  const shown = { width: element!.width / fit, height: element!.height / fit }
+  return { x: (width - shown.width) / 2, y: (height - shown.height) / 2, ...shown }
+}
+
+/** An area of the viewBox with `margin` times its size added on each side, in canvas units. */
+function around(area: Box2, camera: Camera, margin: number): Box2 {
+  return {
+    x: (area.x - area.width * margin - camera.x) / camera.zoom,
+    y: (area.y - area.height * margin - camera.y) / camera.zoom,
+    width: (area.width * (1 + 2 * margin)) / camera.zoom,
+    height: (area.height * (1 + 2 * margin)) / camera.zoom,
+  }
+}
+
+/** The element's size and the colour it paints behind the drawing, both of which the page decides. */
+function useShownAs() {
+  const [element, setElement] = useState<SVGSVGElement | null>(null)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const [background, setBackground] = useState<string | undefined>(undefined)
+  const read = () => {
+    const behind = element?.querySelector(':scope > rect')
+    if (behind) setBackground(window.getComputedStyle(behind).fill)
+  }
+  // A theme set by the editor or the page changes with a render.
+  useLayoutEffect(read)
+  useEffect(() => {
+    if (!element) return
+    const measure = () => {
+      const { width, height } = element.getBoundingClientRect()
+      setSize((was) => (was?.width === width && was.height === height ? was : { width, height }))
+    }
+    measure()
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    resized?.observe(element)
+    // One set on the page without a render of this component, or by the system.
+    const themed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(read)
+    for (const node of [window.document.documentElement, window.document.body]) themed?.observe(node, { attributes: true })
+    const system = window.matchMedia?.('(prefers-color-scheme: dark)')
+    system?.addEventListener('change', read)
+    return () => {
+      resized?.disconnect()
+      themed?.disconnect()
+      system?.removeEventListener('change', read)
+    }
+  }, [element])
+  return { ref: setElement, size, background }
+}
+
 export function SvgEditorSurface({
   document,
   previewElement,
@@ -68,13 +123,16 @@ export function SvgEditorSurface({
   onPointerUp,
 }: Props) {
   const selectedIds = new Set(document.selectedIds)
+  const shownAs = useShownAs()
+  const area = shownArea(width, height, shownAs.size)
   // Worked out when the drawing changes, not when only the view does.
   const nodes = useMemo(
     () => toSvgRenderNodes(document.elements, document.layers, document.blocks),
     [document.elements, document.layers, document.blocks],
   )
   const previewNodes = previewElement ? toSvgRenderNodes([previewElement], document.layers, document.blocks) : []
-  const inView = cull ? culled(nodes, document.camera, width, height) : nodes
+  const inView = cull ? culled(nodes, around(area, document.camera, 0.5)) : nodes
+  const grid = around(area, document.camera, 1)
   // Elements of hidden layers get no outline or handles.
   const layered = useMemo(() => applyLayers(document.elements, document.layers), [document.elements, document.layers])
   const shown = selectedIds.size > 0 ? layered.filter((element) => selectedIds.has(element.id)) : []
@@ -93,6 +151,7 @@ export function SvgEditorSurface({
 
   return (
     <svg
+      ref={shownAs.ref}
       className="flowmat-editor-surface"
       role="application"
       width="100%"
@@ -109,18 +168,10 @@ export function SvgEditorSurface({
         </pattern>
         <ArrowMarkerDefs />
       </defs>
-      <rect width="100%" height="100%" fill="var(--flowmat-background, var(--surface, #ffffff))" />
+      <rect {...area} fill="var(--flowmat-background, var(--surface, #ffffff))" />
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
-        {/* The visible area and a view's width around it, for the letterbox. Left out when the lines would crowd. */}
-        {32 * document.camera.zoom >= 4 && (
-          <rect
-            x={(-width - document.camera.x) / document.camera.zoom}
-            y={(-height - document.camera.y) / document.camera.zoom}
-            width={(width * 3) / document.camera.zoom}
-            height={(height * 3) / document.camera.zoom}
-            fill="url(#flowmat-editor-grid)"
-          />
-        )}
+        {/* The shown area and its size around it, for panning. Left out when the lines would crowd. */}
+        {32 * document.camera.zoom >= 4 && <rect {...grid} fill="url(#flowmat-editor-grid)" />}
         {inView.map((node) => (
           <DrawnElement
             key={node.id}
@@ -128,10 +179,11 @@ export function SvgEditorSurface({
             transform={node.transform}
             selected={selectedIds.has(node.element.id)}
             preview={false}
+            background={shownAs.background}
           />
         ))}
         {previewNodes.map((node) => (
-          <SvgElementView key={`preview-${node.id}`} element={node.element} transform={node.transform} selected={false} preview />
+          <SvgElementView key={`preview-${node.id}`} element={node.element} transform={node.transform} selected={false} preview background={shownAs.background} />
         ))}
         {selectedElements.map((element) => (
           <SelectionOutline key={`${element.id}-selection`} element={element} />
@@ -152,17 +204,8 @@ export function SvgEditorSurface({
 /** An element is drawn again only when it or how it shows changes, so that zoom and pan move what is there. */
 const DrawnElement = memo(SvgElementView)
 
-/**
- * The nodes that reach into the view or near it. The margin, half a view each way, covers the letterbox around the fitted
- * viewBox and saves mounting at every step of a pan.
- */
-function culled(nodes: SvgElementRenderNode[], camera: Camera, width: number, height: number): SvgElementRenderNode[] {
-  const view = {
-    x: (-width / 2 - camera.x) / camera.zoom,
-    y: (-height / 2 - camera.y) / camera.zoom,
-    width: (width * 2) / camera.zoom,
-    height: (height * 2) / camera.zoom,
-  }
+/** The nodes that reach into the shown area or near it; the margin saves mounting at every step of a pan. */
+function culled(nodes: SvgElementRenderNode[], view: Box2): SvgElementRenderNode[] {
   return nodes.filter((node) => boxesMeet(getPaintExtent(node.element), view))
 }
 
@@ -288,12 +331,15 @@ export function SvgElementView({
   selected,
   preview,
   interactive,
+  background,
 }: {
   element: EditorElement
   transform: string
   selected: boolean
   preview: boolean
   interactive?: boolean
+  /** The colour behind the drawing, to keep lines from being lost in it. */
+  background?: string
 }) {
   const className = `flowmat-editor-element${selected ? ' flowmat-editor-element--selected' : ''}${
     preview ? ' flowmat-editor-element--preview' : ''
@@ -304,14 +350,14 @@ export function SvgElementView({
 
   return (
     <g transform={transform} opacity={element.opacity} className={className} data-element-id={element.id}>
-      {renderShape(shape)}
+      {renderShape(shape, background)}
     </g>
   )
 }
 
-function renderShape(shape: SvgShape, key?: number): ReactElement {
-  const children = shape.children ? shape.children.map(renderShape) : shape.text
-  return createElement(shape.tag, { ...screenColors(shape.attrs), key }, children)
+function renderShape(shape: SvgShape, background?: string, key?: number): ReactElement {
+  const children = shape.children ? shape.children.map((child, index) => renderShape(child, background, index)) : shape.text
+  return createElement(shape.tag, { ...screenColors(shape.attrs, shape.tag, background), key }, children)
 }
 
 export function SelectionOutline({ element }: { element: EditorElement }) {

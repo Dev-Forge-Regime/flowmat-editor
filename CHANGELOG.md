@@ -59,6 +59,8 @@
   are wider where they stand far apart.
 - `references` on `DraftingEditor` and the tool hooks: host boxes (`ReferenceBox`) to snap and dimension to, outside
   the document.
+- Fix: wide or tall windows no longer drop elements or the grid beside the fitted view.
+- Fix: on dark screens, dark greys are drawn as ink and dark colours lighter; near-white lines show on light ones.
 - Large drawings: `DraftingEditor` draws only what is near the view and moves the painted picture during gestures;
   picking and snapping pass over far elements (`getPaintExtent`, `getSnapExtent`). `SvgEditorSurface` takes `cull`.
 - Dark screens: `DraftingEditor theme`, and the `--flowmat-*` colour variables on screen. Stored colours and exports are
