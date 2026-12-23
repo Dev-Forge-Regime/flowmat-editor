@@ -1,0 +1,74 @@
+/** What a typed command does: the name of a tool of the editor, or of one of its other actions. */
+export type CommandName =
+  | 'line' | 'polyline' | 'circle' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'insert'
+  | 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'fillet' | 'chamfer' | 'stretch'
+  | 'break' | 'array' | 'erase' | 'join' | 'hatch'
+  | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
+  | 'select' | 'measure' | 'undo' | 'redo' | 'zoom-extents' | 'layers' | 'print'
+
+/** Full names and the short ones AutoCAD users know, for the commands there are. */
+const COMMANDS: Record<CommandName, readonly string[]> = {
+  line: ['line', 'l'],
+  polyline: ['pline', 'pl', 'polyline'],
+  circle: ['circle', 'c'],
+  arc: ['arc', 'a'],
+  polygon: ['polygon', 'pol'],
+  rectangle: ['rectang', 'rec', 'rectangle'],
+  text: ['text', 'dtext', 'dt', 't', 'mtext', 'mt'],
+  insert: ['insert', 'i'],
+  move: ['move', 'm'],
+  copy: ['copy', 'co', 'cp'],
+  rotate: ['rotate', 'ro'],
+  scale: ['scale', 'sc'],
+  mirror: ['mirror', 'mi'],
+  offset: ['offset', 'o'],
+  trim: ['trim', 'tr'],
+  extend: ['extend', 'ex'],
+  fillet: ['fillet', 'f'],
+  chamfer: ['chamfer', 'cha'],
+  stretch: ['stretch', 's'],
+  break: ['break', 'br'],
+  array: ['array', 'ar'],
+  erase: ['erase', 'e'],
+  join: ['join', 'j'],
+  hatch: ['hatch', 'h', 'bh'],
+  'dimension-linear': ['dimlinear', 'dli'],
+  'dimension-aligned': ['dimaligned', 'dal'],
+  'dimension-radius': ['dimradius', 'dra'],
+  'dimension-angle': ['dimangular', 'dan'],
+  select: ['select'],
+  measure: ['dist', 'di', 'measure'],
+  undo: ['undo', 'u'],
+  redo: ['redo'],
+  'zoom-extents': ['zoom', 'z', 'ze'],
+  layers: ['layer', 'la', 'layers'],
+  print: ['plot', 'print'],
+}
+
+const BY_WORD = new Map(Object.entries(COMMANDS).flatMap(([name, words]) => words.map((word) => [word, name as CommandName])))
+
+// The keys of the two-set Korean keyboard, by where Hangul puts each letter in a syllable.
+const LEADING = ['r', 'R', 's', 'e', 'E', 'f', 'a', 'q', 'Q', 't', 'T', 'd', 'w', 'W', 'c', 'z', 'x', 'v', 'g']
+const VOWELS = ['k', 'o', 'i', 'O', 'j', 'p', 'u', 'P', 'h', 'hk', 'ho', 'hl', 'y', 'n', 'nj', 'np', 'nl', 'b', 'm', 'ml', 'l']
+const TRAILING = ['', 'r', 'R', 'rt', 's', 'sw', 'sg', 'e', 'f', 'fr', 'fa', 'fq', 'ft', 'fx', 'fv', 'fg', 'a', 'q', 'qt', 't', 'T', 'd', 'w', 'c', 'z', 'x', 'v', 'g']
+/** A letter on its own, from ㄱ (U+3131) on. */
+const ALONE = [
+  'r', 'R', 'rt', 's', 'sw', 'sg', 'e', 'E', 'f', 'fr', 'fa', 'fq', 'ft', 'fx', 'fv', 'fg', 'a', 'q', 'Q', 'qt', 't', 'T', 'd',
+  'w', 'W', 'c', 'z', 'x', 'v', 'g', ...VOWELS,
+]
+
+/** What the same keys would have typed with the keyboard in English: `ㅣ` is `l`, and `채` is `co`. */
+export function toEnglishKeys(text: string): string {
+  return Array.from(text, (char) => {
+    const code = char.codePointAt(0)!
+    if (code >= 0x3131 && code <= 0x3163) return ALONE[code - 0x3131]
+    if (code < 0xac00 || code > 0xd7a3) return char
+    const at = code - 0xac00
+    return LEADING[Math.floor(at / 588)] + VOWELS[Math.floor((at % 588) / 28)] + TRAILING[at % 28]
+  }).join('')
+}
+
+/** The command a typed word names, in either keyboard language; null for no command. */
+export function findCommand(word: string): CommandName | null {
+  return BY_WORD.get(toEnglishKeys(word.trim()).toLowerCase()) ?? null
+}
