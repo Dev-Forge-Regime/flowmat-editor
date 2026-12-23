@@ -2,26 +2,45 @@ import { getElementPath } from '../edit/Path'
 import { arcFromBulge, type Arc, type PolylineVertex } from '../geometry/Arc'
 import { getDimensionGeometry } from '../geometry/Dimension'
 import { toCanvasPoint } from '../geometry/Placement'
-import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
-import type { EditorElement, StrokeStyle } from '../model/EditorElement'
+import type { EditorElement } from '../model/EditorElement'
 import { explodeInserts } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import type { ElementId } from '../model/ElementId'
+import { writeModernDxf, type DxfNoteReason } from './DxfModernExport'
+import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, text, UNIT_CODES, Writer } from './DxfWriter'
+
+export type DxfVersion = 'R12' | '2007'
+
+export interface DxfExportOptions {
+  /** `2007` (AC1021) unless `R12` is asked for, for a program that reads nothing newer. */
+  version?: DxfVersion
+}
 
 export interface DxfExportResult {
-  /** An ASCII DXF file, release R12. */
+  /** A DXF file: save it as UTF-8. R12's is plain ASCII. */
   dxf: string
-  /** What was written only approximately or not at all, to tell the user. */
-  notes: { id: ElementId; reason: 'ellipse-as-polyline' | 'hatch-left-out' | 'left-out' | 'block-exploded' }[]
+  /** What was written only approximately or not at all, element by element. */
+  notes: { id: ElementId; reason: DxfNoteReason | 'ellipse-as-polyline' | 'hatch-left-out' | 'block-exploded' }[]
+  /** The same counted by reason, with what the drawing as a whole loses, to tell the user. */
+  skipped: Record<string, number>
 }
 
 /**
  * The document as a DXF drawing in its own units. DXF's y axis points up, so the drawing is flipped to look as it does on
- * the canvas. Layers keep their names; colours become the nearest of the nine standard ones. Hidden elements are left
- * out; elements of hidden layers are written on a layer that is off.
+ * the canvas. An AutoCAD 2007 drawing keeps layers, blocks and their attributes, hatching, line weights, colours and
+ * dimensions; R12 has the nine standard colours and draws blocks and dimensions as lines.
  */
-export function toDxf(document: EditorDocument): DxfExportResult {
+export function toDxf(document: EditorDocument, options: DxfExportOptions = {}): DxfExportResult {
+  const { dxf, notes } = options.version === 'R12' ? writeR12(document) : writeModernDxf(document)
+  const skipped: Record<string, number> = {}
+  for (const { reason } of notes) skipped[reason] = (skipped[reason] ?? 0) + 1
+  if (document.drawingScale !== undefined) skipped['drawing-scale'] = 1
+  return { dxf, notes: notes as DxfExportResult['notes'], skipped }
+}
+
+/** Release R12: hidden elements are left out; elements of hidden layers are written on a layer that is off. */
+function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'notes'> {
   const notes: DxfExportResult['notes'] = []
   const layerNames = nameLayers(document)
   const entities = new Writer()
@@ -51,54 +70,6 @@ export function toDxf(document: EditorDocument): DxfExportResult {
   return { dxf: out.toString(), notes }
 }
 
-const UNIT_CODES = { none: 0, in: 1, ft: 2, mm: 4, cm: 5, m: 6 } as const
-const LINE_TYPES: Record<StrokeStyle, string> = { solid: 'CONTINUOUS', dashed: 'DASHED', dotted: 'DOTTED', dashdot: 'DASHDOT' }
-/** The height of a capital letter as a share of the font size; DXF sizes text by it. */
-const CAP_HEIGHT = 0.72
-
-class Writer {
-  private readonly lines: string[] = []
-
-  pair(code: number, value: string | number): this {
-    this.lines.push(String(code), typeof value === 'number' ? number(value) : value)
-    return this
-  }
-
-  point(point: Vec2, code = 10): this {
-    return this.pair(code, point.x).pair(code + 10, -point.y).pair(code + 20, 0)
-  }
-
-  section(name: string, body: () => void): void {
-    this.pair(0, 'SECTION').pair(2, name)
-    body()
-    this.pair(0, 'ENDSEC')
-  }
-
-  append(other: Writer): void {
-    for (const line of other.lines) this.lines.push(line)
-  }
-
-  toString(): string {
-    return `${this.lines.join('\r\n')}\r\n`
-  }
-}
-
-function number(value: number): string {
-  if (!Number.isFinite(value)) return '0'
-  if (Number.isInteger(value)) return String(value + 0)
-  const rounded = value.toFixed(8).replace(/\.?0+$/, '')
-  return rounded === '-0' ? '0' : rounded
-}
-
-/** One line of text: control characters would break the file's line structure. Beyond ASCII becomes `\U+XXXX`. */
-function text(value: string): string {
-  return Array.from(value.replace(/[\u0000-\u001F\u007F]+/g, ' '), (char) => {
-    const code = char.codePointAt(0)!
-    if (code < 0x80) return char
-    return code > 0xffff ? '?' : `\\U+${code.toString(16).toUpperCase().padStart(4, '0')}`
-  }).join('')
-}
-
 /** R12 allows only some characters in names, up to 31 of them; names are made unique. */
 function nameLayers(document: EditorDocument): Map<string, string> {
   const names = new Map<string, string>()
@@ -111,20 +82,6 @@ function nameLayers(document: EditorDocument): Map<string, string> {
     names.set(layer.id, name)
   }
   return names
-}
-
-/** The nearest AutoCAD colour index among 1 to 9. Black and white are both 7. */
-function colorIndex(color: string): number {
-  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
-  if (!match) return 7
-  const hex = match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join('') : match[1]
-  const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16))
-  const palette: [number, number, number, number][] = [
-    [1, 255, 0, 0], [2, 255, 255, 0], [3, 0, 255, 0], [4, 0, 255, 255], [5, 0, 0, 255], [6, 255, 0, 255],
-    [7, 0, 0, 0], [7, 255, 255, 255], [8, 128, 128, 128], [9, 192, 192, 192],
-  ]
-  const distance = ([, x, y, z]: [number, number, number, number]) => (r - x) ** 2 + (g - y) ** 2 + (b - z) ** 2
-  return palette.reduce((best, entry) => (distance(entry) < distance(best) ? entry : best))[0]
 }
 
 function writeLineTypes(out: Writer): void {
@@ -231,14 +188,8 @@ function writePolyline(out: Writer, points: readonly PolylineVertex[], closed: b
 }
 
 function writeArc(out: Writer, arc: Arc, look: Look) {
-  // DXF arcs run counterclockwise, with angles measured the other way from the canvas.
-  const degrees = (radians: number) => (((-radians * 180) / Math.PI) % 360 + 360) % 360
-  const from = arc.sweep < 0 ? arc.startAngle : arc.startAngle + arc.sweep
-  head(out, 'ARC', look)
-    .point(arc.center)
-    .pair(40, arc.radius)
-    .pair(50, degrees(from))
-    .pair(51, degrees(from - Math.abs(arc.sweep)))
+  const [center, from, to] = arcToAngles(arc)
+  head(out, 'ARC', look).point(center).pair(40, arc.radius).pair(50, from).pair(51, to)
 }
 
 /** A dimension is written as what it looks like: lines, arrowheads and text. */

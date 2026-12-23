@@ -33,7 +33,7 @@ const line = createLineElement({ id: id('l'), start: { x: 0, y: 10 }, end: { x: 
 
 describe('toDxf', () => {
   it('writes a line with y flipped, its colour and line type', () => {
-    expect(entities(toDxf(doc(line)).dxf)).toEqual([
+    expect(entities(toDxf(doc(line), { version: 'R12' }).dxf)).toEqual([
       { type: 'LINE', codes: { 8: '0', 62: '1', 6: 'DASHED', 10: '0', 20: '-10', 30: '0', 11: '100', 21: '-10', 31: '0' } },
     ])
   })
@@ -49,7 +49,7 @@ describe('toDxf', () => {
     // Above the chord on screen, so above it in DXF too: counterclockwise from 0° to 180°.
     const arc = createArcElement({ id: id('a'), start: { x: 0, y: 0 }, through: { x: 10, y: -10 }, end: { x: 20, y: 0 } })
     const bent = createPolylineElement({ id: id('p'), points: [{ x: 0, y: 0, bulge: 1 }, { x: 10, y: 0 }, { x: 10, y: 10 }] })
-    const [c, a, p, v1] = entities(toDxf(doc(circle, arc, bent)).dxf)
+    const [c, a, p, v1] = entities(toDxf(doc(circle, arc, bent), { version: 'R12' }).dxf)
     expect(c).toMatchObject({ type: 'CIRCLE', codes: { 10: '10', 20: '-10', 40: '10' } })
     expect(a).toMatchObject({ type: 'ARC', codes: { 10: '10', 20: '0', 40: '10', 50: '0', 51: '180' } })
     expect([p.type, v1.codes[42]]).toEqual(['POLYLINE', '1'])
@@ -60,7 +60,7 @@ describe('toDxf', () => {
       { id: 'a', name: 'Walls: outer', visible: false, locked: true, color: '#0000ff' },
       { id: 'b', name: 'walls  outer', visible: true, locked: false },
     ]
-    const { dxf } = toDxf({ ...doc({ ...line, layerId: 'a' }), layers })
+    const { dxf } = toDxf({ ...doc({ ...line, layerId: 'a' }), layers }, { version: 'R12' })
     expect(dxf).toContain('2\r\nWALLS__OUTER\r\n70\r\n4\r\n62\r\n-5\r\n')
     expect(dxf).toContain('2\r\nWALLS__OUTER_2\r\n')
     expect(entities(dxf)[0].codes[8]).toBe('WALLS__OUTER')
@@ -68,21 +68,21 @@ describe('toDxf', () => {
 
   it('keeps text on one line and escapes what is beyond ASCII', () => {
     const note = createTextElement({ id: id('t'), x: 0, y: 0, width: 50, height: 20, text: '벽\r\n0\r\nENDSEC 😀' })
-    const [entity, ...rest] = entities(toDxf(doc(note)).dxf)
+    const [entity, ...rest] = entities(toDxf(doc(note), { version: 'R12' }).dxf)
     expect(rest).toEqual([])
     expect(entity.codes[1]).toBe('\\U+BCBD 0 ENDSEC ?')
   })
 
   it('draws dimensions as lines, arrowheads and text', () => {
     const dimension = createDimensionElement({ id: id('d'), from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, offset: 20 })
-    const types = entities(toDxf(doc(dimension)).dxf).map((entity) => entity.type)
+    const types = entities(toDxf(doc(dimension), { version: 'R12' }).dxf).map((entity) => entity.type)
     expect(types).toEqual(['LINE', 'LINE', 'LINE', 'SOLID', 'SOLID', 'TEXT'])
   })
 
   it('says what it approximated and left out, and skips hidden elements', () => {
     const oval = createEllipseElement({ id: id('o'), x: 0, y: 0, width: 20, height: 10 })
     const hatched = createRectangleElement({ id: id('r'), x: 0, y: 0, width: 5, height: 5, style: { hatch: { pattern: 'lines', angle: 45, spacing: 2 } } })
-    const result = toDxf(doc(oval, hatched, { ...line, hidden: true }))
+    const result = toDxf(doc(oval, hatched, { ...line, hidden: true }), { version: 'R12' })
     expect(result.notes).toEqual([
       { id: oval.id, reason: 'ellipse-as-polyline' },
       { id: hatched.id, reason: 'hatch-left-out' },

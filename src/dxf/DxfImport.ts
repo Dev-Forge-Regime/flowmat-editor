@@ -13,6 +13,7 @@ import { createEmptyEditorDocument, type EditorDocument, type LengthUnit } from 
 import type { ByLayer, EditorElement, StrokeStyle } from '../model/EditorElement'
 import { createLayer, type EditorLayer } from '../model/EditorLayer'
 import { createElementId, type ElementId } from '../model/ElementId'
+import { APP_ID } from './DxfModernExport'
 import { sampleSpline, smoothThrough } from './DxfSpline'
 
 export interface DxfImportLimits {
@@ -144,8 +145,16 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
 
   const convert = (entities: readonly Entity[], depth: number): EditorElement[] => {
     const elements: EditorElement[] = []
+    /** Elements by their handle, and the hatches that fill one of them. */
+    const byHandle = new Map<string, number>()
+    const fills: { entity: Entity; outline: string; at: number }[] = []
     for (const entity of entities) {
       spend(1)
+      const outline = entity.type === 'HATCH' ? tiedTo(entity) : null
+      if (outline) {
+        fills.push({ entity, outline, at: elements.length })
+        continue
+      }
       let made: EditorElement[]
       // One entity that cannot be made sense of does not stop the rest.
       try {
@@ -156,9 +165,44 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         skip(`${entity.type} (broken)`)
         continue
       }
+      const id = first(entity, 5)
+      if (id && made.length === 1) byHandle.set(id.trim().toUpperCase(), elements.length)
       for (const element of made) elements.push({ ...element, order: elements.length + 1 })
     }
-    return elements
+    // A hatch this editor wrote over a shape is that shape's own fill again; without the shape it is a hatch of its own.
+    const added: { at: number; made: EditorElement[] }[] = []
+    for (const { entity, outline, at } of fills) {
+      const index = byHandle.get(outline)
+      const shape = index === undefined ? undefined : elements[index]
+      try {
+        if (shape?.type === 'ellipse' || (shape?.type === 'polyline' && shape.closed)) {
+          const look = readHatch(entity, looksOf(entity, layerOf(entity), depth).color)
+          if (!look) continue
+          const { color, ...lines } = look.pattern ?? { color: '' }
+          // A hatch of the outline's own colour is left to follow it.
+          // The pattern is told from the shape, so its turn is not counted twice.
+          const hatch =
+            'angle' in lines
+              ? { ...lines, angle: lines.angle - shape.rotation + 0, ...(color === shape.style.stroke ? null : { color }) }
+              : null
+          elements[index!] = {
+            ...shape,
+            style: {
+              ...shape.style,
+              ...(look.fill !== 'none' ? { fill: look.fill } : null),
+              ...(hatch ? { hatch } : null),
+            },
+          }
+        } else {
+          added.push({ at, made: convertEntity(entity, depth, at + 1) })
+        }
+      } catch (error) {
+        if (error instanceof DxfError && error.code === 'too-many-entities') throw error
+        skip(`${entity.type} (broken)`)
+      }
+    }
+    for (const { at, made } of added.reverse()) elements.splice(at, 0, ...made)
+    return elements.map((element, index) => ({ ...element, order: index + 1 }))
   }
 
   const buildBlock = (name: string, depth: number): BlockDefinition | null => {
@@ -170,7 +214,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     built.set(key, null)
     const elements = convert(found.entities, depth)
     if (elements.length === 0) return null
-    const block = createBlock({ id: `block-${blocks.length + 1}`, name, base: found.base, elements }, blocks)
+    const block = createBlock({ id: `block-${blocks.length + 1}`, name: plainText(name), base: found.base, elements }, blocks)
     blocks.push(block)
     built.set(key, block)
     weights.set(
@@ -180,10 +224,15 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     return block
   }
 
+  function layerOf(entity: Entity): EditorLayer | undefined {
+    // Names are compared as they read, not as the file escapes them.
+    return layerIds.get(plainText(first(entity, 8) ?? '0').trim().toUpperCase())
+  }
+
   function convertEntity(entity: Entity, depth: number, order: number): EditorElement[] {
     const { type } = entity
-    const layer = layerIds.get((first(entity, 8) ?? '0').toUpperCase())
-    const style = looksOf(entity, layer)
+    const layer = layerOf(entity)
+    const style = looksOf(entity, layer, depth)
     const common = { order, ...(layer ? { layerId: layer.id } : null), ...(style.byLayer ? { byLayer: style.byLayer } : null) }
     const stroke = { stroke: style.color, strokeStyle: style.lineType, ...(style.lineWeight === undefined ? null : { lineWeight: style.lineWeight }) }
     // An extrusion pointing down means the entity was drawn mirrored: its x runs the other way.
@@ -390,7 +439,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         if (!block) return skip('INSERT (no readable block)'), []
         spend(weights.get(block.id) ?? 1)
         const attributes = Object.fromEntries(
-          entity.children.map((attribute) => [first(attribute, 2) ?? '', plainText(first(attribute, 1) ?? '')]).filter(([tag]) => tag),
+          entity.children.map((attribute) => [plainText(first(attribute, 2) ?? ''), plainText(first(attribute, 1) ?? '')]).filter(([tag]) => tag),
         )
         return [
           createInsertElement(
@@ -525,6 +574,9 @@ function readLayers(tables: readonly Entity[]): EditorLayer[] {
     const color = numberOf(entry, 62, 7)
     const flags = numberOf(entry, 70, 0)
     const weight = numberOf(entry, 370, -3)
+    // Layer 0 left as it comes is no layer of the drawing's own.
+    const plain = color === 7 && flags === 0 && weight < 0 && trueColor(entry) === undefined && lineStyleOf(first(entry, 6)) === 'solid'
+    if (name === '0' && plain) continue
     layers.push(
       createLayer({
         id: `layer-${layers.length + 1}`,
@@ -559,14 +611,22 @@ function readBlocks(entities: readonly Entity[]): Map<string, DxfBlock> {
   return blocks
 }
 
-function looksOf(entity: Entity, layer: EditorLayer | undefined) {
+/** The handle of the shape a hatch of this editor's fills. */
+function tiedTo(entity: Entity): string | null {
+  const start = entity.groups.findIndex((group) => group.code === 1001 && group.value.trim() === APP_ID)
+  const next = entity.groups[start + 1]
+  return start >= 0 && next?.code === 1005 ? next.value.trim().toUpperCase() : null
+}
+
+/** `depth` is how deep in blocks: there, what follows its layer on layer 0 follows the layer of the block's insert. */
+function looksOf(entity: Entity, layer: EditorLayer | undefined, depth: number) {
   const index = numberOf(entity, 62, 256)
   const lineName = (first(entity, 6) ?? 'BYLAYER').trim().toUpperCase()
   const weight = numberOf(entity, 370, -1)
   const own = trueColor(entity) ?? (index >= 1 && index <= 255 ? indexedColor(index) : undefined)
   const byLayer: ByLayer = {
-    ...(layer && own === undefined ? { color: true } : null),
-    ...(layer && lineName === 'BYLAYER' ? { lineType: true } : null),
+    ...((layer || depth > 0) && own === undefined ? { color: true } : null),
+    ...((layer || depth > 0) && lineName === 'BYLAYER' ? { lineType: true } : null),
     ...(layer && weight === -1 && layer.lineWeight !== undefined ? { lineWeight: true } : null),
   }
   return {

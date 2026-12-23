@@ -13,7 +13,7 @@ and imports this package.
 | Import | What it holds |
 |---|---|
 | `@dev-forge-regime/flowmat-editor` | The core: `Editor`, the document model and elements, geometry, selection, snapping, tools, history, the SVG renderer and SVG export |
-| `@dev-forge-regime/flowmat-editor/dxf` | DXF export |
+| `@dev-forge-regime/flowmat-editor/dxf` | DXF export and import |
 | `@dev-forge-regime/flowmat-editor/react` | The React binding: `SvgEditorSurface`, `SvgEditorReadOnlyLayer` and their overlays (`react` is a peer dependency) |
 
 ## Install
@@ -104,11 +104,17 @@ A closed shape's `style.hatch` (`{ pattern: 'lines' | 'cross', angle, spacing, c
 ```ts
 import { toDxf } from '@dev-forge-regime/flowmat-editor/dxf'
 
-const { dxf, notes } = toDxf(document) // R12 ASCII, in the document's units
+const { dxf, skipped, notes } = toDxf(document) // AutoCAD 2007 (AC1021), in the document's units; save as UTF-8
+const old = toDxf(document, { version: 'R12' }) // ASCII, for a program that reads nothing newer
 ```
 
-Layers keep their names (made safe for DXF); colours become the nearest of the nine standard ones. Dimensions are written
-as lines, arrowheads and text. `notes` lists what was approximated (uneven ellipses) or left out (hatching).
+The drawing keeps layers (names, colours, line types and widths, off and locked), blocks with their inserts and
+attributes, hatching and fills, line widths, true colours and dimensions. Black and the default near-black are written as
+colour 7. A drawing with Korean in it asks for the Malgun Gothic font. `skipped` counts what is not there as it was (hidden elements, groups, arrowheads on lines, opacity, the
+drawing scale) and `notes` says which elements. `fromDxf` reads the file back with the same elements, places, layers and
+attributes; rectangles and polygons come back as polylines, and dimensions and text take their size from the file.
+
+R12 has the nine standard colours, no hatching, and draws blocks and dimensions as lines and text.
 
 ## The editor in one component
 
