@@ -132,7 +132,7 @@ describe('block definitions', () => {
   })
 
   it('is written to DXF as what it draws, and says so', () => {
-    const { dxf, notes } = toDxf(documentWith(insert))
+    const { dxf, notes } = toDxf(documentWith(insert), { version: 'R12' })
     expect(dxf).toContain('POLYLINE')
     expect(notes).toEqual([{ id: 'i', reason: 'block-exploded' }])
   })

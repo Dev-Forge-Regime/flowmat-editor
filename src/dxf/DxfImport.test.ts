@@ -42,7 +42,7 @@ describe('fromDxf', () => {
       createTextElement({ id: id('t'), x: 5, y: 40, width: 30, height: 20, text: '공장 A' }),
     ]
     const source: EditorDocument = { ...createEmptyEditorDocument(), units: 'mm', elements }
-    const { document, skipped } = read(toDxf(source).dxf)
+    const { document, skipped } = read(toDxf(source, { version: 'R12' }).dxf)
     expect(skipped).toEqual({})
     expect(document.units).toBe('mm')
     const [line, circle, arc, polyline, text] = document.elements
