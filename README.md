@@ -175,7 +175,8 @@ React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 ## Continued and baseline dimensions
 
 DIMCONTINUE (`DCO`) and DIMBASELINE (`DBA`) go on from the selected linear, aligned or angular dimension, else from the
-last one made: each click or typed point is measured to, until Enter or Escape. Continued ones share the base's line;
+last one made: each click or typed point is measured to. Enter asks for another base (click it, near the end to measure
+from); a second Enter, or Escape, ends. Continued ones share the base's line;
 baselines measure from its first point, each one and a half text heights further out. They take the base's layer and
 style. `chainDimension` and `useDimensionChain` are the same parts.
 

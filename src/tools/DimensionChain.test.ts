@@ -58,6 +58,17 @@ describe('dimensions that go on from another', () => {
     expect(wide.offset).toBeGreaterThan(50)
   })
 
+  it('start at the other end when the base was picked there', () => {
+    const next = chainDimension(base, { x: 160, y: 20 }, 'baseline', { id: id('b'), origin: 'to' })!
+    expect(placed(next)).toEqual([[100, 0], [160, 20], [100, -40.8], [160, -40.8]])
+    const back = chainDimension(base, { x: -60, y: 0 }, 'continue', { id: id('c'), origin: 'from' })!
+    expect(placed(back)).toEqual([[0, 0], [-60, 0], [0, -30], [-60, -30]])
+    // An aligned one measured back along the base still stacks on the same side.
+    const aligned = createDimensionElement({ id: id('s'), from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, offset: 20, style: { fontSize: 10 } })
+    const reversed = chainDimension(aligned, { x: 40, y: 0 }, 'baseline', { id: id('d'), origin: 'to' })!
+    expect(placed(reversed)[2][1]).toBeCloseTo(-30.8)
+  })
+
   it('refuse a point that measures nothing, and radii', () => {
     expect(chainDimension(base, { x: 100, y: 0 }, 'continue', { id: id('b') })).toBeNull()
     const radius = createDimensionElement({ id: id('r'), kind: 'radius', from: { x: 0, y: 0 }, to: { x: 5, y: 0 }, order: 9 })

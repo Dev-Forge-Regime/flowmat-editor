@@ -59,6 +59,8 @@
   without losing them (`merge`, also on `useDocumentHistory`). Undo never takes back another's change (`applyStep`).
 - New dimensions in a drawing with a scale are lettered 2.5 mm on paper. `DraftingEditor` can size selected dimensions'
   text and hatch selected shapes; the input hint and new layer names are labels.
+- DIMCONTINUE and DIMBASELINE: Enter picks another base, measured from the end nearer the click (default change: Enter
+  no longer ends at once).
 - Select similar (`findSimilar`) and grid snap (F9, `grid` and `onGridChange`; `gridSize` on the tool hooks).
 - Cut, copy and paste, with a base point, within and between drawings (`copyElements`, `pasteClipboard`,
   `renameElementIds`).
