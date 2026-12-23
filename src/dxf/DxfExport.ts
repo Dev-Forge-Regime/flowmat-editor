@@ -11,7 +11,7 @@ import type { EditorElement } from '../model/EditorElement'
 import { explodeInserts } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import type { ElementId } from '../model/ElementId'
-import { writeModernDxf, type DxfNoteReason } from './DxfModernExport'
+import { hasFill, writeModernDxf, type DxfNoteReason } from './DxfModernExport'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, text, UNIT_CODES, Writer } from './DxfWriter'
 
 export type DxfVersion = 'R12' | '2007'
@@ -61,6 +61,7 @@ function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'note
   const drawn = opened.flatMap((element) => {
     if (element.type !== 'table' || element.hidden) return [element]
     notes.push({ id: element.id, reason: 'table-as-block' })
+    if (hasFill(element)) notes.push({ id: element.id, reason: 'table-fill-left-out' })
     const place = toCanvasPoint(element)
     return placeElements(explodeTable(element), {
       map: place,

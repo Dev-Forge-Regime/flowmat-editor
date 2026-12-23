@@ -1,4 +1,4 @@
-import { tableProblem } from '../elements/TableElement'
+import { sum, tableProblem } from '../elements/TableElement'
 import { getSpline, MOST_DEGREE, MOST_SPLINE_POINTS } from '../geometry/Spline'
 import type { Camera } from './Camera'
 import { createCamera } from './Camera'
@@ -380,6 +380,9 @@ function readElement(value: unknown): EditorElement {
       return {
         ...base,
         type,
+        // The box is what the columns and rows add up to, whatever a file says.
+        width: sum(columns),
+        height: sum(rows),
         columns,
         rows,
         cells,

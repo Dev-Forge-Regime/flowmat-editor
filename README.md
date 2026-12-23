@@ -183,7 +183,7 @@ that needs it. It moves, turns, mirrors (still reading from the left), scales an
 size on resize), and `explodeTable` gives its lines and texts. A document that holds one is written with `schemaVersion`
 5. The editor shows and moves tables; making and changing them in `DraftingEditor` is not there yet.
 
-DXF writes a table as a block of lines and texts (not `ACAD_TABLE`), noted `table-as-block`; where it fits in 16 KB the
+DXF writes a table as a block of lines and texts (not `ACAD_TABLE`), noted `table-as-block` (and `table-fill-left-out` for a `fill`, which is not drawn there); where it fits in 16 KB the
 definition goes along as extended data, which this editor does not read yet, so it comes back as that block.
 
 ## Splines

@@ -8,6 +8,7 @@ import { trimElement } from '../edit/Trim'
 import { createLineElement } from '../elements/LineElement'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import { getTableGeometry } from '../geometry/Table'
+import { getPaintExtent } from '../geometry/Extent'
 import { hitTestElement } from '../geometry/HitTest'
 import { toCanvasPoint } from '../geometry/Placement'
 import { resizeElementToBox } from '../geometry/Transform'
@@ -118,6 +119,33 @@ describe('a table', () => {
     const parts = explodeTable(table)
     expect(parts.filter((part) => part.type === 'line').length).toBe(getTableGeometry(table).lines.length)
     expect(parts.filter((part): part is TextElement => part.type === 'text').map((part) => part.text)).toEqual(['설비 목록', 'P-101', '2'])
+  })
+
+  it('takes its box from its columns and rows when read, whatever the file says', () => {
+    const saved = JSON.parse(serializeEditorDocument(holding(table)))
+    saved.elements[0].width = 999
+    saved.elements[0].height = 1
+    expect(deserializeEditorDocument(JSON.stringify(saved)).elements[0]).toMatchObject({ width: 140, height: 60 })
+  })
+
+  it('says that DXF leaves the fill out', () => {
+    const filled = { ...table, style: { ...table.style, fill: '#eef2ff' } }
+    for (const version of ['2007', 'R12'] as const) {
+      const notes = toDxf(holding(filled), version === 'R12' ? { version } : {}).notes.map((note) => note.reason)
+      expect(notes).toEqual(['table-as-block', 'table-fill-left-out'])
+    }
+  })
+
+  it('works through a table near the limits', () => {
+    const cells = Array.from({ length: 5000 }, (_, index) => ({ row: Math.floor(index / 10), col: index % 10, text: 'P-101' }))
+    const large = createTableElement({ id: id('big'), at: { x: 0, y: 0 }, columns: Array(10).fill(60), rows: Array(500).fill(20), cells, style: { fontSize: 10 } })
+    const { lines, texts } = getTableGeometry(large)
+    expect([lines.length, texts.length]).toEqual([501 + 11, 5000])
+    expect(texts[4999].at.x).toBeCloseTo(540 + 3)
+    expect(fitTableRows(large)).toBe(large)
+    expect(getPaintExtent(large).height).toBeGreaterThanOrEqual(10000)
+    expect(toSvgFragment([large]).bounds!.height).toBeCloseTo(10001)
+    expect(toDxf(holding(large)).dxf).toContain('FLOWMAT_TABLE_1')
   })
 
   it('goes to DXF as a block of lines and texts, its definition with it', () => {

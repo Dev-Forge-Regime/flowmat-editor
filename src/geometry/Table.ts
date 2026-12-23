@@ -23,12 +23,23 @@ export interface TableGeometry {
   texts: readonly TableLine[]
 }
 
-const starts = (sizes: readonly number[]): number[] => sizes.reduce<number[]>((edges, size) => [...edges, edges[edges.length - 1] + size], [0])
+/** Where the lines between columns and between rows are: the running sums of their sizes, from 0. */
+export function tableEdges(element: Pick<TableElement, 'columns' | 'rows'>): { x: number[]; y: number[] } {
+  const running = (sizes: readonly number[]) => {
+    const edges = [0]
+    for (const size of sizes) edges.push(edges[edges.length - 1] + size)
+    return edges
+  }
+  return { x: running(element.columns), y: running(element.rows) }
+}
 
-/** The box of a cell, with what it spans, in local coordinates. */
-export function tableCellBox(element: Pick<TableElement, 'columns' | 'rows'>, cell: Pick<TableCell, 'row' | 'col' | 'rowSpan' | 'colSpan'>): Box2 {
-  const x = starts(element.columns)
-  const y = starts(element.rows)
+/** The box of a cell, with what it spans, in local coordinates. Give `edges` when asking for many cells of one table. */
+export function tableCellBox(
+  element: Pick<TableElement, 'columns' | 'rows'>,
+  cell: Pick<TableCell, 'row' | 'col' | 'rowSpan' | 'colSpan'>,
+  edges = tableEdges(element),
+): Box2 {
+  const { x, y } = edges
   const { row, col, rowSpan = 1, colSpan = 1 } = cell
   return { x: x[col], y: y[row], width: x[col + colSpan] - x[col], height: y[row + rowSpan] - y[row] }
 }
@@ -45,8 +56,8 @@ export function tableTextHeight(text: string, fontSize: number, width: number): 
 
 export function getTableGeometry(element: Pick<TableElement, 'columns' | 'rows' | 'cells' | 'style'>): TableGeometry {
   const { columns, rows, cells, style } = element
-  const x = starts(columns)
-  const y = starts(rows)
+  const edges = tableEdges(element)
+  const { x, y } = edges
 
   // Which merged cell each place belongs to; a line with the same one on both sides is not drawn.
   const owner = new Map<number, number>()
@@ -88,7 +99,7 @@ export function getTableGeometry(element: Pick<TableElement, 'columns' | 'rows' 
   const size = style.fontSize
   const texts = cells.flatMap((cell): TableLine[] => {
     if (cell.text.trim() === '') return []
-    const box = tableCellBox(element, cell)
+    const box = tableCellBox(element, cell, edges)
     const align = cell.align ?? 'left'
     const atX = align === 'left' ? box.x + PADDING * size : align === 'center' ? box.x + box.width / 2 : box.x + box.width - PADDING * size
     const anchor = align === 'left' ? 'start' : align === 'center' ? 'middle' : 'end'

@@ -101,7 +101,7 @@ const symbolNames: Record<SymbolName, string> = {
 /** What `toDxf` counts in `skipped`; the editor saves no DXF itself, so a host shows these. */
 const dxfExportReasons: Record<DxfExportResult['notes'][number]['reason'] | 'drawing-scale', string> = {
   'left-out': '빠짐', 'hidden-left-out': '숨긴 요소 빠짐', 'group-left-out': '그룹 빠짐', 'arrowhead-left-out': '화살촉 빠짐',
-  'opacity-left-out': '투명도 빠짐', 'attribute-name-changed': '속성 이름 바뀜', 'layer-renamed': '도면층 이름 바뀜', 'table-as-block': '표는 선과 글자의 블록으로 씀',
+  'opacity-left-out': '투명도 빠짐', 'attribute-name-changed': '속성 이름 바뀜', 'layer-renamed': '도면층 이름 바뀜', 'table-as-block': '표는 선과 글자의 블록으로 씀', 'table-fill-left-out': '표 바탕색 빠짐',
   'ellipse-as-polyline': '타원을 폴리라인으로', 'hatch-left-out': '해치 빠짐', 'block-exploded': '블록을 분해',
   'drawing-scale': '도면 축척 빠짐',
 }

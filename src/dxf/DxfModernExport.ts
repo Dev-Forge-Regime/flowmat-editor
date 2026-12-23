@@ -28,6 +28,8 @@ export type DxfNoteReason =
   | 'layer-renamed'
   /** A table is written as a block of its lines and texts. */
   | 'table-as-block'
+  /** The colour behind a table is not drawn. */
+  | 'table-fill-left-out'
 
 export interface DxfNote {
   id: string
@@ -105,6 +107,8 @@ const text = (value: string) => value.replace(/[\u0000-\u001F\u007F]+/g, ' ')
 
 /** AutoCAD's own stroke font has no Hangul; a drawing with Korean in it asks for one that does. */
 const fontFor = (document: EditorDocument) => (/[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/.test(JSON.stringify(document)) ? 'malgun.ttf' : 'txt')
+
+export const hasFill = ({ style }: TableElement) => style.fill !== undefined && style.fill !== 'none' && style.fill !== 'transparent'
 
 /** The most extended data an object may carry is 16 KB; some of it is the application's name and codes. */
 const MOST_XDATA = 16_000
@@ -438,6 +442,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     out.pair(2, text(name)).point(toCanvasPoint(element)({ x: 0, y: 0 }))
     out.pair(41, 1).pair(42, 1).pair(43, 1).pair(50, -element.rotation)
     note(element.id, 'table-as-block')
+    if (hasFill(element)) note(element.id, 'table-fill-left-out')
 
     const { columns, rows, cells, style } = element
     const pieces = xdataPieces(JSON.stringify({ columns, rows, cells, style }))
