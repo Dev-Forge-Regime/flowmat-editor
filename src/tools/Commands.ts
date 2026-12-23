@@ -1,6 +1,6 @@
 /** What a typed command does: the name of a tool of the editor, or of one of its other actions. */
 export type CommandName =
-  | 'line' | 'polyline' | 'circle' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader'
+  | 'line' | 'polyline' | 'circle' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point'
   | 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'fillet' | 'chamfer' | 'stretch'
   | 'break' | 'array' | 'erase' | 'join' | 'hatch'
   | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
@@ -22,6 +22,9 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   mtext: ['mtext', 'mt', 't'],
   insert: ['insert', 'i'],
   leader: ['leader', 'le'],
+  xline: ['xline', 'xl'],
+  ray: ['ray'],
+  point: ['point', 'po'],
   move: ['move', 'm'],
   copy: ['copy', 'co', 'cp'],
   rotate: ['rotate', 'ro'],

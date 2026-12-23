@@ -2,7 +2,7 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader' | 'point' | 'xline' | 'ray'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'dashdot'
 
@@ -199,6 +199,20 @@ export interface LeaderElement extends BaseElement {
   style: DimensionStyle
 }
 
+/** A mark at a place; it has no size, and is drawn as a dot of the same size at any zoom. */
+export interface PointElement extends BaseElement {
+  type: 'point'
+  style: LineStyle
+}
+
+/** A construction line: endless both ways (`xline`) or one way (`ray`). Arrows of its style are not drawn. */
+export interface ConstructionLineElement extends BaseElement {
+  type: 'xline' | 'ray'
+  /** The base (a ray's start) and another point it goes through. */
+  points: readonly Vec2[]
+  style: LineStyle
+}
+
 /** A placed block. `x`, `y`, `width` and `height` are the box of the block at this scale. */
 export interface InsertElement extends BaseElement {
   type: 'insert'
@@ -226,6 +240,8 @@ export type EditorElement =
   | PolylineElement
   | InsertElement
   | LeaderElement
+  | PointElement
+  | ConstructionLineElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',

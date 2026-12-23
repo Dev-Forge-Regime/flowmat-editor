@@ -108,6 +108,9 @@ const DEFAULT_LABELS = {
   break: 'Break',
   'array-polar': 'Polar array',
   leader: 'Leader',
+  xline: 'Construction line',
+  ray: 'Ray',
+  point: 'Point',
   'leader-note': 'Note',
   'leader-arrow': 'Arrow',
   'leader-text-size': 'Leader text size',
@@ -232,7 +235,7 @@ export type DraftingTool = Exclude<
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'xline', 'ray', 'point', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
 ]
@@ -241,7 +244,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
 ]
 
-const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader'])
+const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point'])
 
 /** What the tool waits for, in English. */
 const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
@@ -255,6 +258,10 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'text-position': 'Where the text starts',
   'arrow-tip': 'Where the arrow points',
   'leader-next': 'Next point (Enter: write the note)',
+  'xline-base': 'A point of the construction line',
+  'ray-start': 'Where the ray starts',
+  'through-point': 'A point it goes through (Enter to finish)',
+  'point-position': 'Where the point goes (Escape to finish)',
   'leader-words': 'Type the note; Ctrl+Enter takes it (empty: none), Escape drops the leader',
   text: 'Type the text and press Enter',
   select: 'Click an object to act on',

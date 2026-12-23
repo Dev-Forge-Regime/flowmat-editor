@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New element types `point`, `xline` and `ray` (POINT, XLINE, RAY): `createPointElement`, `createConstructionLine`, DXF
+  both ways. A document that holds one is written with `schemaVersion` 4. Code that switches over every element type has
+  to handle them.
 - Dimensions follow the shapes their points were snapped to (`dimension.anchors`, `anchorAt`,
   `updateAnchoredDimensions`, `renameElement`). Documents stay at `schemaVersion` 2.
 - Fix: a `MULTILEADER` note ending in a brace is read as words.

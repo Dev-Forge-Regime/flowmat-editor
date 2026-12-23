@@ -1,3 +1,5 @@
+import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
+import { isConstructionLine } from '../geometry/Construction'
 import { createElement, memo, useEffect, useLayoutEffect, useMemo, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { boxCenter } from '../geometry/Box2'
 import { boxesMeet, getPaintExtent } from '../geometry/Extent'
@@ -189,13 +191,14 @@ export function SvgEditorSurface({
             selected={selectedIds.has(node.element.id)}
             preview={false}
             background={shownAs.background}
+            view={isConstructionLine(node.element) ? grid : undefined}
           />
         ))}
         {previewNodes.map((node) => (
-          <SvgElementView key={`preview-${node.id}`} element={node.element} transform={node.transform} selected={false} preview background={shownAs.background} />
+          <SvgElementView key={`preview-${node.id}`} element={node.element} transform={node.transform} selected={false} preview background={shownAs.background} view={grid} />
         ))}
         {selectedElements.filter((element) => !omit?.has(element.id)).map((element) => (
-          <SelectionOutline key={`${element.id}-selection`} element={element} />
+          <SelectionOutline key={`${element.id}-selection`} element={element} view={grid} />
         ))}
         {handles && selectionBounds && <SelectionHandles bounds={selectionBounds} rotation={selectionRotation} />}
         {selectedElements.map((element) => (
@@ -341,6 +344,7 @@ export function SvgElementView({
   preview,
   interactive,
   background,
+  view,
 }: {
   element: EditorElement
   transform: string
@@ -349,12 +353,14 @@ export function SvgElementView({
   interactive?: boolean
   /** The colour behind the drawing, to keep lines from being lost in it. */
   background?: string
+  /** What of the canvas a construction line is drawn across. */
+  view?: Box2
 }) {
   const className = `flowmat-editor-element${selected ? ' flowmat-editor-element--selected' : ''}${
     preview ? ' flowmat-editor-element--preview' : ''
   }${interactive ? ' flowmat-editor-element--interactive' : ''}`
 
-  const shape = getSvgElementShape(element)
+  const shape = getSvgElementShape(element, view)
   if (!shape) return null
 
   return (
@@ -369,7 +375,25 @@ function renderShape(shape: SvgShape, background?: string, key?: number): ReactE
   return createElement(shape.tag, { ...screenColors(shape.attrs, shape.tag, background), key }, children)
 }
 
-export function SelectionOutline({ element }: { element: EditorElement }) {
+export function SelectionOutline({ element, view }: { element: EditorElement; view?: Box2 }) {
+  if (isConstructionLine(element) || element.type === 'point') {
+    // A construction line is marked along itself; a point by a square of its own size on screen.
+    const shape = getSvgElementShape(element, view)
+    if (!shape) return null
+    const { attrs, tag } = shape
+    return (
+      <g transform={getElementSvgTransform(element)}>
+        {createElement(tag, {
+          ...attrs,
+          className: 'flowmat-editor-selection',
+          stroke: undefined,
+          strokeDasharray: undefined,
+          // Over the dashes of the outline: a square behind the dot.
+          ...(element.type === 'point' ? { strokeLinecap: 'square', style: { strokeWidth: 10, strokeDasharray: 'none', opacity: 0.4 } } : null),
+        })}
+      </g>
+    )
+  }
   const bounds = getElementBounds(element)
   const center = boxCenter(bounds)
   return (

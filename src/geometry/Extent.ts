@@ -1,3 +1,4 @@
+import { CONSTRUCTION_REACH } from './Construction'
 import { getArcBounds, getPolylineBounds, getPolylineSegments } from './Arc'
 import { boxFromPoints, unionBoxes, type Box2 } from './Box2'
 import { getLeaderExtent } from './Leader'
@@ -73,6 +74,12 @@ function computePaintExtent(element: EditorElement): Box2 {
       const grown = unionBoxes([own, arc])
       return { x: grown.x - spill, y: grown.y - spill, width: grown.width + spill * 2, height: grown.height + spill * 2 }
     }
+    case 'point':
+      return own
+    case 'xline':
+    case 'ray':
+      // It reaches everywhere the drawing can be.
+      return { x: -CONSTRUCTION_REACH, y: -CONSTRUCTION_REACH, width: CONSTRUCTION_REACH * 2, height: CONSTRUCTION_REACH * 2 }
     case 'leader': {
       // Lettering is estimated, so give it half a line all round.
       const { x, y, width, height } = getLeaderExtent(element)

@@ -1,3 +1,4 @@
+import { isConstructionLine } from '../geometry/Construction'
 import { getPolylineSegments } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorElement } from '../model/EditorElement'
@@ -44,7 +45,8 @@ export function measureElement(element: EditorElement): Measure | null {
     return { length: Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h))), area: Math.PI * a * b }
   }
   const path = getElementPath(element)
-  if (!path) return null
+  // A construction line has no length of its own.
+  if (!path || isConstructionLine(element)) return null
   const closed = path.closed
   const pieces = getPolylineSegments(path.points, closed)
   const origin = path.points[0]

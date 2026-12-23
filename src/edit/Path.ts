@@ -1,3 +1,4 @@
+import { constructionSegment } from '../geometry/Construction'
 import { intersectArcs, intersectSegmentArc, type PolylineSegment, type PolylineVertex } from '../geometry/Arc'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
@@ -26,6 +27,9 @@ export function getElementPath(element: EditorElement): Path | null {
       return { points: placed(element.points), closed: element.closed }
     case 'freehand':
       return { points: placed(element.points), closed: false }
+    case 'xline':
+    case 'ray':
+      return { points: placed(constructionSegment(element)), closed: false }
     case 'rectangle': {
       const { width, height } = element
       const r = Math.min(element.cornerRadius, width / 2, height / 2)

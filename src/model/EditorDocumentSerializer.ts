@@ -2,6 +2,7 @@ import type { Camera } from './Camera'
 import { createCamera } from './Camera'
 import type { EditorDocument, LengthUnit } from './EditorDocument'
 import {
+  EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION,
   EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION,
   EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION,
   EDITOR_DOCUMENT_SCHEMA_VERSION,
@@ -219,7 +220,8 @@ function isKnownSchemaVersion(version: number): boolean {
   return (
     version === EDITOR_DOCUMENT_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION ||
-    version === EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION
+    version === EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION ||
+    version === EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION
   )
 }
 
@@ -344,6 +346,16 @@ function readElement(value: unknown): EditorElement {
         style: readDimensionStyle(record, 'style'),
       }
     }
+    case 'point':
+      return { ...base, type, style: readLineStyle(record, 'style') }
+    case 'xline':
+    case 'ray': {
+      const points = readPoints(record, 'points')
+      if (points.length !== 2 || (points[0].x === points[1].x && points[0].y === points[1].y)) {
+        throw new Error('A construction line needs two different points.')
+      }
+      return { ...base, type, points, style: readLineStyle(record, 'style') }
+    }
     case 'group':
       return { ...base, type, childIds: readArray(record, 'childIds').map((id) => toElementId(readStringValue(id, 'childIds[]'))) }
   }
@@ -362,7 +374,10 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'dimension' ||
     type === 'polyline' ||
     type === 'insert' ||
-    type === 'leader'
+    type === 'leader' ||
+    type === 'point' ||
+    type === 'xline' ||
+    type === 'ray'
   ) {
     return type
   }

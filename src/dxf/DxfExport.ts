@@ -159,6 +159,16 @@ function writeElement(out: Writer, element: Exclude<EditorElement, { type: 'grou
     writeDimension(out, element, look)
     return
   }
+  if (element.type === 'point') {
+    head(out, 'POINT', look).point(place({ x: 0, y: 0 }))
+    return
+  }
+  // R12 has no endless lines.
+  if (element.type === 'xline' || element.type === 'ray') {
+    notes.push({ id: element.id, reason: 'left-out' })
+    return
+  }
+
   if (element.type === 'leader') {
     writeLeader(out, element, look)
     return

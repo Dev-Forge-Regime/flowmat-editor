@@ -174,6 +174,15 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Construction lines and points
+
+`XL` (Construction line) takes a base and then a point for each line through it; `RAY` the same for lines that run one
+way; `PO` puts points. Construction lines are drawn across the view (in SVG and print, across the rest of the drawing),
+are left out of zoom extents and export bounds, snap at crossings, bases and perpendiculars, and bound TRIM, EXTEND and
+hatching; they are not trimmed themselves. A point is a dot of the same size at any zoom. DXF reads and writes `POINT`,
+`XLINE` and `RAY`; R12 has no endless lines and leaves them out, with a note. A document that holds one of these three is
+written with `schemaVersion` 4.
+
 ## Dimensions that follow
 
 A dimension whose measured points were snapped to a shape keeps them in `anchors` (`{ from?, to?, vertex? }`, each the

@@ -1,3 +1,4 @@
+import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
 import { createLineElement } from '../elements/LineElement'
@@ -293,6 +294,22 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         // A line's points are in world coordinates, whatever the extrusion.
         const at = (x: number, y: number) => ({ x: numberOf(entity, x, 0) + 0, y: -numberOf(entity, y, 0) + 0 })
         return [createLineElement({ ...common, id: nextId(), start: at(10, 20), end: at(11, 21), style: stroke })]
+      }
+      case 'POINT': {
+        // World coordinates, like a line's.
+        const at = { x: numberOf(entity, 10, 0) + 0, y: -numberOf(entity, 20, 0) + 0 }
+        return [createPointElement({ ...common, id: nextId(), at, style: stroke })]
+      }
+      case 'XLINE':
+      case 'RAY': {
+        const base = { x: numberOf(entity, 10, 0) + 0, y: -numberOf(entity, 20, 0) + 0 }
+        const dx = numberOf(entity, 11, 0)
+        const dy = -numberOf(entity, 21, 0)
+        // A direction out of the plane leaves nothing to draw in it.
+        const length = Math.hypot(dx, dy)
+        if (!(length > 1e-9)) return skip(type), []
+        const through = { x: base.x + (dx / length) * 100, y: base.y + (dy / length) * 100 }
+        return [createConstructionLine({ ...common, id: nextId(), type: type === 'XLINE' ? 'xline' : 'ray', base, through, style: stroke })]
       }
       case 'CIRCLE': {
         const radius = numberOf(entity, 40, 0)

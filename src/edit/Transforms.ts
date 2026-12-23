@@ -160,6 +160,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
       return { ...element, ...box, rotation, cornerRadius: element.cornerRadius * scale }
     case 'ellipse':
     case 'group':
+    case 'point':
       return { ...element, ...box, rotation }
     case 'insert': {
       const { mirrored: was = false, ...rest } = element
@@ -180,6 +181,8 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     case 'polygon':
     case 'freehand':
     case 'leader':
+    case 'xline':
+    case 'ray':
       return { ...element, ...box, rotation, points: element.points.map(local) }
     case 'polyline':
       return {

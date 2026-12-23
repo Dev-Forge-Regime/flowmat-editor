@@ -39,6 +39,15 @@ export function offsetElement(element: EditorElement, distance: number, side: Ve
       const { x, y, width, height, start, end } = line
       return { ...copy, x, y, width, height, start, end, rotation: 0, startBinding: null, endBinding: null } as EditorElement
     }
+    case 'xline':
+    case 'ray': {
+      const [base, through] = element.points.map(place)
+      const length = Math.hypot(through.x - base.x, through.y - base.y)
+      const normal = { x: (through.y - base.y) / length, y: -(through.x - base.x) / length }
+      const hand = (side.x - base.x) * normal.x + (side.y - base.y) * normal.y >= 0 ? 1 : -1
+      const by = { x: normal.x * distance * hand, y: normal.y * distance * hand }
+      return { ...copy, x: element.x + by.x, y: element.y + by.y } as EditorElement
+    }
     case 'polygon': {
       const moved = offsetPath(element.points.map(place), true, distance, side)
       if (!moved) return null

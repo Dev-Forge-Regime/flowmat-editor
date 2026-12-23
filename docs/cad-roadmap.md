@@ -29,7 +29,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | PLINE, PEDIT | 있음 | 배치 | L | 2 | 호가 섞인 폴리라인을 그린다. 손잡이로 꼭짓점을 옮기고 더하고 지우며 변을 호로 바꾼다 |
 | ARC | 있음 | 배치 | M | 2 | 세 점 |
 | SPLINE | 없음 | 드묾 | M | 뒤 | |
-| XLINE, RAY, POINT | 없음 | 배치 | S | 뒤 | |
+| XLINE, RAY, POINT | 있음 | 배치 | S | 뒤 | 구성선·광선은 화면 끝까지 그리고 범위 계산에서 뺀다. TRIM·EXTEND·해치의 경계가 된다. 아래 "구성선과 점" |
 | HATCH | 일부 | 배치 | M | 2 | 닫힌 도형의 평행선·격자선. 경계를 골라 채우지 않는다 |
 | TEXT | 일부 | 공정·배치 | S | 2 | 한 줄 |
 | MTEXT, TABLE | 일부 | 공정·배치 | M | 3 | 여러 줄 문자(폭, 정렬, 줄 간격). TABLE은 없다 |
@@ -76,7 +76,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 
 | 명령 | 지금 | 쓰임 | 크기 | 단계 | 비고 |
 |---|---|---|---|---|---|
-| DIMLINEAR, DIMALIGNED | 있음 | 배치 | M | 1 | 재는 도형을 따라가지 않는다 |
+| DIMLINEAR, DIMALIGNED | 있음 | 배치 | M | 1 | 객체 스냅으로 잡은 도형을 따라간다 (`anchors`) |
 | DIMCONTINUE, DIMBASELINE | 있음 | 배치 | S | 2 | 고른 치수나 마지막 치수에서 잇는다 |
 | DIMRADIUS, DIMANGULAR | 있음 | 배치 | M | 2 | |
 | LEADER | 있음 | 배치 | S | 2 | 화살표, 꺾은 선, 여러 줄 글. DXF는 LEADER+MTEXT. MULTILEADER는 선·글·글자 높이만 읽고 알린다. 가리키는 도형에 연결하지 않는다 |
@@ -305,6 +305,21 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
   AutoCAD의 섬 감지·틈 허용(HPGAPTOL)·연관 해치는 없다. 열린 곳은 끝점에 원을 그린다.
 - MATCHPROP: 도면층·색·선 종류·굵기·투명도, 닫힌 도형끼리 채움·해치, 문자·치수끼리 글자 모양. 블록은 도면층만.
   ALIGN: 점 쌍 하나는 이동, 둘은 이동과 회전이며 축척은 물어본다(기본 아니오).
+
+## 구성선과 점 (XLINE, RAY, POINT)
+
+- 새 종류 `point`(`x`, `y`가 위치, 크기 0, `style`은 선 스타일), `xline`, `ray`(`points` 2개: 기준점과 지나는 다른 점, `style`은
+  선 스타일). 선 화살표는 그리지 않는다.
+- 이 셋이 도면이나 블록에 있으면 `schemaVersion` 4다. 3까지 읽는 판은 "모르는 판"으로 거절한다. 없으면 전과 같다.
+- 구성선은 화면에서는 보이는 만큼, SVG·인쇄에서는 나머지 그림의 범위에 여백을 더한 만큼 긋고, 전체 보기·SVG 범위·DXF의
+  `$EXTMIN/MAX`에 넣지 않는다. 점은 화면에서 늘 같은 크기의 점이고 범위에 든다.
+- 경계로 쓸 때는 기준점에서 1e7 단위까지의 선분으로 본다. 창 선택에는 들어오지 않고 걸침 선택에는 걸린다.
+- DXF: `POINT`, `XLINE`, `RAY`를 읽고 쓴다. R12에는 XLINE·RAY가 없어 빼고 알린다.
+- 없는 것: XLINE의 H(수평)·V(수직)·Ang·Bisect·Offset 옵션, 구성선 자체를 자르기(AutoCAD는 XLINE을 자르면 RAY나 LINE이 된다),
+  점 모양(PDMODE). AutoCAD와 대조하지 못했다.
+- **FlowMat에서 바꿀 곳:** 서버 `element_type`에 `point`, `xline`, `ray`를 더하고(DB 검사를 넓히는 마이그레이션), `schemaVersion`
+  4를 받는다. `point`는 `geometry`가 비고 `xline`·`ray`는 `points`(2개, 서로 다른 점), `style`은 선과 같다. 화면은 단추·명령
+  이름을 더한다. 서버가 먼저 `dev`에 들어간 뒤에 올린다.
 
 ## 저장이 늘어나는 기능의 설계: LEADER, MTEXT, 따라가는 치수, ATTDEF
 

@@ -20,10 +20,17 @@ export const EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION = 2
 /** Version 2 readers refuse a type they do not know, so a document with a leader says so. */
 export const EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION = 3
 
+/** Points and construction lines came after version 3. */
+export const EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION = 4
+
 /** The oldest format that holds everything in the document. */
 export function requiredSchemaVersion(doc: EditorDocument): number {
-  const isLeader = (element: EditorElement) => element.type === 'leader'
-  if (doc.elements.some(isLeader) || doc.blocks?.some((block) => block.elements.some(isLeader))) {
+  const holds = (...types: EditorElement['type'][]) => {
+    const found = (element: EditorElement) => types.includes(element.type)
+    return doc.elements.some(found) || (doc.blocks?.some((block) => block.elements.some(found)) ?? false)
+  }
+  if (holds('point', 'xline', 'ray')) return EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION
+  if (holds('leader')) {
     return EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION
   }
   const drafting =
