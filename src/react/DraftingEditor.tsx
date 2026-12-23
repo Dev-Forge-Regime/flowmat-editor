@@ -133,6 +133,7 @@ const DEFAULT_LABELS = {
   'delete-column': 'Delete column',
   'merge-cells': 'Merge cells',
   'split-cell': 'Split cell',
+  'merge-erased': 'Only the top left cell’s words were kept; undo brings the others back',
   'table-text-too-long': 'A cell holds at most 2,000 characters; shorten the words to go on',
   'table-too-large': 'Too much for a table, or words would fall under a merged cell; nothing was changed',
   'leader-note': 'Note',
@@ -253,7 +254,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -813,7 +814,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** Rows and columns in and out, and cells merged and taken apart, round the cell being written in. */
   function tableAction(id: ElementId, action: TableAction, at: CellPlace, end: CellPlace | undefined) {
     let next = at
-    changeTable(id, (table) => {
+    let erased = false
+    const done = changeTable(id, (table) => {
       const here = tableCellAt(table, at)
       const below = at.row + (here?.rowSpan ?? 1)
       const right = at.col + (here?.colSpan ?? 1)
@@ -836,7 +838,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           return removeFromTable(table, 'column', at.col) ?? table
         case 'merge-cells': {
           if (!end) return table
-          next = tableRange(table, at, end)
+          const range = tableRange(table, at, end)
+          next = range
+          // Only the top left words stay; say so when others go.
+          erased = table.cells.some(
+            (cell) =>
+              cell.text !== '' && (cell.row !== range.row || cell.col !== range.col) &&
+              cell.row >= range.row && cell.row < range.row + range.rowSpan && cell.col >= range.col && cell.col < range.col + range.colSpan,
+          )
           return mergeCells(table, at, end)
         }
         case 'split-cell':
@@ -844,6 +853,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       }
     })
     setReach(null)
+    if (done && erased) setNotice(text['merge-erased'])
+    // Refused, the cell stays where it was.
+    if (!done) next = at
     setCell({ id, row: next.row, col: next.col, focus: (focusCount.current += 1) })
   }
 
@@ -1405,6 +1417,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       const place = tablePlaceAt(editedTable, toLocalPoint(editedTable, event.point))
       if (place && pickElement(document, event.point, 6 / document.camera.zoom)?.id === editedTable.id) {
         // With Shift, the range from the cell being written in reaches here.
+        // The focus stays in the cell's field, where the next words go.
+        if (cellPlace) event.originalEvent.preventDefault()
         if (event.originalEvent.shiftKey && cellPlace) {
           setReach({ id: editedTable.id, from: `${cellPlace.row} ${cellPlace.col}`, ...place })
           return

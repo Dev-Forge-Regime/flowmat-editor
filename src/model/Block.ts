@@ -1,3 +1,4 @@
+import { getTableGeometry, tableCellBox } from '../geometry/Table'
 import { isConstructionLine } from '../geometry/Construction'
 import { placeElements } from '../edit/Transforms'
 import { createLineElement } from '../elements/LineElement'
@@ -11,7 +12,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import { getElementPath } from '../edit/Path'
 import { getPolylineBounds } from '../geometry/Arc'
 import type { EditorDocument } from './EditorDocument'
-import type { EditorElement, InsertElement, TextElement } from './EditorElement'
+import type { TableElement, EditorElement, InsertElement, TextElement } from './EditorElement'
 import { applyLayers, type EditorLayer } from './EditorLayer'
 import { createElementId, toElementId, type ElementId } from './ElementId'
 
@@ -221,8 +222,33 @@ export function explodeInserts(
  */
 export function pickElement(document: EditorDocument, point: Vec2, tolerance?: number): EditorElement | null {
   const drawn = getDrawnElements(document).filter((element) => !element.hidden && !element.locked)
-  const hit = findTopmostElementAtPoint(drawn, point, { tolerance })
+  let hit = findTopmostElementAtPoint(drawn, point, { tolerance })
+  // An empty place of a table without a fill shows what lies under it, so that is what is picked, if anything is there.
+  if (hit?.type === 'table' && isBare(hit, point, tolerance)) {
+    const clear = hit
+    hit = findTopmostElementAtPoint(drawn.filter((element) => element !== clear), point, { tolerance }) ?? clear
+  }
   return hit ? (document.elements.find((element) => element.id === hit.id) ?? null) : null
+}
+
+/** Whether a point is in a table without a fill, away from its lines and from the cells that hold words. */
+function isBare(table: TableElement, point: Vec2, tolerance = 6): boolean {
+  if (table.style.fill !== undefined && table.style.fill !== 'none' && table.style.fill !== 'transparent') return false
+  const middle = toCanvasPoint(table)({ x: table.width / 2, y: table.height / 2 })
+  const radians = (-table.rotation * Math.PI) / 180
+  const x = table.width / 2 + (point.x - middle.x) * Math.cos(radians) - (point.y - middle.y) * Math.sin(radians)
+  const y = table.height / 2 + (point.x - middle.x) * Math.sin(radians) + (point.y - middle.y) * Math.cos(radians)
+  const onLine = getTableGeometry(table).lines.some(
+    ([a, b]) =>
+      x >= Math.min(a.x, b.x) - tolerance && x <= Math.max(a.x, b.x) + tolerance &&
+      y >= Math.min(a.y, b.y) - tolerance && y <= Math.max(a.y, b.y) + tolerance,
+  )
+  const written = table.cells.some((cell) => {
+    if (cell.text === '') return false
+    const box = tableCellBox(table, cell)
+    return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height
+  })
+  return !onLine && !written
 }
 
 /** The document's elements as they are drawn: layers applied and inserts opened. For snapping and cutting. */
