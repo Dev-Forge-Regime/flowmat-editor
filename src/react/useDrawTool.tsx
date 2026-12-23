@@ -36,6 +36,8 @@ export interface UseDrawToolOptions {
   layerId?: string | null
   byLayer?: ByLayer
   ortho?: boolean
+  /** Points land on multiples of this where no object snap is near; 0 or unset for none. */
+  gridSize?: number
   snapPixels?: number
 }
 
@@ -47,7 +49,7 @@ interface Running {
 
 /** Draws shapes on an `SvgEditorSurface`: pass it `previewElement`, the pointer handlers and `overlay`. */
 export function useDrawTool(options: UseDrawToolOptions) {
-  const { document, shape, onElement, nextId, ortho, snapPixels = 10, references = [] } = options
+  const { document, shape, onElement, nextId, ortho, gridSize, snapPixels = 10, references = [] } = options
   const wanted = shape ?? 'polyline'
   const fresh = (): Running => ({ state: startDraw(wanted), cursor: null, snap: null })
   const [stored, setStored] = useState<Running>(fresh)
@@ -77,6 +79,7 @@ export function useDrawTool(options: UseDrawToolOptions) {
       from: state.points[state.points.length - 1],
       snapRadius: snapPixels / document.camera.zoom,
       ortho,
+      gridSize,
     })
     update({ ...latest.current, cursor: found.point, snap: found.snap })
     return found.point

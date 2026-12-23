@@ -23,6 +23,7 @@ export interface UseDimensionChainOptions {
   onDimension: (dimension: DimensionElement) => void
   nextId: () => ElementId
   snapPixels?: number
+  gridSize?: number
   references?: readonly ReferenceBox[]
 }
 
@@ -35,7 +36,7 @@ interface Running {
 
 /** DIMCONTINUE and DIMBASELINE on an `SvgEditorSurface`: each click is the next point measured to. */
 export function useDimensionChain(options: UseDimensionChainOptions) {
-  const { document, mode, base, onDimension, nextId, snapPixels = 10, references = [] } = options
+  const { document, gridSize, mode, base, onDimension, nextId, snapPixels = 10, references = [] } = options
   const key = `${mode} ${base}`
   const fresh: Running = { key, made: [], cursor: null, snap: null }
   const [stored, setStored] = useState<Running>(fresh)
@@ -71,6 +72,7 @@ export function useDimensionChain(options: UseDimensionChainOptions) {
   function follow(pointer: Vec2): Vec2 {
     const found = resolveDrawingPoint([...getDrawnElements(document), ...toReferenceElements(references)], pointer, {
       snapRadius: snapPixels / document.camera.zoom,
+      gridSize,
     })
     update({ ...state(), cursor: found.point, snap: found.snap })
     return found.point

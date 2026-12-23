@@ -30,6 +30,7 @@ export interface UseGripEditOptions {
   /** What of the canvas is on screen: grips outside it are not shown. */
   view: Box2
   ortho?: boolean
+  gridSize?: number
   snapPixels?: number
   gripPixels?: number
   /** With more grips than this in view, none show: they would hide the drawing. */
@@ -55,7 +56,7 @@ const NONE: ReadonlySet<ElementId> = new Set()
  * handlers say whether they took them.
  */
 export function useGripEdit(options: UseGripEditOptions) {
-  const { document, elements, onElement, onPicked, references = [], view, ortho, snapPixels = 10, gripPixels = 7, most = 500, gripLabel } = options
+  const { document, elements, onElement, onPicked, references = [], view, ortho, gridSize, snapPixels = 10, gripPixels = 7, most = 500, gripLabel } = options
   const zoom = document.camera.zoom
 
   const all = useMemo(() => {
@@ -99,6 +100,7 @@ export function useGripEdit(options: UseGripEditOptions) {
       from: found.grip.point,
       snapRadius: snapPixels / zoom,
       ortho,
+      gridSize,
     })
     update({ ...found.held, cursor: at.point, snap: at.snap })
     return at.point

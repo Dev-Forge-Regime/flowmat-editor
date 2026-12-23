@@ -37,6 +37,7 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { findSimilar } from '../selection/SelectSimilar'
 import { copyElements, pasteClipboard, readClipboard, writeClipboard, type ClipboardContent } from '../model/Clipboard'
 import { TextFields, type TextValues } from './TextFields'
 import { fitTextBox } from '../elements/TextLayout'
@@ -83,6 +84,9 @@ const DEFAULT_LABELS = {
   scale: 'Scale',
   mirror: 'Mirror',
   matchprop: 'Match properties',
+  'select-similar': 'Select similar',
+  'grid-snap': 'Grid snap',
+  'grid-spacing': 'Grid spacing',
   'clip-cut': 'Cut',
   'clip-copy': 'Copy to clipboard',
   'clip-base': 'Copy with base point',
@@ -203,7 +207,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -348,6 +352,12 @@ export interface DraftingEditorProps {
    * is running or repeats the last command. On unless set to false, when the line takes points only.
    */
   commandLine?: boolean
+  /**
+   * Grid snap, off and 10 apart unless said otherwise: a view setting, not part of the document. Give `onGridChange` to
+   * keep it; with `grid` given, the editor shows what it says.
+   */
+  grid?: { snap: boolean; spacing: number }
+  onGridChange?: (grid: { snap: boolean; spacing: number }) => void
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -356,7 +366,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange, readOnly)
   useImperativeHandle(historyRef, () => ({ commit: history.commit, merge: history.merge, undo: history.undo, redo: history.redo }))
@@ -409,6 +419,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [pasting, setPasting] = useState<{ content: ClipboardContent; cursor: Vec2 | null } | null>(null)
   /** COPYBASE: waiting for the point the copy is to be placed by. */
   const [basePick, setBasePick] = useState(false)
+  const [ownGrid, setOwnGrid] = useState(givenGrid ?? { snap: false, spacing: 10 })
+  const grid = givenGrid ?? ownGrid
+  const gridSize = grid.snap && grid.spacing > 0 ? grid.spacing : 0
+  function changeGrid(next: { snap: boolean; spacing: number }) {
+    setOwnGrid(next)
+    onGridChange?.(next)
+  }
   const typedSinceEnter = useRef(false)
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
@@ -466,7 +483,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const boxes = toReferenceElements(references)
   const snapped = (point: Vec2) =>
-    resolveDrawingPoint([...getDrawnElements(document), ...boxes], point, { snapRadius: 10 / document.camera.zoom, ortho }).point
+    resolveDrawingPoint([...getDrawnElements(document), ...boxes], point, { snapRadius: 10 / document.camera.zoom, ortho, gridSize }).point
 
   function makeSelectionBlock(name: string) {
     const doc = history.current.current
@@ -578,6 +595,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const line = useLineTool({
     document,
+    gridSize,
     references,
     ortho,
     onSegment: ({ start, end }) => {
@@ -588,6 +606,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   })
   const modify = useModifyTool({
     document,
+    gridSize,
     references,
     command: selecting ? null : command,
     selection: needsSelection || tool === 'matchprop' ? selected : [],
@@ -597,6 +616,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
   const draw = useDrawTool({
     document,
+    gridSize,
     references,
     shape: drawShape,
     ortho,
@@ -608,6 +628,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
   const dimension = useDimensionTool({
     document,
+    gridSize,
     references,
     kind: dimensionKind,
     nextId: () => newId('dim').id,
@@ -617,6 +638,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const chainMode = CHAIN_TOOLS[tool] ?? null
   const chain = useDimensionChain({
     document,
+    gridSize,
     references,
     mode: chainMode,
     base: chainBase,
@@ -807,6 +829,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const root = useRef<HTMLDivElement>(null)
   const grips = useGripEdit({
     document,
+    gridSize,
     elements: gripped,
     references,
     ortho,
@@ -926,6 +949,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       if (field) field.focus()
       else choose('hatch-area')
     } else if (name === 'pasteclip') void pasteFromSystem()
+    else if (name === 'gridsnap') changeGrid({ ...grid, snap: !grid.snap })
+    else if (name === 'selectsimilar') {
+      choose('select')
+      if (selected.length > 0) selectSimilar()
+      else setNotice(text['select-first'])
+    }
     else if (name === 'erase' || name === 'join' || name === 'array' || name === 'copyclip' || name === 'cutclip' || name === 'copybase') {
       choose('select')
       // With objects chosen it acts at once; else it waits for them.
@@ -1044,6 +1073,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       from: measure && !measure.done ? measure.from : undefined,
       snapRadius: 10 / document.camera.zoom,
       ortho,
+      gridSize,
     }).point
 
   function pointerDown(event: SvgEditorPointerEvent) {
@@ -1154,12 +1184,29 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** Back to the input line, as after a single line of text: the field focus was in is going. */
   const toInput = () => root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input')?.focus()
 
+  function selectSimilar() {
+    setSelection(findSimilar(pickable(), selected))
+  }
+
+  /** A typed spacing that is a length above 0; anything else goes back to what it was. */
+  function spaceGrid(input: HTMLInputElement) {
+    const spacing = parseLength(input.value, document.units)
+    if (spacing !== null && spacing > 0 && spacing !== grid.spacing) changeGrid({ ...grid, spacing })
+    else input.value = String(grid.spacing)
+  }
+
   function selectAll() {
     choose('select')
     setSelection(expandGroupSelection(document, pickable().map((element) => element.id)))
   }
 
   function keyDown(event: KeyboardEvent) {
+    // F9 turns grid snap on and off from anywhere in the editor.
+    if (event.key === 'F9' && !event.defaultPrevented) {
+      event.preventDefault()
+      changeGrid({ ...grid, snap: !grid.snap })
+      return
+    }
     // Fields keep their own keys, and a key the host has taken is the host's.
     const field =
       event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement
@@ -1276,6 +1323,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               {text[name]}
             </button>
           ))}
+          <button type="button" onClick={() => runCommand('selectsimilar')} disabled={selected.length === 0}>
+            {text['select-similar']}
+          </button>
         </div>
         {!readOnly && (
           <div role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw">
@@ -1329,6 +1379,21 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           <label>
             <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
             {text.ortho}
+          </label>
+          <label>
+            <input type="checkbox" checked={grid.snap} onChange={(event) => changeGrid({ ...grid, snap: event.target.checked })} />
+            {text['grid-snap']}
+          </label>
+          <label>
+            {text['grid-spacing']}{' '}
+            <input
+              // Made anew when the spacing changes from elsewhere.
+              key={grid.spacing}
+              size={4}
+              defaultValue={grid.spacing}
+              onBlur={(event) => spaceGrid(event.currentTarget)}
+              onKeyDown={(event) => event.key === 'Enter' && spaceGrid(event.currentTarget)}
+            />
           </label>
         </div>
         <div role="group" aria-label={text['group-file']} className="flowmat-drafting-group flowmat-drafting-group--file">
@@ -1605,6 +1670,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           cull
           previewElement={grips.preview ?? ghost ?? preview}
           omit={grips.omit}
+          gridSpacing={gridSize || undefined}
           marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
           crossing={marquee !== null && marquee.to.x < marquee.from.x}
           onPointerDown={(event) => view.press(event, pointerDown)}

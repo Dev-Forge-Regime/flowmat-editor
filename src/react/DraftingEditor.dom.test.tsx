@@ -78,7 +78,8 @@ describe('a read-only editor', () => {
     for (const name of ['Line', 'Move', 'Erase', 'Undo', 'Linear dimension', 'Insert block']) expect(button(name)).toBeUndefined()
     for (const name of ['Select', 'Measure', 'Zoom extents', 'Layers', 'Print']) expect(button(name)).toBeDefined()
     expect(all('input[type="file"]')).toEqual([])
-    expect(all('input:not([type="checkbox"])')).toEqual([])
+    // No input line; the grid's spacing is a setting of the view.
+    expect(all('.flowmat-drafting-input, textarea')).toEqual([])
   })
 
   it('selects, measures, moves the view and shows layers without ever calling onChange', () => {
@@ -830,6 +831,45 @@ describe('the clipboard', () => {
     expect(send('copy', data)).toBe(true)
     expect(send('cut', data)).toBe(false)
     expect(send('paste', data)).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('select similar and grid snap', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const line = (name: string, y: number) => createLineElement({ id: toElementId(name), start: { x: 300, y }, end: { x: 500, y } })
+  const three: EditorDocument = { ...drawing, elements: [...drawing.elements, line('a', 300), line('b', 400)] }
+
+  it('selects the others like it', () => {
+    const { onChange } = show({ document: three })
+    point(400, 300)
+    click(button('Select similar')!)
+    key('Delete')
+    expect(last(onChange).elements.map((element) => element.id)).toEqual(['r'])
+  })
+
+  it('puts points on the grid when on, with F9 or the box, but object snap first', () => {
+    const onGridChange = vi.fn()
+    const { onChange } = show({ onGridChange })
+    key('F9')
+    expect(onGridChange).toHaveBeenLastCalledWith({ snap: true, spacing: 10 })
+    click(button('Line')!)
+    point(403, 497)
+    point(202, 198)
+    const made = last(onChange).elements[1]
+    expect(made.type === 'line' && [made.x + made.start.x, made.y + made.start.y, made.x + made.end.x, made.y + made.end.y]).toEqual([400, 500, 200, 200])
+    key('F9')
+    expect(onGridChange).toHaveBeenLastCalledWith({ snap: false, spacing: 10 })
+  })
+
+  it('shows what the host says, and leaves the document alone', () => {
+    const onGridChange = vi.fn()
+    const { onChange } = show({ grid: { snap: true, spacing: 25 }, onGridChange })
+    expect(host.querySelector('pattern')!.getAttribute('width')).toBe('25')
+    key('F9')
+    // The host has not answered, so it stays as given.
+    expect(onGridChange).toHaveBeenCalledWith({ snap: false, spacing: 25 })
+    expect(host.querySelector('pattern')!.getAttribute('width')).toBe('25')
     expect(onChange).not.toHaveBeenCalled()
   })
 })

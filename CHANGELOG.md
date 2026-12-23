@@ -59,6 +59,7 @@
   without losing them (`merge`, also on `useDocumentHistory`). Undo never takes back another's change (`applyStep`).
 - New dimensions in a drawing with a scale are lettered 2.5 mm on paper. `DraftingEditor` can size selected dimensions'
   text and hatch selected shapes; the input hint and new layer names are labels.
+- Select similar (`findSimilar`) and grid snap (F9, `grid` and `onGridChange`; `gridSize` on the tool hooks).
 - Cut, copy and paste, with a base point, within and between drawings (`copyElements`, `pasteClipboard`,
   `renameElementIds`).
 - Fix: focus returns to the input line from the multiline text box, and a backslash typed in a text stays one through

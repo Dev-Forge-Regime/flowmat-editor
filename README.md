@@ -224,6 +224,15 @@ What is read from a clipboard passes the same checks as a document and is limite
 `copyElements`, `writeClipboard`, `readClipboard` and `pasteClipboard` do it without React, and `renameElementIds`
 changes every id an element holds.
 
+## Select similar and grid snap
+
+Select similar (`SELECTSIMILAR`) adds everything with the same type and layer as what is selected (for a block, the same
+block), leaving out hidden and locked layers. `findSimilar` does it without React.
+
+Grid snap (the checkbox, F9 or `SNAP`) puts points on multiples of the spacing where no object snap is near; the
+background grid shows the spacing. It is a view setting: `grid={{ snap, spacing }}` and `onGridChange` let the host keep
+it. The tool hooks take `gridSize`.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones

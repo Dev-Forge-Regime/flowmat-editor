@@ -30,6 +30,8 @@ export interface ModifyToolOptions {
   snapPixels?: number
   pickPixels?: number
   ortho?: boolean
+  /** Points land on multiples of this where no object snap is near; 0 or unset for none. */
+  gridSize?: number
 }
 
 /** Steps that take a point in the drawing, as opposed to picking an object or a side. */
@@ -63,7 +65,7 @@ interface Running {
  * `overlay`, and give `submit` and `cancel` to a `PointInputField`.
  */
 export function useModifyTool(options: ModifyToolOptions) {
-  const { document, command, selection = [], onChange, snapPixels = 10, pickPixels = 6, ortho, references = [] } = options
+  const { document, gridSize, command, selection = [], onChange, snapPixels = 10, pickPixels = 6, ortho, references = [] } = options
   // A new command or selection starts over.
   const key = JSON.stringify([command, selection])
   const fresh = (): Running => ({ key, state: startModify(command ?? { type: 'move' }, selection), cursor: null, snap: null })
@@ -88,6 +90,7 @@ export function useModifyTool(options: ModifyToolOptions) {
       from: state.points[0],
       snapRadius: snapPixels / document.camera.zoom,
       ortho,
+      gridSize,
     })
     update({ ...latest.current, cursor: found.point, snap: found.snap })
     return found.point
