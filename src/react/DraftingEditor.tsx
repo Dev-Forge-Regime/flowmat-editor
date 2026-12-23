@@ -34,6 +34,8 @@ import { useDrawTool } from './useDrawTool'
 import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
+import { HatchFields } from './HatchFields'
+import { canHatch, fromPaper, paperFontSize, paperTextHeight, setDimensionTextSize, setHatch } from '../model/PaperSize'
 import type { Grip } from '../edit/Grips'
 import { getSelectedElementBounds } from '../selection/SelectionManager'
 import { useViewport } from './useViewport'
@@ -121,6 +123,19 @@ const DEFAULT_LABELS = {
   'to-arc': 'Make arc',
   'to-straight': 'Make straight',
   'too-many-grips': 'Too many grips in view: zoom in or select less',
+  'input-placeholder': 'x,y  @dx,dy  @length<angle',
+  'dimension-text': 'Dimension text size',
+  'dimension-paper-text': 'Dimension text on paper (mm)',
+  hatch: 'Hatch',
+  'hatch-pattern': 'Pattern',
+  'hatch-lines': 'Lines',
+  'hatch-cross': 'Crossed lines',
+  'hatch-angle': 'Angle',
+  'hatch-spacing': 'Spacing',
+  'hatch-color': 'Hatch colour',
+  'hatch-own-color': 'Line colour',
+  'apply-hatch': 'Apply hatch',
+  'remove-hatch': 'Remove hatch',
   print: 'Print',
   paper: 'Paper',
   landscape: 'Landscape',
@@ -150,7 +165,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | `dimension-${'text' | 'paper-text'}` | `hatch${string}` | 'apply-hatch' | 'remove-hatch' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -772,6 +787,16 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
   const only = selected.length === 1 ? document.elements.find((element) => element.id === selected[0]) : undefined
   const selectedInsert = only?.type === 'insert' ? only : undefined
+  const chosenElements = selected.length > 0 ? pickable().filter((element) => selected.includes(element.id)) : []
+  const hatchable = chosenElements.filter(canHatch)
+  const sizedDimension = chosenElements.find((element) => element.type === 'dimension')
+  /** Takes the typed lettering height for the chosen dimensions. */
+  function sizeText(input: HTMLInputElement) {
+    const typed = parseLength(input.value)
+    if (typed === null || !sizedDimension || Number(input.defaultValue) === typed) return
+    const size = paperFontSize(document, typed) ?? typed
+    commit(setDimensionTextSize(history.current.current, chosenElements.map((element) => element.id), size))
+  }
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
@@ -920,6 +945,31 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               <button key={name} type="button" onClick={run}>{text[name]}</button>
             ),
         )}
+        {!readOnly && tool === 'select' && sizedDimension && (
+          <label>
+            {paperTextHeight(document, 1) === null ? text['dimension-text'] : text['dimension-paper-text']}{' '}
+            <input
+              // Made anew when the size changes from elsewhere.
+              key={`${selected.join()} ${sizedDimension.style.fontSize}`}
+              size={5}
+              defaultValue={Number((paperTextHeight(document, sizedDimension.style.fontSize) ?? sizedDimension.style.fontSize).toFixed(3))}
+              onBlur={(event) => sizeText(event.currentTarget)}
+              onKeyDown={(event) => event.key === 'Enter' && sizeText(event.currentTarget)}
+            />
+          </label>
+        )}
+        {!readOnly && tool === 'select' && hatchable.length > 0 && (
+          <HatchFields
+            key={selected.join()}
+            hatch={hatchable[0].style.hatch}
+            // 3 mm apart on paper; without a scale, ten units.
+            spacing={fromPaper(document, 3) ?? 10}
+            stroke={hatchable[0].style.stroke}
+            units={document.units}
+            text={text}
+            onApply={(hatch) => commit(setHatch(history.current.current, hatchable.map((element) => element.id), hatch))}
+          />
+        )}
         {tool === 'array-polar' && (
           <label>
             {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
@@ -1062,6 +1112,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       {!readOnly && (
         <PointInputField
           label={text.input}
+          placeholder={text['input-placeholder']}
           className="flowmat-drafting-input"
           onSubmit={(value) => {
             if (grips.held) return grips.submit(value)

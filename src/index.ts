@@ -1,6 +1,7 @@
 export * from './core/Editor'
 export * from './core/EditorStore'
 export * from './edit/Grips'
+export * from './model/PaperSize'
 export * from './edit/Fillet'
 export * from './edit/Join'
 export * from './edit/Measure'

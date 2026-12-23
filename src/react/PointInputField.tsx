@@ -6,11 +6,13 @@ interface Props {
   /** Escape. */
   onCancel?: () => void
   label?: string
+  /** The hint in the empty field. */
+  placeholder?: string
   className?: string
 }
 
 /** A field for typed points and distances, read by `parsePointInput`. */
-export function PointInputField({ onSubmit, onCancel, label = 'Point or distance', className }: Props) {
+export function PointInputField({ onSubmit, onCancel, label = 'Point or distance', placeholder = 'x,y  @dx,dy  @length<angle', className }: Props) {
   const [text, setText] = useState('')
   const [refused, setRefused] = useState(false)
 
@@ -33,7 +35,7 @@ export function PointInputField({ onSubmit, onCancel, label = 'Point or distance
       <input
         aria-label={label}
         aria-invalid={refused}
-        placeholder="x,y  @dx,dy  @length<angle"
+        placeholder={placeholder}
         value={text}
         onChange={(event) => {
           setText(event.target.value)

@@ -271,3 +271,67 @@ describe('grips', () => {
     expect(last(onChange).elements[3]).toMatchObject({ x: 100, width: 500 })
   })
 })
+
+describe('lettering and hatching', () => {
+  const scaled: EditorDocument = { ...drawing, units: 'mm', drawingScale: 100, layers: [] , elements: [{ ...drawing.elements[0], layerId: null }] }
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const field = (label: string) =>
+    all<HTMLLabelElement>('label').find((entry) => entry.textContent?.trim().startsWith(label))!.querySelector('input')!
+  const enter = (input: HTMLInputElement, value: string) => {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  }
+
+  function dimension(document: EditorDocument) {
+    const shown = show({ document })
+    click(button('Linear dimension')!)
+    point(100, 200)
+    point(200, 200)
+    point(150, 260)
+    return { ...shown, made: last(shown.onChange) }
+  }
+
+  it('letters a new dimension 2.5 mm high on paper, and as before without a scale', () => {
+    const height = (document: EditorDocument) => {
+      const made = dimension(document).made.elements[1]
+      return made.type === 'dimension' ? made.style.fontSize * 0.72 : 0
+    }
+    expect(height(scaled)).toBeCloseTo(250)
+    act(() => root!.unmount())
+    host.remove()
+    expect(height({ ...scaled, drawingScale: undefined })).toBeCloseTo(14 * 0.72)
+  })
+
+  it('sizes a selected dimension in millimetres on paper', () => {
+    const { made, again, onChange } = dimension(scaled)
+    again({ document: made, onChange })
+    click(button('Select')!)
+    point(150, 260)
+    enter(field('Dimension text on paper'), '5')
+    const sized = last(onChange).elements[1]
+    expect(sized.type === 'dimension' && sized.style.fontSize).toBeCloseTo(500 / 0.72)
+  })
+
+  it('hatches the selected shape, spaced by the scale, and takes it off', () => {
+    const { onChange, again } = show({ document: scaled })
+    point(100, 150)
+    click(button('Apply hatch')!)
+    const hatched = last(onChange)
+    expect(hatched.elements[0]).toMatchObject({ style: { hatch: { pattern: 'lines', angle: -45, spacing: 300 } } })
+    again({ document: hatched, onChange })
+    point(100, 150)
+    click(button('Remove hatch')!)
+    expect(last(onChange).elements[0]).not.toHaveProperty('style.hatch')
+  })
+
+  it('takes the input hint and new layer names from labels', () => {
+    const { onChange } = show({ labels: { 'input-placeholder': '점 또는 거리' }, layerLabels: { 'new-layer': '도면층 {number}' } })
+    expect(host.querySelector('.flowmat-drafting-input input')!.getAttribute('placeholder')).toBe('점 또는 거리')
+    click(button('Layers')!)
+    click(button('Add layer')!)
+    expect(last(onChange).layers!.map((layer) => layer.name)).toEqual(['Walls', '도면층 1'])
+  })
+})

@@ -5,6 +5,8 @@ import { addLayer, createLayer, removeLayer, updateLayer, type EditorLayer } fro
 const DEFAULT_LAYER_LABELS = {
   layers: 'Layers',
   'add-layer': 'Add layer',
+  /** The name a new layer gets; `{number}` is filled in. */
+  'new-layer': 'Layer {number}',
   'no-layer': 'No layer',
   current: 'Current',
   name: 'Name',
@@ -47,7 +49,7 @@ export function LayerPanel({ document, onChange, current, onCurrentChange, label
     const taken = new Set(layers.map((layer) => layer.id))
     let number = 1
     while (taken.has(`layer-${number}`)) number += 1
-    const layer = createLayer({ id: `layer-${number}`, name: `Layer ${number}`, color: '#111827' })
+    const layer = createLayer({ id: `layer-${number}`, name: text['new-layer'].replace('{number}', String(number)), color: '#111827' })
     onChange(addLayer(document, layer))
     onCurrentChange(layer.id)
   }

@@ -167,6 +167,14 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Scale, lettering and hatching
+
+In a document with a `drawingScale` (100 is 1:100), new dimensions get lettering 2.5 mm high on paper, with arrowheads and
+gaps to match; without one they are as before. `DraftingEditor` has a field for the text size of selected dimensions
+(millimetres on paper when there is a scale) and, for selected closed shapes, hatching by pattern, angle, spacing and
+colour, 3 mm apart on paper unless typed otherwise. `paperFontSize`, `fromPaper`, `setDimensionTextSize` and `setHatch`
+are the same without React.
+
 ## Blocks
 
 `document.blocks` holds definitions (`{ id, name, base, elements }`), and `insert` elements place them with a `blockId`,
