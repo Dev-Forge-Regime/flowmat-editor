@@ -9,6 +9,8 @@ import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
 import { parseLength, parsePointInput } from '../input/PointInput'
 import { recomputeBoundLines } from '../model/ConnectorSync'
+import { updateAnchoredDimensions } from '../model/DimensionAnchors'
+import { relinkAnchors } from '../model/ElementRefs'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement, ElementBinding } from '../model/EditorElement'
 import { cloneEditorElement } from '../model/EditorElementClone'
@@ -128,6 +130,15 @@ export function modifyAt(
   point: Vec2,
   options: ModifyPick = {},
 ): ModifyResult {
+  return following(document, editAt(state, document, point, options))
+}
+
+/** Dimensions that hang on what a command changed are measured again, as part of the same change. */
+function following(before: EditorDocument, result: ModifyResult): ModifyResult {
+  return result.document === before ? result : { ...result, document: updateAnchoredDimensions(before, result.document) }
+}
+
+function editAt(state: ModifyState, document: EditorDocument, point: Vec2, options: ModifyPick): ModifyResult {
   const unchanged = { state, document }
   const step = getModifyStep(state)
   const { command, points } = state
@@ -226,6 +237,11 @@ export function modifyTyped(
   text: string,
   cursor?: Vec2,
 ): ModifyResult | null {
+  const result = editTyped(state, document, text, cursor)
+  return result && following(document, result)
+}
+
+function editTyped(state: ModifyState, document: EditorDocument, text: string, cursor?: Vec2): ModifyResult | null {
   const step = getModifyStep(state)
   if (step === 'select' || step === 'object' || step === 'second-object' || step === 'source-object' || step === 'match-object') {
     return null
@@ -321,9 +337,10 @@ function unbound(element: EditorElement): EditorElement {
 }
 
 function copyBy(state: ModifyState, document: EditorDocument, by: Vec2): EditorDocument {
-  return add(document, (nextId) =>
-    chosen(state, document).map((element) => unbound(cloneEditorElement(element, nextId(), 0, by))),
-  )
+  return add(document, (nextId) => {
+    const originals = chosen(state, document)
+    return relinkAnchors(originals.map((element) => unbound(cloneEditorElement(element, nextId(), 0, by))), originals)
+  })
 }
 
 function turn(state: ModifyState, document: EditorDocument, degrees: number): ModifyResult {

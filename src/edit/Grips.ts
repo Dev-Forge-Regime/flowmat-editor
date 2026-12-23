@@ -154,16 +154,35 @@ function dragDimension(element: DimensionElement, held: Grip, to: Vec2): Dimensi
     if (length > 0) offset = ((local.x - from.x) * (end.y - from.y) - (local.y - from.y) * (end.x - from.x)) / length
   }
   const shape = { kind: element.kind, axis: element.axis, from, to: end, vertex, offset }
+  return shaped(element, shape)
+}
+
+/** The dimension with these points and offset, in its old local coordinates, and the box that goes with them. */
+function shaped(element: DimensionElement, shape: Parameters<typeof getDimensionExtent>[0]): DimensionElement {
+  const { from, to, vertex, offset } = shape
   // Points on top of each other measure nothing.
-  if (Math.hypot(end.x - from.x, end.y - from.y) === 0) return element
+  if (Math.hypot(to.x - from.x, to.y - from.y) === 0) return element
   const box = boxFromPoints(getDimensionExtent(shape))
   return {
     ...rebox(element, box),
     from: shifted(from, box),
-    to: shifted(end, box),
+    to: shifted(to, box),
     ...(vertex ? { vertex: shifted(vertex, box) } : null),
     offset,
   }
+}
+
+/** The dimension measuring other points of the canvas; its line keeps its offset, its turn stays. */
+export function reshapeDimension(element: DimensionElement, points: { from: Vec2; to: Vec2; vertex?: Vec2 }): DimensionElement {
+  const { kind, axis, offset } = element
+  return shaped(element, {
+    kind,
+    axis,
+    offset,
+    from: toLocalPoint(element, points.from),
+    to: toLocalPoint(element, points.to),
+    vertex: points.vertex ? toLocalPoint(element, points.vertex) : element.vertex,
+  })
 }
 
 function resizeRectangle(element: RectangleElement, held: Grip, to: Vec2): RectangleElement {

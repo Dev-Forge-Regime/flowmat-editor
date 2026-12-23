@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { DimensionElement, DimensionStyle } from '../model/EditorElement'
+import { anchorAt } from '../model/DimensionAnchors'
 import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
 import { paperFontSize } from '../model/PaperSize'
@@ -85,7 +86,9 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
       // An id is taken only when this click can finish a dimension.
       const step = getDimensionStep(state)
       const id = step === 'position' || step === 'circle' ? nextId() : toElementId('dimension-preview')
-      const result = dimensionAt(state, elements(), point, toolOptions(id))
+      const { snap } = latest.current
+      const anchor = snap && (step === 'first-point' || step === 'second-point') ? anchorAt(document, snap.elementIds[0], point) : null
+      const result = dimensionAt(state, elements(), point, { ...toolOptions(id), anchor })
       update({ ...latest.current, state: result.state, snap: null })
       if (result.dimension) onDimension(result.dimension)
     },

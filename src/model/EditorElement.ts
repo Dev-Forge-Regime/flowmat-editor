@@ -144,6 +144,12 @@ export interface GroupElement extends BaseElement {
   childIds: readonly ElementId[]
 }
 
+/** A grip of an element that a measured point follows, named as `getGrips` names it. */
+export interface DimensionAnchor {
+  elementId: ElementId
+  grip: string
+}
+
 export interface DimensionElement extends BaseElement {
   type: 'dimension'
   /**
@@ -165,6 +171,11 @@ export interface DimensionElement extends BaseElement {
   text?: string
   /** Most decimals of the measured value. */
   precision?: number
+  /**
+   * What the measured points follow when it is edited (`updateAnchoredDimensions`). For `radius`, `from` alone: the
+   * centre of a circle.
+   */
+  anchors?: { from?: DimensionAnchor; to?: DimensionAnchor; vertex?: DimensionAnchor }
   style: DimensionStyle
 }
 

@@ -20,6 +20,7 @@ export interface CreateDimensionElementInput {
   axis?: DimensionElement['axis']
   text?: string
   precision?: number
+  anchors?: DimensionElement['anchors']
   opacity?: number
   parentId?: ElementId | null
   locked?: boolean
@@ -51,6 +52,7 @@ export function createDimensionElement(input: CreateDimensionElementInput): Dime
     offset,
     ...(input.text === undefined ? null : { text: input.text }),
     ...(input.precision === undefined ? null : { precision: input.precision }),
+    ...(input.anchors && Object.values(input.anchors).some(Boolean) ? { anchors: input.anchors } : null),
     style: { ...DEFAULT_DIMENSION_STYLE, ...input.style },
   }
 }

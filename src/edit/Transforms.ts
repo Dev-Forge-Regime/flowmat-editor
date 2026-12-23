@@ -2,6 +2,7 @@ import { unitVector } from '../geometry/Direction'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorElement, ElementBinding } from '../model/EditorElement'
 import { cloneEditorElement } from '../model/EditorElementClone'
+import { relinkAnchors } from '../model/ElementRefs'
 import type { ElementId } from '../model/ElementId'
 
 /** A move, turn, uniform scaling or reflection of the canvas. */
@@ -98,10 +99,8 @@ export function arrayRectangular(
     for (let column = 0; column < columns; column += 1) {
       if (row === 0 && column === 0) continue
       const offset = { x: column * columnSpacing, y: row * rowSpacing }
-      for (const element of elements) {
-        order += 1
-        copies.push(detach(cloneEditorElement(element, nextId(element), order, offset)))
-      }
+      const made = elements.map((element) => detach(cloneEditorElement(element, nextId(element), (order += 1), offset)))
+      copies.push(...relinkAnchors(made, elements))
     }
   }
   return copies
@@ -124,10 +123,10 @@ export function arrayPolar(elements: readonly EditorElement[], array: PolarArray
     const items = rotateItems
       ? turned
       : elements.map((element) => ({ ...element, x: element.x + moved.x - middle.x, y: element.y + moved.y - middle.y }))
-    items.forEach((item, position) => {
-      order += 1
-      copies.push(detach(cloneEditorElement(item, nextId(elements[position]), order, { x: 0, y: 0 })))
-    })
+    const made = items.map((item, position) =>
+      detach(cloneEditorElement(item, nextId(elements[position]), (order += 1), { x: 0, y: 0 })),
+    )
+    copies.push(...relinkAnchors(made, elements))
   }
   return copies
 }

@@ -12,6 +12,7 @@ import { createSymbolBlock } from '../model/Symbols'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
+import type { DimensionElement } from '../model/EditorElement'
 import { createLayer } from '../model/EditorLayer'
 import { toElementId } from '../model/ElementId'
 import { ko } from '../locales/ko'
@@ -1143,5 +1144,53 @@ describe('LEADER', () => {
     click(host.querySelector('.flowmat-drafting-text input[type="checkbox"]')!)
     click(button('Apply')!)
     expect(last(onChange)).toMatchObject({ text: 'new', arrow: 'none' })
+  })
+})
+
+describe('a dimension made on a shape', () => {
+  /** An editor whose host keeps what it is given, as hosts do. */
+  function held(document: EditorDocument) {
+    let latest = document
+    const shown = show({ document })
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    shown.again({ document, onChange })
+    return () => latest
+  }
+  it('follows it when it is moved, and one undo takes both back', () => {
+    const shapes = { ...drawing, elements: [createRectangleElement({ id: toElementId('r'), x: 400, y: 300, width: 100, height: 60 })] }
+    const latest = held(shapes)
+    const dimension = () => latest().elements.find((element) => element.type === 'dimension') as DimensionElement
+    click(button('Linear dimension')!)
+    point(400, 360)
+    point(500, 360)
+    point(450, 390)
+    expect(dimension().anchors).toEqual({ from: { elementId: 'r', grip: 'corner-3' }, to: { elementId: 'r', grip: 'corner-2' } })
+
+    click(button('Select')!)
+    point(450, 300)
+    click(button('Move')!)
+    point(450, 300)
+    point(450, 200)
+    expect(dimension().y + dimension().from.y).toBeCloseTo(260)
+    key('z', { ctrlKey: true })
+    expect(latest().elements[0]).toMatchObject({ y: 300 })
+    expect(dimension().y + dimension().from.y).toBeCloseTo(360)
+  })
+
+  it('is let go when its shape is erased', () => {
+    const shapes = { ...drawing, elements: [createRectangleElement({ id: toElementId('r'), x: 400, y: 300, width: 100, height: 60 })] }
+    const latest = held(shapes)
+    click(button('Linear dimension')!)
+    point(400, 360)
+    point(500, 360)
+    point(450, 390)
+    click(button('Select')!)
+    point(450, 300)
+    key('Delete')
+    expect(latest().elements.map((element) => element.type)).toEqual(['dimension'])
+    expect(latest().elements[0]).not.toHaveProperty('anchors')
   })
 })

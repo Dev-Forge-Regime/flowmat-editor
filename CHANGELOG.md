@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Dimensions follow the shapes their points were snapped to (`dimension.anchors`, `anchorAt`,
+  `updateAnchoredDimensions`, `renameElement`). Documents stay at `schemaVersion` 2.
+- Fix: a `MULTILEADER` note ending in a brace is read as words.
 - New element type `leader` (LEADER, `LE`): a line with an arrow and a note, `createLeaderElement`, `getLeaderGeometry`,
   DXF `LEADER` + `MTEXT` both ways and `MULTILEADER` read in part. A document that holds one, in the drawing or a block,
   is written with `schemaVersion` 3. Code that switches over every element type has to handle it.

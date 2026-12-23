@@ -3,7 +3,7 @@ import { getElementPath } from '../edit/Path'
 import { arcContainsAngle, distanceToArc, getPolylineSegments, type PolylineSegment } from '../geometry/Arc'
 import { crossLines } from '../geometry/Unbounded'
 import type { Vec2 } from '../geometry/Vec2'
-import type { DimensionElement, DimensionStyle, EditorElement } from '../model/EditorElement'
+import type { DimensionAnchor, DimensionElement, DimensionStyle, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
 export interface DimensionToolState {
@@ -12,6 +12,8 @@ export interface DimensionToolState {
   points: readonly Vec2[]
   /** The first line picked for an angle. */
   line: { start: Vec2; end: Vec2; pick: Vec2 } | null
+  /** What each measured point can follow, in the order of `points`. */
+  anchors?: readonly (DimensionAnchor | null)[]
 }
 
 /** What the tool waits for. */
@@ -25,6 +27,8 @@ export interface DimensionToolOptions {
   style?: Partial<DimensionStyle>
   /** How near a line or circle a click has to be, in canvas units. */
   tolerance?: number
+  /** What a measured point clicked now can follow; see `anchorAt`. */
+  anchor?: DimensionAnchor | null
 }
 
 export function startDimension(kind: DimensionElement['kind']): DimensionToolState {
@@ -53,11 +57,12 @@ export function dimensionAt(
 
   switch (getDimensionStep(state)) {
     case 'first-point':
-      return { state: { ...state, points: [point] }, dimension: null }
+      return { state: { ...state, points: [point], anchors: [options.anchor ?? null] }, dimension: null }
     case 'second-point': {
       const [first] = state.points
       if (first.x === point.x && first.y === point.y) return unchanged
-      return { state: { ...state, points: [first, point] }, dimension: null }
+      const anchors = [state.anchors?.[0] ?? null, options.anchor ?? null]
+      return { state: { ...state, points: [first, point], anchors }, dimension: null }
     }
     case 'circle': {
       const found = nearestPiece(elements, point, tolerance, true)
@@ -66,7 +71,9 @@ export function dimensionAt(
       let angle = Math.atan2(point.y - arc.center.y, point.x - arc.center.x)
       if (!arcContainsAngle(arc, angle)) angle = arc.startAngle + arc.sweep / 2
       const to = { x: arc.center.x + arc.radius * Math.cos(angle), y: arc.center.y + arc.radius * Math.sin(angle) }
-      return { state, dimension: createDimensionElement({ ...look(options), kind: 'radius', from: arc.center, to }) }
+      // The centre of a circle is its `move-0` grip; `updateAnchoredDimensions` lets it go where there is no such circle.
+      const anchors = { from: { elementId: found.elementId, grip: 'move-0' } }
+      return { state, dimension: createDimensionElement({ ...look(options), kind: 'radius', from: arc.center, to, anchors }) }
     }
     case 'first-line': {
       const found = nearestPiece(elements, point, tolerance, false)
@@ -106,20 +113,22 @@ export function dimensionPreview(
   }
 
   const [from, to] = points
+  const [start, end] = state.anchors ?? []
+  const anchors = { ...(start ? { from: start } : null), ...(end ? { to: end } : null) }
   if (kind === 'linear') {
     // Pulled above or below the points it measures across; pulled to a side, up and down.
     const beyondX = Math.max(Math.min(from.x, to.x) - pointer.x, pointer.x - Math.max(from.x, to.x))
     const beyondY = Math.max(Math.min(from.y, to.y) - pointer.y, pointer.y - Math.max(from.y, to.y))
     const axis = beyondY >= beyondX ? 'horizontal' : 'vertical'
     const offset = axis === 'horizontal' ? from.y - pointer.y : pointer.x - from.x
-    return createDimensionElement({ ...look(options), kind, axis, from, to, offset })
+    return createDimensionElement({ ...look(options), kind, axis, from, to, offset, anchors })
   }
   const length = Math.hypot(to.x - from.x, to.y - from.y)
   const offset = ((pointer.x - from.x) * (to.y - from.y) - (pointer.y - from.y) * (to.x - from.x)) / length
-  return createDimensionElement({ ...look(options), kind: 'aligned', from, to, offset })
+  return createDimensionElement({ ...look(options), kind: 'aligned', from, to, offset, anchors })
 }
 
-function look({ tolerance: _, ...rest }: DimensionToolOptions) {
+function look({ tolerance: _, anchor: __, ...rest }: DimensionToolOptions) {
   return rest
 }
 
@@ -137,15 +146,15 @@ function nearestPiece(
   point: Vec2,
   tolerance: number,
   wantArc: boolean,
-): PolylineSegment | null {
-  let best: { piece: PolylineSegment; distance: number } | null = null
+): (PolylineSegment & { elementId: ElementId }) | null {
+  let best: { piece: PolylineSegment & { elementId: ElementId }; distance: number } | null = null
   for (const element of elements) {
     const path = element.hidden ? null : getElementPath(element)
     if (!path) continue
     for (const piece of getPolylineSegments(path.points, path.closed)) {
       if (wantArc !== (piece.arc !== null)) continue
       const distance = piece.arc ? distanceToArc(point, piece.arc) : distanceToSegment(point, piece.start, piece.end)
-      if (distance <= tolerance && (!best || distance < best.distance)) best = { piece, distance }
+      if (distance <= tolerance && (!best || distance < best.distance)) best = { piece: { ...piece, elementId: element.id }, distance }
     }
   }
   return best?.piece ?? null

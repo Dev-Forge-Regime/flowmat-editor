@@ -3,7 +3,7 @@ import { createDimensionElement } from '../elements/DimensionElement'
 import { getDimensionLine } from '../geometry/Dimension'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
-import type { DimensionElement, EditorElement } from '../model/EditorElement'
+import type { DimensionAnchor, DimensionElement, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
 /**
@@ -38,6 +38,8 @@ export interface ChainOptions {
    * `baseline`; the other one when the base was picked near it.
    */
   origin?: 'from' | 'to'
+  /** What the new point can follow. */
+  anchor?: DimensionAnchor | null
   /** For `baseline`: how many lines out from the base this one stands; 1 for the first. */
   step?: number
 }
@@ -50,7 +52,7 @@ export function chainDimension(
   base: DimensionElement,
   point: Vec2,
   mode: ChainMode,
-  { id, order, step = 1, origin = mode === 'continue' ? 'to' : 'from' }: ChainOptions,
+  { id, order, step = 1, origin = mode === 'continue' ? 'to' : 'from', anchor }: ChainOptions,
 ): DimensionElement | null {
   // Worked out level, then turned as the base is turned.
   const turn = (at: Vec2, degrees: number) => {
@@ -94,6 +96,12 @@ export function chainDimension(
     byLayer: base.byLayer,
     precision: base.precision,
     style: base.style,
+    // The point gone on from follows what the base's does.
+    anchors: {
+      ...(base.anchors?.[origin] ? { from: base.anchors[origin] } : null),
+      ...(anchor ? { to: anchor } : null),
+      ...(base.anchors?.vertex ? { vertex: base.anchors.vertex } : null),
+    },
   })
   return base.rotation === 0 ? made : (rotateElementsAbout([made], { x: 0, y: 0 }, base.rotation)[0] as DimensionElement)
 }
