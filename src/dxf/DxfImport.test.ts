@@ -224,7 +224,8 @@ describe('dimensions, hatches and splines', () => {
   it('draws splines and part ellipses as polylines, and says so', () => {
     const { document, approximated } = example()
     // ezdxf drew the two-line angle the long way, 270°, though its arc point is inside the 90° one.
-    expect(approximated).toEqual({ SPLINE: 2, 'ELLIPSE (partial)': 1, 'DIMENSION (text differs from the file)': 1 })
+    // The spline with control points is kept as it is; only the one of fit points alone leaves something to us.
+    expect(approximated).toEqual({ SPLINE: 1, 'ELLIPSE (partial)': 1, 'DIMENSION (text differs from the file)': 1 })
     const curves = document.elements.filter((element) => element.type === 'polyline' && element.style.stroke !== 'none')
     expect(curves).toHaveLength(3)
     const [spline, fitted, half] = curves

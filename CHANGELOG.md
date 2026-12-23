@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- SPLINE (`SPL`): `createSplineElement`, `getSpline`. A spline is a `polyline` with a `spline` field, so the document
+  version does not change. DXF `SPLINE` keeps its control points, knots and fit points both ways, and is no longer
+  counted in `approximated` when the file has control points.
+- Fix: the SVG of a drawing of construction lines alone shows them.
 - New element types `point`, `xline` and `ray` (POINT, XLINE, RAY): `createPointElement`, `createConstructionLine`, DXF
   both ways. A document that holds one is written with `schemaVersion` 4. Code that switches over every element type has
   to handle them.

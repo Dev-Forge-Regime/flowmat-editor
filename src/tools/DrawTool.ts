@@ -1,8 +1,9 @@
+import { splinePoints } from '../geometry/Spline'
 import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
 import { createPolygonElement } from '../elements/PolygonElement'
-import { createArcElement, createPolylineElement } from '../elements/PolylineElement'
+import { createArcElement, createPolylineElement, createSplineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createTextElement } from '../elements/TextElement'
 import { arcFromBulge, type PolylineVertex } from '../geometry/Arc'
@@ -14,7 +15,7 @@ import type { LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
-export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text' | 'leader' | 'xline' | 'ray' | 'point'
+export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text' | 'leader' | 'xline' | 'ray' | 'point' | 'spline'
 
 export interface DrawState {
   shape: DrawShape
@@ -41,6 +42,8 @@ export type DrawStep =
   | 'ray-start'
   | 'through-point'
   | 'point-position'
+  | 'fit-first'
+  | 'fit-next'
 
 export interface DrawOptions {
   /** The id and place of the element to make. */
@@ -86,6 +89,8 @@ export function getDrawStep(state: DrawState): DrawStep {
       return first ? (shape === 'xline' ? 'xline-base' : 'ray-start') : 'through-point'
     case 'point':
       return 'point-position'
+    case 'spline':
+      return first ? 'fit-first' : 'fit-next'
   }
 }
 
@@ -111,7 +116,7 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
     return { state, element: createConstructionLine({ ...place(options), type: shape, base: last, through: point }) }
   }
   // A leader goes on until it is ended.
-  if (shape === 'leader' || (shape === 'arc' && points.length === 1)) return more
+  if (shape === 'leader' || shape === 'spline' || (shape === 'arc' && points.length === 1)) return more
 
   const element = build(state, point, options)
   return element ? { state: startDraw(shape), element } : { state, element: null }
@@ -122,6 +127,9 @@ export function drawFinish(state: DrawState, options: DrawOptions, close = false
   const { points } = state
   if (state.shape === 'leader') {
     return { state: startDraw('leader'), element: points.length < 2 ? null : leaderThrough(points, options) }
+  }
+  if (state.shape === 'spline') {
+    return { state: startDraw('spline'), element: splineThrough(points, options, close && points.length > 2) }
   }
   if (state.shape !== 'polyline') return { state: startDraw(state.shape), element: null }
   if (points.length < 2) return { state: startDraw('polyline'), element: null }
@@ -162,6 +170,7 @@ export function drawTyped(
     if (word === 'a' || word === 'l') return { state: { ...state, arcMode: word === 'a' }, element: null }
     if (word === 'c') return state.points.length > 2 || state.points[0].bulge ? drawFinish(state, options, true) : null
   }
+  if (state.shape === 'spline' && word === 'c') return state.points.length > 2 ? drawFinish(state, options, true) : null
   if (step === 'radius') {
     const radius = parseLength(input, units)
     if (radius !== null) {
@@ -185,6 +194,7 @@ export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions
     const next = drawAt(state, cursor, options).state.points
     return next.length < 2 ? null : createPolylineElement({ ...place(options), points: next })
   }
+  if (shape === 'spline') return splineThrough([...points, cursor], options, false)
   if (shape === 'leader') {
     const last = points[points.length - 1]
     const next = last.x === cursor.x && last.y === cursor.y ? points : [...points, cursor]
@@ -198,6 +208,13 @@ export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions
 
 function place({ id, order, layerId, byLayer }: DrawOptions) {
   return { id, order, layerId, byLayer }
+}
+
+/** The curve through the points, or null while they are too few. */
+function splineThrough(points: readonly Vec2[], options: DrawOptions, closed: boolean): EditorElement | null {
+  const fit = points.map(({ x, y }) => ({ x, y }))
+  const spline = { degree: 3, fit }
+  return splinePoints(spline, closed) ? createSplineElement({ ...place(options), closed, spline, style: OUTLINE }) : null
 }
 
 /** A leader without its note yet. */

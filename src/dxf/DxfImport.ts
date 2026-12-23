@@ -1,3 +1,4 @@
+import { createSplineElement } from '../elements/PolylineElement'
 import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
@@ -14,11 +15,11 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import { createBlock, createInsertElement, MAX_BLOCK_DEPTH, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import { createEmptyEditorDocument, type EditorDocument, type LengthUnit } from '../model/EditorDocument'
-import type { ByLayer, EditorElement, StrokeStyle } from '../model/EditorElement'
+import type { SplineDefinition, ByLayer, EditorElement, StrokeStyle } from '../model/EditorElement'
 import { createLayer, type EditorLayer } from '../model/EditorLayer'
 import { createElementId, type ElementId } from '../model/ElementId'
 import { APP_ID } from './DxfModernExport'
-import { sampleSpline, smoothThrough } from './DxfSpline'
+import { interpolateSpline, MOST_SPLINE_POINTS, sampleSpline, splinePoints } from '../geometry/Spline'
 
 export interface DxfImportLimits {
   /** Length of the file's text. */
@@ -385,18 +386,17 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         return polyline(points, (flags & 1) !== 0)
       }
       case 'SPLINE': {
-        const flags = numberOf(entity, 70, 0)
-        const controls = pairs(entity, 10, 20)
-        const sampled =
-          sampleSpline({
-            degree: numberOf(entity, 71, 3),
-            knots: all(entity, 40).map(toNumber),
-            points: controls,
-            weights: all(entity, 41).map(toNumber),
-          }) ?? (controls.length === 0 ? smoothThrough(pairs(entity, 11, 21)) : null)
-        if (!sampled || sampled.length < 2) return skip(type), []
-        approximate(type)
-        return polyline(sampled.map(({ x, y }) => ({ x: x + 0, y: -y + 0 })), (flags & 1) !== 0)
+        const closed = (numberOf(entity, 70, 0) & 1) !== 0
+        const read = (x: number, y: number) => pairs(entity, x, y).map((point) => ({ x: point.x + 0, y: -point.y + 0 }))
+        const controls = read(10, 20)
+        const fit = read(11, 21)
+        const found = readSpline(numberOf(entity, 71, 3), controls, all(entity, 40).map(toNumber), all(entity, 41).map(toNumber), fit, closed)
+        if (!found) return skip(type), []
+        // Control points and knots say the curve exactly; fit points alone leave its ends to us.
+        if (!found.exact) approximate(type)
+        return [
+          createSplineElement({ ...common, id: nextId(), spline: found.spline, closed, style: { ...stroke, fill: 'none' } }),
+        ]
       }
       case 'DIMENSION': {
         const made = readDimension(entity, {
@@ -1037,6 +1037,41 @@ function readMultileader(entity: Entity): { lines: Vec2[][]; text: string; heigh
 }
 
 /**
+ * What a SPLINE's numbers define: its control points and knots where they make a curve, else its fit points. Fit points
+ * that give the same curve as the control points are kept alone, so that it is changed by them again.
+ */
+function readSpline(
+  degree: number,
+  control: Vec2[],
+  knots: number[],
+  weights: number[],
+  fit: Vec2[],
+  closed: boolean,
+): { spline: SplineDefinition; exact: boolean } | null {
+  const usable = (points: Vec2[]) => points.length <= MOST_SPLINE_POINTS
+  if (control.length > 0) {
+    if (!usable(control) || !sampleSpline({ degree, knots, points: control, weights })) return null
+    if (fit.length >= 2 && usable(fit) && weights.length === 0 && sameCurve(interpolateSpline(fit, closed), control, knots)) {
+      return { spline: { degree: 3, fit }, exact: true }
+    }
+    const spline = { degree, control, knots, ...(weights.length ? { weights } : null), ...(fit.length >= 2 && usable(fit) ? { fit } : null) }
+    return { spline, exact: true }
+  }
+  const spline = { degree: 3, fit }
+  return fit.length >= 2 && usable(fit) && splinePoints(spline, closed) ? { spline, exact: false } : null
+}
+
+/** Whether a curve has these control points and knots, to within what a file rounds them to. */
+function sameCurve(curve: { points: readonly Vec2[]; knots: readonly number[] } | null, control: Vec2[], knots: number[]): boolean {
+  if (!curve || curve.points.length !== control.length || curve.knots.length !== knots.length) return false
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-5 * Math.max(1, Math.abs(a))
+  return (
+    curve.points.every((point, index) => near(point.x, control[index].x) && near(point.y, control[index].y)) &&
+    curve.knots.every((knot, index) => near(knot, knots[index]))
+  )
+}
+
+/**
  * A DIMENSION as one of this editor's: linear (turned or not), aligned, radius, diameter and angle. Null for ordinate
  * ones, angles of 180° or more and ones whose points say nothing. The points are in world coordinates.
  */
@@ -1241,7 +1276,7 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
       for (let at = 0; at < count; at += 1) fit.push({ x: need(11), y: need(21) })
       for (const code of [12, 22, 13, 23]) take(code)
     }
-    const sampled = sampleSpline({ degree, knots, points, weights }) ?? smoothThrough(fit)
+    const sampled = sampleSpline({ degree, knots, points, weights }) ?? splinePoints({ degree: 3, fit }, false)
     return sampled ? sampled.slice(0, -1) : null
   }
 

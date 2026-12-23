@@ -174,6 +174,14 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Splines
+
+`SPL` (Spline) takes fit points; Enter finishes and `c` closes. The curve is stored as a `polyline` that draws it, with a
+`spline` field that says what it is (`degree`, `fit` or `control` and `knots`, `weights`), so older readers show the same
+shape and the document version stays. A selected spline has a grip on each defining point; moving, turning, mirroring,
+scaling and stretching keep it a spline, while trimming, breaking or offsetting give a plain polyline. DXF reads and
+writes `SPLINE`; one that has fit points only is counted in `approximated`, since its end tangents are chosen here.
+
 ## Construction lines and points
 
 `XL` (Construction line) takes a base and then a point for each line through it; `RAY` the same for lines that run one
@@ -359,7 +367,7 @@ const { document, skipped } = fromDxf(decodeDxf(bytes)) // throws for a broken o
 ```
 
 Reads ASCII DXF: lines, circles, arcs, full ellipses, polylines, text and MTEXT (one element per line), blocks with
-their inserts and attributes, dimensions (with settings of their own), leaders, hatches, layers and units. Splines, partial
+their inserts and attributes, dimensions (with settings of their own), leaders, splines, hatches, layers and units. Partial
 ellipses and curved hatch edges become straight pieces and a hatch's holes are filled, counted in `approximated`, as is a
 dimension whose number differs from the one the file showed. `skipped` counts what was not read (unevenly scaled inserts,
 ordinate dimensions, broken entities and so on); one broken entity does not stop the rest. Limits default to 30 million characters, 50,000 entities and 16 levels of

@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { addVertex, dragGrip, getGrips, removeVertex, setSegmentBulge } from '../edit/Grips'
+import { stretchElements } from '../edit/Stretch'
+import { mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
+import { trimElement } from '../edit/Trim'
+import { toDxf } from '../dxf/DxfExport'
+import { fromDxf } from '../dxf/DxfImport'
+import { createLineElement } from '../elements/LineElement'
+import { createSplineElement } from '../elements/PolylineElement'
+import { toCanvasPoint } from '../geometry/Placement'
+import { getSpline, interpolateSpline, sampleSpline, splineHandles } from '../geometry/Spline'
+import { resizeElementToBox } from '../geometry/Transform'
+import { findObjectSnap } from '../snapping/ObjectSnap'
+import { findCommand } from '../tools/Commands'
+import { drawAt, drawFinish, drawTyped, startDraw } from '../tools/DrawTool'
+import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
+import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
+import type { EditorElement, PolylineElement } from './EditorElement'
+import { toElementId } from './ElementId'
+
+const id = toElementId
+const fit = [{ x: 0, y: 0 }, { x: 40, y: 30 }, { x: 80, y: -10 }, { x: 120, y: 20 }]
+const open = createSplineElement({ id: id('s'), spline: { degree: 3, fit } })
+const closed = createSplineElement({ id: id('c'), closed: true, spline: { degree: 3, fit } })
+const control = createSplineElement({
+  id: id('k'),
+  spline: { degree: 2, control: [{ x: 0, y: 0 }, { x: 50, y: 80 }, { x: 100, y: 0 }], knots: [0, 0, 0, 1, 1, 1] },
+})
+const holding = (...elements: EditorElement[]): EditorDocument => ({ ...createEmptyEditorDocument(), elements })
+/** The defining points, on the canvas. */
+const handles = (element: EditorElement) =>
+  splineHandles(getSpline(element as PolylineElement)!)
+    .points.map(toCanvasPoint(element))
+    .map(({ x, y }) => [Math.round(x * 1e4) / 1e4 + 0, Math.round(y * 1e4) / 1e4 + 0])
+const through = (element: EditorElement, x: number, y: number) =>
+  (element as PolylineElement).points.map(toCanvasPoint(element)).some((point) => Math.hypot(point.x - x, point.y - y) < 1e-6)
+
+describe('a spline', () => {
+  it('runs through its fit points, smoothly and, closed, all the way round', () => {
+    for (const { x, y } of fit) expect(through(open, x, y) && through(closed, x, y)).toBe(true)
+    expect(open.type).toBe('polyline')
+    const curve = interpolateSpline(fit, true)!
+    const [first, second] = [curve.points[0], curve.points[1]]
+    const [before, last] = curve.points.slice(-2)
+    // The same heading arriving at the start as leaving it.
+    expect(Math.atan2(last.y - before.y, last.x - before.x)).toBeCloseTo(Math.atan2(second.y - first.y, second.x - first.x))
+    expect(sampleSpline(interpolateSpline([{ x: 0, y: 0 }, { x: 10, y: 0 }], false)!)!.every((point) => point.y === 0)).toBe(true)
+    expect(interpolateSpline([{ x: 1, y: 1 }, { x: 1, y: 1 }], false)).toBeNull()
+  })
+
+  it('is saved as a polyline of version 2 with what it is, which is dropped once the points stop following it', () => {
+    const saved = serializeEditorDocument(holding(open, control))
+    expect(JSON.parse(saved).schemaVersion).toBe(2)
+    expect(deserializeEditorDocument(saved).elements).toEqual([open, control])
+    // As after an editor that does not know of splines moved one of the points.
+    const stale = { ...open, points: open.points.map((point, index) => (index === 3 ? { ...point, y: point.y + 5 } : point)) }
+    expect(getSpline(stale)).toBeNull()
+    expect(JSON.parse(serializeEditorDocument(holding(stale))).elements[0]).not.toHaveProperty('spline')
+    const bad = (spline: object) => () =>
+      deserializeEditorDocument(JSON.stringify({ ...JSON.parse(saved), elements: [{ ...control, spline }] }))
+    expect(bad({ degree: 0, fit })).toThrow()
+    expect(bad({ degree: 3 })).toThrow()
+    expect(bad({ degree: 2, control: control.spline!.control, knots: [0, 1] })).toThrow()
+    expect(bad({ ...control.spline, weights: [1, 0, 1] })).toThrow()
+  })
+
+  it('keeps being one when moved, turned, mirrored, scaled and stretched', () => {
+    const moved = rotateElementsAbout([open], { x: 0, y: 0 }, 90)[0]
+    expect(handles(moved)).toEqual(fit.map(({ x, y }) => [-y + 0, x]))
+    expect(handles(mirrorElements([open], { x: 0, y: 0 }, { x: 0, y: 1 })[0])).toEqual(fit.map(({ x, y }) => [-x + 0, y]))
+    expect(handles(scaleElementsAbout([control], { x: 0, y: 0 }, 2)[0])).toEqual([[0, 0], [100, 160], [200, 0]])
+    const wide = resizeElementToBox(open, { x: open.x, y: open.y, width: open.width * 2, height: open.height })
+    expect(getSpline(wide)).not.toBeNull()
+    expect(handles(wide)[3][0] - handles(wide)[0][0]).toBeCloseTo(240)
+    const stretched = stretchElements([open], { x: 110, y: 10, width: 20, height: 20 }, { x: 10, y: 0 })[0]
+    expect(handles(stretched)).toEqual([[0, 0], [40, 30], [80, -10], [130, 20]])
+    expect(through(stretched, 40, 30)).toBe(true)
+  })
+
+  it('is changed by its defining points, and gives up being one only when cut', () => {
+    expect(getGrips(open).map((grip) => grip.id)).toEqual(['vertex-0', 'vertex-1', 'vertex-2', 'vertex-3'])
+    const dragged = dragGrip(open, 'vertex-1', { x: 40, y: 60 }) as PolylineElement
+    expect(handles(dragged)[1]).toEqual([40, 60])
+    expect(through(dragged, 40, 60)).toBe(true)
+    expect(handles(removeVertex(open, 1))).toHaveLength(3)
+    expect(removeVertex(control, 1)).toBe(control)
+    expect(addVertex(open, 0)).toBe(open)
+    expect(setSegmentBulge(open, 0, 1)).toBe(open)
+    const cutter = createLineElement({ id: id('l'), start: { x: 60, y: -100 }, end: { x: 60, y: 100 } })
+    const [left] = trimElement(open, [cutter], { x: 120, y: 20 }, () => id('n'))!
+    expect(getSpline(left as PolylineElement)).toBeNull()
+  })
+
+  it('is snapped to at its ends, not at the points that only draw it', () => {
+    expect(findObjectSnap([open], { x: 1, y: 0 }, { radius: 3 })).toMatchObject({ kind: 'endpoint' })
+    const along = toCanvasPoint(open)(open.points[5])
+    expect(findObjectSnap([open], along, { radius: 0.5, kinds: ['endpoint', 'midpoint'] })).toBeNull()
+  })
+
+  it('goes to DXF as SPLINE and comes back, changed by the same points', () => {
+    const weighted = createSplineElement({ id: id('w'), spline: { ...control.spline!, control: [{ x: 0, y: 200 }, { x: 50, y: 280 }, { x: 100, y: 200 }], weights: [1, 2, 1] } })
+    const { dxf, notes } = toDxf(holding(open, closed, control, weighted))
+    expect(notes).toEqual([])
+    expect(dxf.match(/\r\nSPLINE\r\n/g)).toHaveLength(4)
+    expect(dxf).not.toContain('LWPOLYLINE')
+    const { document, approximated, skipped } = fromDxf(dxf)
+    expect([approximated, skipped]).toEqual([{}, {}])
+    const back = document.elements as PolylineElement[]
+    expect(back.map((element) => element.closed)).toEqual([false, true, false, false])
+    expect(back.map(handles)).toEqual([open, closed, control, weighted].map(handles))
+    expect(Object.keys(back[0].spline!)).toEqual(['degree', 'fit'])
+    expect(back[3].spline!.weights).toEqual([1, 2, 1])
+    expect(toDxf(holding(open), { version: 'R12' }).dxf).toContain('POLYLINE')
+  })
+
+  it('reads fit points alone and says it had to choose its ends', () => {
+    const groups = [0, 'SECTION', 2, 'ENTITIES', 0, 'SPLINE', 70, 8, 71, 3, 11, 0, 21, 0, 11, 10, 21, 10, 11, 20, 21, 0, 0, 'ENDSEC', 0, 'EOF']
+    const { document, approximated } = fromDxf(groups.join('\n'))
+    expect(approximated).toEqual({ SPLINE: 1 })
+    expect(handles(document.elements[0])).toEqual([[0, 0], [10, -10], [20, 0]])
+  })
+
+  it('is drawn with SPLINE, fit point by fit point', () => {
+    const options = { id: id('d') }
+    let state = startDraw('spline')
+    for (const point of fit.slice(0, 3)) state = drawAt(state, point, options).state
+    expect(drawFinish(state, options).element).toMatchObject({ type: 'polyline', closed: false, spline: { degree: 3 } })
+    expect(drawTyped(state, 'c', options)!.element).toMatchObject({ closed: true })
+    expect(drawFinish(drawAt(startDraw('spline'), fit[0], options).state, options).element).toBeNull()
+    expect([findCommand('spl'), findCommand('SPLINE')]).toEqual(['spline', 'spline'])
+  })
+})

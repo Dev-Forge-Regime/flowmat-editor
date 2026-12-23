@@ -105,7 +105,12 @@ describe('construction lines and points', () => {
     // Across the one other thing drawn, with room to spare.
     expect(clipConstruction(xline, { x: -100, y: -100, width: 200, height: 200 })).not.toBeNull()
     expect(clipConstruction({ type: 'ray', points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }, { x: -20, y: -5, width: 10, height: 10 })).toBeNull()
-    expect(toSvgFragment([xline]).bounds).toBeNull()
+    // Alone, the lines are the drawing: the points that give them are inside what is shown.
+    expect(toSvgFragment([xline]).bounds).toEqual({ x: 50, y: 50, width: 10, height: 10 })
+    const level = createConstructionLine({ id: id('h'), type: 'xline', base: { x: 0, y: 50 }, through: { x: 10, y: 50 } })
+    const alone_ = toSvgDocument(holding(level))
+    expect(alone_).toContain('viewBox="-16 34 42 32"')
+    expect(alone_).toContain('x1="-16" y1="0" x2="26" y2="0"')
   })
 
   it('go to DXF as POINT, XLINE and RAY and come back', () => {

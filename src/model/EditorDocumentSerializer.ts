@@ -1,3 +1,4 @@
+import { getSpline, MOST_DEGREE, MOST_SPLINE_POINTS } from '../geometry/Spline'
 import type { Camera } from './Camera'
 import { createCamera } from './Camera'
 import type { EditorDocument, LengthUnit } from './EditorDocument'
@@ -8,7 +9,7 @@ import {
   EDITOR_DOCUMENT_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
-import type { AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
+import type { SplineDefinition, AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
 import { findBlockCycle, type AttributeDefinition, type BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
@@ -146,6 +147,8 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
       ...element,
       id: element.id,
       parentId: element.parentId,
+      // A definition the points no longer follow is not written back.
+      ...(element.type === 'polyline' && element.spline && !getSpline(element) ? { spline: undefined } : null),
       // An insert that is not mirrored says nothing about it.
       ...(element.type === 'insert' && element.mirrored === false ? { mirrored: undefined } : null),
     })) as SerializedEditorElement[],
@@ -314,7 +317,14 @@ function readElement(value: unknown): EditorElement {
       for (const point of points as unknown as Record<string, unknown>[]) {
         if (point.bulge !== undefined) readNumber(point, 'bulge')
       }
-      return { ...base, type, points, closed: readBoolean(record, 'closed'), style: readShapeStyle(record, 'style') }
+      return {
+        ...base,
+        type,
+        points,
+        closed: readBoolean(record, 'closed'),
+        style: readShapeStyle(record, 'style'),
+        ...(record.spline === undefined ? null : { spline: readSpline(record) }),
+      }
     }
     case 'insert': {
       const scale = readNumber(record, 'scale')
@@ -466,6 +476,38 @@ function readAnchors(record: Record<string, unknown>): NonNullable<DimensionElem
     return { [key]: { ...anchor, elementId: toElementId(readString(anchor, 'elementId')), grip: readString(anchor, 'grip') } }
   }
   return { ...anchors, ...read('from'), ...read('to'), ...read('vertex') }
+}
+
+function readSpline(record: Record<string, unknown>): SplineDefinition {
+  const spline = readRecord(record, 'spline')
+  const degree = readNumber(spline, 'degree')
+  if (!Number.isInteger(degree) || degree < 1 || degree > MOST_DEGREE) throw new Error(`Unsupported spline degree: ${degree}`)
+  const points = (key: 'fit' | 'control', least: number) => {
+    if (spline[key] === undefined) return null
+    const found = readPoints(spline, key)
+    if (found.length < least || found.length > MOST_SPLINE_POINTS) throw new Error(`A spline cannot have ${found.length} ${key} points.`)
+    return found
+  }
+  const numbers = (key: 'knots' | 'weights') =>
+    spline[key] === undefined ? null : readArray(spline, key).map((value) => readNumber({ value }, 'value'))
+  const fit = points('fit', 2)
+  const control = points('control', degree + 1)
+  const knots = numbers('knots')
+  const weights = numbers('weights')
+  if (!fit && !control) throw new Error('A spline needs fit or control points.')
+  if (control && (knots?.length !== control.length + degree + 1 || knots.some((knot, index) => index > 0 && knot < knots[index - 1]))) {
+    throw new Error('A spline needs one more knot than its control points and degree, none smaller than the one before.')
+  }
+  if (weights && (weights.length !== control?.length || weights.some((weight) => !(weight > 0)))) {
+    throw new Error('A spline needs a weight above 0 for each control point, or none.')
+  }
+  return {
+    ...spline,
+    degree,
+    ...(fit ? { fit } : null),
+    ...(control ? { control, knots: knots! } : null),
+    ...(weights ? { weights } : null),
+  }
 }
 
 function readDimensionKind(record: Record<string, unknown>): DimensionElement['kind'] {

@@ -1,3 +1,4 @@
+import { getSpline, mapSpline } from '../geometry/Spline'
 import { unitVector } from '../geometry/Direction'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorElement, ElementBinding } from '../model/EditorElement'
@@ -189,6 +190,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
         ...element,
         ...box,
         rotation,
+        ...(element.spline && getSpline(element) ? { spline: mapSpline(element.spline, local) } : null),
         points: element.points.map((point) => {
           const placed = local(point)
           return mirrored && point.bulge ? { ...placed, bulge: -point.bulge } : placed
