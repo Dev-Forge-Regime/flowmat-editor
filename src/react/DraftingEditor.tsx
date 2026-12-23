@@ -69,6 +69,10 @@ const DEFAULT_LABELS = {
   rotate: 'Rotate',
   scale: 'Scale',
   mirror: 'Mirror',
+  matchprop: 'Match properties',
+  align: 'Align',
+  'align-scale-yes': 'Scale to fit',
+  'align-scale-no': 'Do not scale',
   offset: 'Offset',
   trim: 'Trim',
   extend: 'Extend',
@@ -180,7 +184,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -188,7 +192,7 @@ export type DraftingLabels = typeof DEFAULT_LABELS
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
 const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
-  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar',
+  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
 ]
 const CHAIN_TOOLS: Partial<Record<DraftingTool, ChainMode>> = { 'dimension-continue': 'continue', 'dimension-baseline': 'baseline' }
 const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
@@ -213,6 +217,13 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'window-opposite': 'Opposite corner',
   'break-second': 'Second break point (@: at the first)',
   'array-center': 'Centre of the array',
+  'source-object': 'Click the object to copy looks from',
+  'match-object': 'Click what gets them (Enter to finish)',
+  'source-point': 'First point on the selection',
+  'target-point': 'Where it goes',
+  'second-source': 'Second point on the selection (Enter: move only)',
+  'second-target': 'Where the second point goes',
+  'align-scale': 'Scale to fit? [y/N]',
   'insert-at': 'Where to place the block',
   'base-point': 'Base point',
   destination: 'Destination',
@@ -521,7 +532,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units), Number(array.count))
-  const needsSelection = tool === 'array-polar' || tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror'
+  const needsSelection = tool === 'array-polar' || tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror' || tool === 'align'
   /** Clicks choose objects: the select tool, and a command that still has nothing to act on. */
   const selecting = tool === 'select' || (needsSelection && selected.length === 0)
 
@@ -539,7 +550,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     document,
     references,
     command: selecting ? null : command,
-    selection: needsSelection ? selected : [],
+    selection: needsSelection || tool === 'matchprop' ? selected : [],
     ortho,
     onChange: commit,
   })
@@ -711,7 +722,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const underway = () =>
     Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
-    (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center'].includes(modify.step))
+    (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
   /** Runs a command by name, as its button would. */
   function runCommand(name: CommandName) {
@@ -747,6 +758,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Enter or Space with nothing typed: ends what is running, or repeats the last command. */
   function enter() {
+    // ALIGN takes Enter as an answer: move only, or do not scale.
+    if (modify.step === 'second-source' || modify.step === 'align-scale') {
+      modify.submit('')
+      return
+    }
     if (grips.held || draw.state.points.length > 0 || underway()) finish()
     else if (pending && selected.length > 0) act(pending)
     else if (tool !== 'select') choose('select')
@@ -760,6 +776,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (grips.held) return grips.submit(typed)
     if (typed.trim() === '' && draw.step !== 'text') {
       if (commandLine) enter()
+      else if (modify.step === 'second-source' || modify.step === 'align-scale') modify.submit('')
       else finish()
       return true
     }
@@ -1158,6 +1175,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             onSettings={(hatch) => (areaHatch.current = hatch)}
           />
         )}
+        {modify.step === 'align-scale' && (
+          <>
+            <button type="button" onClick={() => modify.submit('y')}>{text['align-scale-yes']}</button>
+            <button type="button" onClick={() => modify.submit('n')}>{text['align-scale-no']}</button>
+          </>
+        )}
         {tool === 'array-polar' && (
           <label>
             {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
@@ -1343,6 +1366,8 @@ function modifyCommand(tool: DraftingTool, distance: number | null, radius: numb
     case 'extend':
     case 'break':
     case 'stretch':
+    case 'matchprop':
+    case 'align':
       return { type: tool }
     case 'offset':
       return distance !== null && distance > 0 ? { type: 'offset', distance } : null

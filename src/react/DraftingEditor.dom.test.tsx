@@ -522,3 +522,43 @@ describe('hatching an area picked inside', () => {
     expect(all('.flowmat-drafting-open-end')).toHaveLength(2)
   })
 })
+
+describe('match properties and align', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const red = createLineElement({ id: toElementId('red'), start: { x: 300, y: 100 }, end: { x: 500, y: 100 }, style: { stroke: '#ff0000' } })
+  const plain = createLineElement({ id: toElementId('plain'), start: { x: 300, y: 200 }, end: { x: 400, y: 200 } })
+  const two: EditorDocument = { ...drawing, elements: [red, plain] }
+
+  it('gives the selected object’s looks to the one clicked', () => {
+    const { onChange } = show({ document: two })
+    point(400, 100)
+    click(button('Match properties')!)
+    expect(said()).toContain('Click what gets them')
+    point(350, 200)
+    expect(last(onChange).elements[1]).toMatchObject({ y: 200, style: { stroke: '#ff0000' } })
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves by one pair of points and Enter', () => {
+    const { onChange } = show({ document: two })
+    point(350, 200)
+    click(button('Align')!)
+    point(300, 200)
+    point(300, 500)
+    key('Enter')
+    expect(last(onChange).elements[1]).toMatchObject({ x: 300, y: 500, width: 100 })
+  })
+
+  it('turns and, if asked, scales to fit by two pairs', () => {
+    const { onChange } = show({ document: two })
+    point(350, 200)
+    click(button('Align')!)
+    for (const [x, y] of [[300, 200], [100, 500], [400, 200], [100, 700]]) point(x, y)
+    expect(said()).toContain('Scale to fit?')
+    expect(onChange).not.toHaveBeenCalled()
+    click(button('Scale to fit')!)
+    const moved = last(onChange).elements[1]
+    // From (100, 500) straight down to (100, 700): turned a quarter and twice as long, about its box's middle.
+    expect([moved.rotation, moved.width, moved.x + moved.width / 2, moved.y + moved.height / 2].map(Math.round)).toEqual([90, 200, 100, 600])
+  })
+})

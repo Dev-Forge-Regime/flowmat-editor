@@ -44,8 +44,12 @@ const POINT_STEPS: ReadonlySet<ModifyStep> = new Set([
   'window-first',
   'window-opposite',
   'array-center',
+  'source-point',
+  'target-point',
+  'second-source',
+  'second-target',
 ])
-const PREVIEWED: ReadonlySet<ModifyStep> = new Set(['destination', 'angle', 'factor', 'mirror-second'])
+const PREVIEWED: ReadonlySet<ModifyStep> = new Set(['destination', 'angle', 'factor', 'mirror-second', 'second-target'])
 
 interface Running {
   key: string

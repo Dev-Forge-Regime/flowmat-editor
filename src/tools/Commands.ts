@@ -5,6 +5,7 @@ export type CommandName =
   | 'break' | 'array' | 'erase' | 'join' | 'hatch'
   | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
   | 'dimension-continue' | 'dimension-baseline'
+  | 'matchprop' | 'align'
   | 'select' | 'measure' | 'undo' | 'redo' | 'zoom-extents' | 'layers' | 'print'
 
 /** Full names and the short ones AutoCAD users know, for the commands there are. */
@@ -39,6 +40,8 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   'dimension-angle': ['dimangular', 'dan'],
   'dimension-continue': ['dimcontinue', 'dco'],
   'dimension-baseline': ['dimbaseline', 'dba'],
+  matchprop: ['matchprop', 'ma', 'painter'],
+  align: ['align', 'al'],
   select: ['select'],
   measure: ['dist', 'di', 'measure'],
   undo: ['undo', 'u'],
