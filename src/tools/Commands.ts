@@ -7,6 +7,7 @@ export type CommandName =
   | 'dimension-continue' | 'dimension-baseline'
   | 'matchprop' | 'align'
   | 'copyclip' | 'cutclip' | 'pasteclip' | 'copybase'
+  | 'selectsimilar' | 'gridsnap'
   | 'select' | 'measure' | 'undo' | 'redo' | 'zoom-extents' | 'layers' | 'print'
 
 /** Full names and the short ones AutoCAD users know, for the commands there are. */
@@ -48,6 +49,8 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   cutclip: ['cutclip'],
   pasteclip: ['pasteclip'],
   copybase: ['copybase'],
+  selectsimilar: ['selectsimilar'],
+  gridsnap: ['snap', 'sn'],
   select: ['select'],
   measure: ['dist', 'di', 'measure'],
   undo: ['undo', 'u'],

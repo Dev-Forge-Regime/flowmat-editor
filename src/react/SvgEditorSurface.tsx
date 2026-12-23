@@ -32,6 +32,8 @@ interface Props {
   handles?: boolean
   /** Leaves out of the page what is well outside the view, for large drawings. */
   cull?: boolean
+  /** How far apart the background grid's lines are, in canvas units. */
+  gridSpacing?: number
   /** Elements not drawn, such as one shown as `previewElement` while it is being changed. */
   omit?: ReadonlySet<ElementId>
   /** Drawn over the elements, in canvas coordinates. */
@@ -121,11 +123,14 @@ export function SvgEditorSurface({
   handles = true,
   cull = false,
   omit,
+  gridSpacing = 32,
   onPointerDown,
   onPointerMove,
   onPointerUp,
 }: Props) {
   const selectedIds = new Set(document.selectedIds)
+  // Named by its spacing, so that two surfaces on a page do not take each other's grid.
+  const gridId = gridSpacing === 32 ? 'flowmat-editor-grid' : `flowmat-editor-grid-${String(gridSpacing).replace('.', '_')}`
   const shownAs = useShownAs()
   const area = shownArea(width, height, shownAs.size)
   // Worked out when the drawing changes, not when only the view does.
@@ -167,15 +172,15 @@ export function SvgEditorSurface({
       onPointerCancel={(event) => onPointerUp?.(toEditorPointerEvent(event))}
     >
       <defs>
-        <pattern id="flowmat-editor-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-          <path d="M 32 0 L 0 0 0 32" fill="none" stroke="var(--flowmat-grid, rgba(17,24,39,0.08))" strokeWidth="1" />
+        <pattern id={gridId} width={gridSpacing} height={gridSpacing} patternUnits="userSpaceOnUse">
+          <path d={`M ${gridSpacing} 0 L 0 0 0 ${gridSpacing}`} fill="none" stroke="var(--flowmat-grid, rgba(17,24,39,0.08))" strokeWidth="1" />
         </pattern>
         <ArrowMarkerDefs />
       </defs>
       <rect {...area} fill="var(--flowmat-background, var(--surface, #ffffff))" />
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
         {/* The shown area and its size around it, for panning. Left out when the lines would crowd. */}
-        {32 * document.camera.zoom >= 4 && <rect {...grid} fill="url(#flowmat-editor-grid)" />}
+        {gridSpacing * document.camera.zoom >= 4 && <rect {...grid} fill={`url(#${gridId})`} />}
         {inView.map((node) => (
           <DrawnElement
             key={node.id}

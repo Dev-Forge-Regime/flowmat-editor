@@ -25,6 +25,7 @@ export interface UseDimensionToolOptions {
   style?: Partial<DimensionStyle>
   layerId?: string | null
   snapPixels?: number
+  gridSize?: number
   pickPixels?: number
 }
 
@@ -36,7 +37,7 @@ interface Running {
 
 /** Places dimensions on an `SvgEditorSurface`: pass it `previewElement`, the pointer handlers and `overlay`. */
 export function useDimensionTool(options: UseDimensionToolOptions) {
-  const { document, kind, onDimension, nextId, style, layerId, snapPixels = 10, pickPixels = 6, references = [] } = options
+  const { document, gridSize, kind, onDimension, nextId, style, layerId, snapPixels = 10, pickPixels = 6, references = [] } = options
   const fresh = (): Running => ({ state: startDimension(kind ?? 'aligned'), cursor: null, snap: null })
   const [stored, setStored] = useState<Running>(fresh)
   // Events can arrive faster than renders, so handlers read the latest state from here.
@@ -64,8 +65,9 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     const step = getDimensionStep(latest.current.state)
     const snapping = step === 'first-point' || step === 'second-point'
     const found = snapping
-      ? resolveDrawingPoint(elements(), pointer, { snapRadius: snapPixels / document.camera.zoom })
-      : { point: pointer, snap: null }
+      ? resolveDrawingPoint(elements(), pointer, { snapRadius: snapPixels / document.camera.zoom, gridSize })
+      : // Where the line stands lands on the grid too; a circle or line picked does not move.
+        step === 'position' ? resolveDrawingPoint([], pointer, { snapRadius: 0, gridSize }) : { point: pointer, snap: null }
     update({ ...latest.current, cursor: found.point, snap: found.snap })
     return found.point
   }
