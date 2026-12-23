@@ -192,7 +192,10 @@ reached with Shift-click or Ctrl+Shift+arrows (only the top left words stay) and
 `splitCell` are the same parts.
 
 DXF writes a table as a block of lines and texts (not `ACAD_TABLE`), noted `table-as-block` (and `table-fill-left-out` for a `fill`, which is not drawn there); where it fits in 16 KB the
-definition goes along as extended data, which this editor does not read yet, so it comes back as that block.
+definition goes along as extended data. Reading it back, the block is first compared with what that definition draws: the
+same, it is the table again; changed by another program, it is read as the block, counted in `approximated` as
+`TABLE (text)`. An `ACAD_TABLE` is read for its sizes, words and merged cells, not its styles (`ACAD_TABLE (styles)`);
+one that cannot be followed is read as the block it names.
 
 ## Splines
 

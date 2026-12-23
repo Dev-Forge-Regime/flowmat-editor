@@ -1,3 +1,5 @@
+import { createTableElement, tableProblem } from '../elements/TableElement'
+import { blockShows, readAcadTable, tableFromXdata } from './DxfTable'
 import { createSplineElement } from '../elements/PolylineElement'
 import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createEllipseElement } from '../elements/EllipseElement'
@@ -520,8 +522,47 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         if (texts.length === 0) skip(`${type} (empty)`)
         return texts
       }
+      case 'ACAD_TABLE': {
+        const read = readAcadTable(entity, (value) => plainMText(value).join('\n'))
+        if (read && !tableProblem(read.columns, read.rows, read.cells)) {
+          // Text is sized as the drawing of the table has it, else by the rows.
+          const shown = blockSources.get((first(entity, 2) ?? '').toUpperCase())?.entities.find((part) => part.type === 'MTEXT' || part.type === 'TEXT')
+          const height = shown ? numberOf(shown, 40, 0) : 0
+          const at = point()
+          const rotation = (-Math.atan2(numberOf(entity, 21, 0), numberOf(entity, 11, 1)) * 180) / Math.PI + 0
+          const made = createTableElement({
+            ...common, id: nextId(), at, rotation, columns: read.columns, rows: read.rows, cells: read.cells,
+            style: { stroke: style.color, color: style.color, fontSize: height > 0 ? height / CAP_HEIGHT : Math.min(...read.rows) / 1.6 },
+          })
+          if (read.left) approximate('ACAD_TABLE (partial)')
+          approximate('ACAD_TABLE (styles)')
+          return [{ ...made, ...placeByPoint({ width: made.width, height: made.height, rotation }, { x: 0, y: 0 }, at) }]
+        }
+        // Else what it shows: the block it names, as an insert.
+        const block = buildBlock(first(entity, 2) ?? '', depth + 1)
+        if (!block) return skip(type), []
+        spend(weights.get(block.id) ?? 1)
+        approximate('ACAD_TABLE (partial)')
+        return [createInsertElement(block, { id: nextId(), at: point(), order, ...(layer ? { layerId: layer.id } : null) }, blocks)]
+      }
       case 'INSERT': {
         const name = first(entity, 2) ?? ''
+        const table = tableFromXdata(
+          entity,
+          { id: createElementId(0, 'dxf'), order, ...(layer ? { layerId: layer.id } : null), at: point(), rotation: -numberOf(entity, 50, 0) + 0 },
+          APP_ID,
+        )
+        if (table) {
+          const unchanged =
+            [41, 42].every((code) => numberOf(entity, code, 1) === 1) && flip === 1 &&
+            blockShows(blockSources.get(name.toUpperCase())?.entities ?? [], table, layers, (written) =>
+              // The only table of a drawing is written as the block of this name.
+              readBlocks(readSections(readGroups(written)).BLOCKS ?? []).get('FLOWMAT_TABLE_1')?.entities ?? [],
+            )
+          if (unchanged) return [{ ...table, id: nextId() }]
+          // Changed by another program: what the file shows now is read, not what the definition said before.
+          approximate('TABLE (text)')
+        }
         const sx = numberOf(entity, 41, 1)
         const sy = numberOf(entity, 42, 1)
         // One size for both axes; their signs say whether it is mirrored or turned.

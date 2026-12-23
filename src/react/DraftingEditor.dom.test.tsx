@@ -1425,3 +1425,23 @@ describe('TABLE', () => {
     expect(field()).toBeNull()
   })
 })
+
+describe('TABLE focus and refusals', () => {
+  it('keeps the focus with the field on a click or Shift-click in the table, and stays put when a row is refused', () => {
+    const made = createTableElement({ id: toElementId('t'), at: { x: 100, y: 100 }, columns: [80, 80], rows: Array(500).fill(1.2), style: { fontSize: 0.5 },
+      cells: [{ row: 0, col: 0, text: 'a' }, { row: 0, col: 1, text: 'b' }] })
+    const big = { ...made, rows: Array(500).fill(20), height: 10000 }
+    show({ document: { ...drawing, elements: [big] } })
+    point(110, 110)
+    point(110, 130)
+    const down = new MouseEvent('pointerdown', { clientX: 190, clientY: 110, button: 0, shiftKey: true, bubbles: true, cancelable: true })
+    act(() => void host.querySelector('svg.flowmat-editor-surface')!.dispatchEvent(down))
+    expect(down.defaultPrevented).toBe(true)
+    const row = () => host.querySelector<HTMLInputElement>('.flowmat-drafting-table input')!.value
+    expect(row()).toBe('2')
+    click(button('Row above')!)
+    expect(said()).toContain('Too much')
+    expect(row()).toBe('2')
+    click(button('Merge cells')!)
+  })
+})

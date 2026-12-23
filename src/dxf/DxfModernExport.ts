@@ -444,8 +444,8 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     note(element.id, 'table-as-block')
     if (hasFill(element)) note(element.id, 'table-fill-left-out')
 
-    const { columns, rows, cells, style } = element
-    const pieces = xdataPieces(JSON.stringify({ columns, rows, cells, style }))
+    const { columns, rows, cells, style, byLayer } = element
+    const pieces = xdataPieces(JSON.stringify({ columns, rows, cells, style, byLayer }))
     if (!pieces) return
     out.pair(1001, APP_ID).pair(1000, 'TABLE')
     for (const piece of pieces) out.pair(1000, piece)
