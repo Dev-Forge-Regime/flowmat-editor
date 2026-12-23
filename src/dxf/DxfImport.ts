@@ -4,7 +4,7 @@ import { createPolylineElement } from '../elements/PolylineElement'
 import { createTextElement } from '../elements/TextElement'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { rotateElementsAbout } from '../edit/Transforms'
-import { formatDimensionValue } from '../geometry/Dimension'
+import { formatDimensionValue, getDimensionGeometry } from '../geometry/Dimension'
 import { crossLines } from '../geometry/Unbounded'
 import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
@@ -28,7 +28,10 @@ export interface DxfImportResult {
   blockBytes: number
   /** What was not read, counted by DXF entity type. */
   skipped: Record<string, number>
-  /** What was read but only nearly: splines and partial ellipses as polylines, hatches without their holes. */
+  /**
+   * What was read but only nearly: curves as straight pieces, hatches without their holes, dimensions that the file wrote
+   * differently.
+   */
   approximated: Record<string, number>
 }
 
@@ -60,6 +63,9 @@ interface DxfBlock {
   base: Vec2
   entities: Entity[]
 }
+
+/** A limit of the whole import; unlike a broken entity, it stops it. */
+class DxfLimitError extends Error {}
 
 /**
  * Reads an ASCII DXF drawing: lines, circles, arcs, full ellipses, polylines, text, blocks and their inserts, layers and
@@ -98,7 +104,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   const spend = (count: number) => {
     budget -= count
     if (budget < 0) {
-      throw new Error(`DXF drawing has more than ${most.entities} entities.`)
+      throw new DxfLimitError(`DXF drawing has more than ${most.entities} entities.`)
     }
   }
   /** How many elements one placing of each block draws, to hold the limit against blocks in blocks. */
@@ -108,7 +114,15 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     const elements: EditorElement[] = []
     for (const entity of entities) {
       spend(1)
-      const made = convertEntity(entity, depth, elements.length + 1)
+      let made: EditorElement[]
+      // One entity that cannot be made sense of does not stop the rest.
+      try {
+        made = convertEntity(entity, depth, elements.length + 1)
+      } catch (error) {
+        if (error instanceof DxfLimitError) throw error
+        skip(`${entity.type} (broken)`)
+        continue
+      }
       for (const element of made) elements.push({ ...element, order: elements.length + 1 })
     }
     return elements
@@ -244,15 +258,33 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         const made = readDimension(entity, {
           ...common,
           id: nextId(),
-          settings: dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!,
+          settings: dimensionSettings(
+            { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity) },
+          ),
           color: style.color,
         })
-        return made ? [made] : (skip(type), [])
+        if (!made) return skip(type), []
+        // The dimension's own block holds what the drawing showed; a number that comes out otherwise is reported.
+        const shown = blockSources
+          .get((first(entity, 2) ?? '').toUpperCase())
+          ?.entities.flatMap((part) =>
+            part.type === 'MTEXT'
+              ? plainMText([...all(part, 3), first(part, 1) ?? ''].join(''))
+              : part.type === 'TEXT'
+                ? [plainText(first(part, 1) ?? '')]
+                : [],
+          )
+          .join(' ')
+        if (shown?.trim() && made.type === 'dimension' && !sameText(shown, getDimensionGeometry(made).text)) {
+          approximate('DIMENSION (text differs from the file)')
+        }
+        return [made]
       }
       case 'HATCH': {
         const hatch = readHatch(entity, style.color)
         if (!hatch || hatch.paths.length === 0) return skip(type), []
-        if (hatch.partial) approximate('HATCH (curved edges left out)')
+        if (hatch.partial) approximate('HATCH (boundaries left out)')
+        if (hatch.curved) approximate('HATCH (curves as straight pieces)')
         if (hatch.paths.length > 1) approximate('HATCH (holes filled)')
         return hatch.paths.map((points) =>
           createPolylineElement({
@@ -605,29 +637,70 @@ function pairs(entity: Entity, x: number, y: number): Vec2[] {
   return points
 }
 
-/** Text sizes of the dimension styles by name; the entry '' is for a dimension that names none that is there. */
-function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[]): Map<string, DimensionSettings> {
+/** The dimension style variables used here: text height, overall scale, length factor and decimal places. */
+interface DimensionStyleValues {
+  txt: number
+  scale: number
+  lfac: number
+  dec?: number
+}
+
+function dimensionSettings({ txt, scale, lfac, dec }: DimensionStyleValues): DimensionSettings {
+  return {
+    height: (txt > 0 ? txt : 2.5) * (scale > 0 ? scale : 1),
+    factor: lfac > 0 ? lfac : 1,
+    ...(dec !== undefined && dec >= 0 ? { precision: Math.min(8, Math.round(dec)) } : null),
+  }
+}
+
+/** The dimension styles by name; the entry '' is for a dimension that names none that is there. */
+function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[]): Map<string, DimensionStyleValues> {
   const variable = (name: string, code: number, fallback: number) => {
     const entry = header.find((item) => item.type === name)
     return entry ? numberOf(entry, code, fallback) : fallback
   }
-  const settings = (height: number, scale: number, factor: number, precision?: number): DimensionSettings => ({
-    height: (height > 0 ? height : 2.5) * (scale > 0 ? scale : 1),
-    factor: factor > 0 ? factor : 1,
-    ...(precision !== undefined && precision >= 0 ? { precision: Math.min(8, Math.round(precision)) } : null),
-  })
-  const styles = new Map<string, DimensionSettings>([
-    ['', settings(variable('$DIMTXT', 40, 2.5), variable('$DIMSCALE', 40, 1), variable('$DIMLFAC', 40, 1))],
+  const styles = new Map<string, DimensionStyleValues>([
+    ['', { txt: variable('$DIMTXT', 40, 2.5), scale: variable('$DIMSCALE', 40, 1), lfac: variable('$DIMLFAC', 40, 1) }],
   ])
   for (const entry of tables) {
     if (entry.type !== 'DIMSTYLE') continue
     const precision = first(entry, 271)
-    styles.set(
-      (first(entry, 2) ?? '').toUpperCase(),
-      settings(numberOf(entry, 140, 2.5), numberOf(entry, 40, 1), numberOf(entry, 144, 1), precision === undefined ? undefined : toNumber(precision)),
-    )
+    styles.set((first(entry, 2) ?? '').toUpperCase(), {
+      txt: numberOf(entry, 140, 2.5),
+      scale: numberOf(entry, 40, 1),
+      lfac: numberOf(entry, 144, 1),
+      ...(precision === undefined ? null : { dec: toNumber(precision) }),
+    })
   }
   return styles
+}
+
+/**
+ * The style variables set on one dimension alone: in its extended data, `DSTYLE` and then pairs of a variable's group
+ * code and its value between braces.
+ */
+function ownDimensionStyle(entity: Entity): Partial<DimensionStyleValues> {
+  const { groups } = entity
+  const start = groups.findIndex((group) => group.code === 1000 && group.value.trim() === 'DSTYLE')
+  const own: Partial<DimensionStyleValues> = {}
+  if (start < 0) return own
+  const names: Record<number, keyof DimensionStyleValues> = { 40: 'scale', 140: 'txt', 144: 'lfac', 271: 'dec' }
+  for (let index = start + 2; groups[index]?.code === 1070 && groups[index + 1]; index += 2) {
+    const name = names[toNumber(groups[index].value)]
+    if (name) own[name] = toNumber(groups[index + 1].value)
+  }
+  return own
+}
+
+/** Whether two dimension texts say the same: the same words and the same numbers, however they are written. */
+function sameText(a: string, b: string): boolean {
+  const plain = (text: string) =>
+    text
+      .replace(/[Ø∅ø]/g, '⌀')
+      .replace(/(\d),(\d)/g, '$1.$2')
+      .replace(/\s+/g, '')
+      .replace(/\d*\.?\d+/g, (number) => String(Number(number)))
+  return plain(a) === plain(b)
 }
 
 /**
@@ -763,8 +836,10 @@ interface ReadHatch {
   paths: PolylineVertex[][]
   fill: string
   pattern?: { pattern: 'lines' | 'cross'; angle: number; spacing: number; color: string }
-  /** Some edges were curves that could not be followed. */
+  /** Some boundaries had edges that could not be followed. */
   partial: boolean
+  /** Some edges were curves made into straight pieces. */
+  curved: boolean
 }
 
 /** A HATCH's boundaries and look. Its group codes repeat, so they are walked in order. */
@@ -784,8 +859,62 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
     return value
   }
 
+  /** An elliptic edge as points from its start, without its end, where the next edge begins. */
+  function ellipseEdge(): PolylineVertex[] {
+    const center = { x: need(10), y: need(20) }
+    const major = { x: need(11), y: need(21) }
+    const ratio = need(40)
+    const start = need(50)
+    const end = need(51)
+    const way = need(73) !== 0 ? 1 : -1
+    const sweep = ((((end - start) % 360) + 360) % 360) || 360
+    // The file gives angles as seen from the centre; an ellipse is run by its parameter.
+    const parameter = (degrees: number) => {
+      const angle = (degrees * Math.PI) / 180
+      return Math.atan2(Math.sin(angle) / ratio, Math.cos(angle))
+    }
+    if (!(ratio > 0)) throw new Error('DXF hatch boundary is broken.')
+    const from = parameter(start)
+    const turn = sweep === 360 ? 2 * Math.PI : (((parameter(start + sweep) - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+    return Array.from({ length: 24 }, (_, step) => {
+      const t = from + (turn * step) / 24
+      const along = Math.cos(t)
+      const across = Math.sin(t) * ratio * way
+      return { x: center.x + major.x * along - major.y * across, y: center.y + major.y * along + major.x * across }
+    })
+  }
+
+  /** A spline edge the same way; null when its numbers make no curve. All its codes are read either way. */
+  function splineEdge(last: boolean): PolylineVertex[] | null {
+    const degree = need(94)
+    need(73)
+    need(74)
+    const knotCount = need(95)
+    const controlCount = need(96)
+    const knots: number[] = []
+    for (let at = 0; at < knotCount; at += 1) knots.push(need(40))
+    const points: Vec2[] = []
+    const weights: number[] = []
+    for (let at = 0; at < controlCount; at += 1) {
+      points.push({ x: need(10), y: need(20) })
+      const weight = take(42)
+      if (weight !== null) weights.push(weight)
+    }
+    for (let weight = take(42); weight !== null; weight = take(42)) weights.push(weight)
+    // From release 2010 an edge counts its fit points with code 97, which the boundary also uses for what follows it.
+    const fit: Vec2[] = []
+    if (groups[index]?.code === 97 && (!last || [11, 12, 13, 97].includes(groups[index + 1]?.code ?? -1))) {
+      const count = need(97)
+      for (let at = 0; at < count; at += 1) fit.push({ x: need(11), y: need(21) })
+      for (const code of [12, 22, 13, 23]) take(code)
+    }
+    const sampled = sampleSpline({ degree, knots, points, weights }) ?? smoothThrough(fit)
+    return sampled ? sampled.slice(0, -1) : null
+  }
+
   const paths: PolylineVertex[][] = []
   let partial = false
+  let curved = false
   for (let path = 0; path < pathCount; path += 1) {
     const flags = need(92)
     const vertices: PolylineVertex[] = []
@@ -823,11 +952,16 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
           })
           const bulge = way * Math.tan((sweep * Math.PI) / 180 / 8)
           vertices.push({ ...on(start), bulge }, { ...on(start + sweep / 2), bulge })
+        } else if (type === 3) {
+          vertices.push(...ellipseEdge())
+          curved = true
+        } else if (type === 4) {
+          const points = splineEdge(edge === count - 1)
+          if (points) vertices.push(...points)
+          else broken = true
+          curved = true
         } else {
-          // Elliptic and spline edges have codes of their own; give the whole path up.
-          broken = true
-          while (index < groups.length && groups[index].code !== 92 && groups[index].code !== 97) index += 1
-          break
+          throw new Error('DXF hatch boundary is broken.')
         }
       }
     }
@@ -839,7 +973,7 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
   }
 
   const solid = numberOf(entity, 70, 0) === 1
-  if (solid) return { paths, partial, fill: color }
+  if (solid) return { paths, partial, curved, fill: color }
 
   // The pattern lines: their angle and how far apart they are.
   const rest = groups.slice(index)
@@ -854,8 +988,8 @@ function readHatch(entity: Entity, color: string): ReadHatch | null {
     offsetX.length && offsetY.length
       ? Math.abs(-Math.sin(radians) * offsetX[0] + Math.cos(radians) * offsetY[0])
       : 3.175 * (scale > 0 ? scale : 1)
-  if (!(spacing > 0)) return { paths, partial, fill: 'none' }
+  if (!(spacing > 0)) return { paths, partial, curved, fill: 'none' }
   const crossed = angles.length > 1 && angles.some((other) => Math.abs((((other - angle) % 180) + 180) % 180 - 90) < 1)
   // Counterclockwise in DXF, clockwise on the canvas.
-  return { paths, partial, fill: 'none', pattern: { pattern: crossed ? 'cross' : 'lines', angle: -angle + 0, spacing, color } }
+  return { paths, partial, curved, fill: 'none', pattern: { pattern: crossed ? 'cross' : 'lines', angle: -angle + 0, spacing, color } }
 }

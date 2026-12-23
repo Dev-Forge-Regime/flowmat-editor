@@ -141,8 +141,8 @@ describe('fromDxf', () => {
     ['AutoCAD Binary DXF\r\n\x1a\0', 'Binary DXF'],
     [dxf({ ENTITIES: [] }).replace(/0\nEOF$/, ''), 'cut short'],
     ['0\nEOF', 'no sections'],
-    [dxf({ ENTITIES: [0, 'LINE', 10, 'abc'] }), 'usable number'],
-    [dxf({ ENTITIES: [0, 'CIRCLE', 40, '1e999'] }), 'usable number'],
+    // In a table there is no one entity to leave out.
+    [dxf({ TABLES: [0, 'LAYER', 2, 'a', 62, '1e999'] }), 'usable number'],
     ['0\nSECTION\n0\nEOF', 'no name'],
     ['', 'cut short'],
   ])('refuses a broken file (%#)', (source, message) => {
@@ -222,7 +222,8 @@ describe('dimensions, hatches and splines', () => {
 
   it('draws splines and part ellipses as polylines, and says so', () => {
     const { document, approximated } = example()
-    expect(approximated).toEqual({ SPLINE: 2, 'ELLIPSE (partial)': 1 })
+    // ezdxf drew the two-line angle the long way, 270°, though its arc point is inside the 90° one.
+    expect(approximated).toEqual({ SPLINE: 2, 'ELLIPSE (partial)': 1, 'DIMENSION (text differs from the file)': 1 })
     const curves = document.elements.filter((element) => element.type === 'polyline' && element.style.stroke !== 'none')
     expect(curves).toHaveLength(3)
     const [spline, fitted, half] = curves
@@ -249,7 +250,89 @@ describe('dimensions, hatches and splines', () => {
     }))
     expect(document.elements).toEqual([])
     expect(skipped).toEqual({ SPLINE: 1, HATCH: 1, DIMENSION: 1 })
-    expect(() => fromDxf(dxf({ ENTITIES: [0, 'HATCH', 91, 1, 92, 2] }))).toThrow('broken')
+  })
+})
+
+describe('hatch edges', () => {
+  // A quadratic spline from (0, 0) to (10, 0) by (5, 5) and a line back, then a triangle: as release 2010 writes it,
+  // where the spline edge counts its fit points with the code that also ends a boundary.
+  const spline = (fit: (string | number)[]) => [
+    0, 'HATCH', 70, 1, 91, 2,
+    92, 1, 93, 2,
+    72, 4, 94, 2, 73, 0, 74, 0, 95, 6, 96, 3, 40, 0, 40, 0, 40, 0, 40, 1, 40, 1, 40, 1, 10, 0, 20, 0, 10, 5, 20, 5, 10, 10, 20, 0, ...fit,
+    72, 1, 10, 10, 20, 0, 11, 0, 21, 0,
+    97, 0,
+    92, 2, 72, 0, 73, 1, 93, 3, 10, 20, 20, 0, 10, 30, 20, 0, 10, 30, 20, 9,
+    97, 0,
+    75, 1,
+  ]
+  const boxes = (elements: readonly EditorElement[]) =>
+    elements.map((element) => [element.x, element.y, element.width, element.height].map(round))
+
+  it.each([[[]], [[97, 0]]])('reads past a spline edge to the next boundary (%#)', (fit) => {
+    const { document, approximated, skipped } = read(dxf({ ENTITIES: spline(fit) }))
+    expect(skipped).toEqual({})
+    expect(approximated).toEqual({ 'HATCH (curves as straight pieces)': 1, 'HATCH (holes filled)': 1 })
+    expect(boxes(document.elements)).toEqual([[0, -2.5, 10, 2.5], [20, -9, 10, 9]])
+  })
+
+  it('reads a spline edge that ends its boundary', () => {
+    const groups = [
+      0, 'HATCH', 70, 1, 91, 1, 92, 1, 93, 2,
+      72, 1, 10, 10, 20, 0, 11, 0, 21, 0,
+      72, 4, 94, 2, 73, 0, 74, 0, 95, 6, 96, 3, 40, 0, 40, 0, 40, 0, 40, 1, 40, 1, 40, 1, 10, 0, 20, 0, 10, 5, 20, 5, 10, 10, 20, 0,
+    ]
+    for (const fit of [[], [97, 0], [97, 2, 11, 0, 21, 0, 11, 10, 21, 0, 12, 1, 22, 1, 13, 1, 23, -1]]) {
+      const { document, skipped } = read(dxf({ ENTITIES: [...groups, ...fit, 97, 0, 75, 1] }))
+      expect(skipped).toEqual({})
+      expect(boxes(document.elements)).toEqual([[0, -2.5, 10, 2.5]])
+    }
+  })
+
+  it('follows elliptic edges, either way round', () => {
+    const half = (way: number) => [
+      0, 'HATCH', 70, 1, 91, 1, 92, 1, 93, 2,
+      72, 3, 10, 50, 20, 0, 11, 10, 21, 0, 40, 0.5, 50, 0, 51, 180, 73, way,
+      72, 1, 10, way ? 40 : 40, 20, 0, 11, 60, 21, 0,
+      97, 0, 75, 1,
+    ]
+    // Counterclockwise it bulges up (canvas y below zero), clockwise down.
+    expect(boxes(read(dxf({ ENTITIES: half(1) })).document.elements)).toEqual([[40, -5, 20, 5]])
+    expect(boxes(read(dxf({ ENTITIES: half(0) })).document.elements)[0].slice(1)).toEqual([0, expect.any(Number), 5])
+  })
+
+  it('leaves a broken entity out and reads the rest', () => {
+    const { document, skipped } = read(dxf({
+      ENTITIES: [0, 'HATCH', 91, 1, 92, 2, 0, 'LINE', 11, 5, 0, 'CIRCLE', 40, '1e999', 0, 'LINE', 11, 7],
+    }))
+    expect(document.elements.map((element) => element.width)).toEqual([5, 7])
+    expect(skipped).toEqual({ 'HATCH (broken)': 1, 'CIRCLE (broken)': 1 })
+  })
+})
+
+describe('a dimension with settings of its own', () => {
+  const dimension = (extra: (string | number)[], block: string) =>
+    read(dxf({
+      TABLES: [0, 'TABLE', 2, 'DIMSTYLE', 0, 'DIMSTYLE', 2, 'S', 40, 2, 140, 2.5, 144, 1, 271, 0, 0, 'ENDTAB'],
+      BLOCKS: [0, 'BLOCK', 2, '*D1', 0, 'MTEXT', 1, block, 0, 'ENDBLK'],
+      ENTITIES: [0, 'DIMENSION', 2, '*D1', 3, 'S', 70, 1, 10, 0, 20, 20, 13, 0, 23, 0, 14, 100, 24, 0, ...extra],
+    }))
+  const own = [
+    1001, 'ACAD', 1000, 'DSTYLE', 1002, '{', 1070, 144, 1040, 0.1, 1070, 271, 1070, 1, 1070, 140, 1040, 5, 1070, 40, 1040, 3, 1002, '}',
+  ]
+
+  it('takes them over its style', () => {
+    const { document, approximated } = dimension(own, '\\A1;10,0')
+    const [element] = document.elements
+    expect(element).toMatchObject({ type: 'dimension', text: '10', precision: 1 })
+    expect(element.type === 'dimension' && element.style.fontSize).toBeCloseTo(15 / 0.72, 6)
+    expect(approximated).toEqual({})
+  })
+
+  it('reports a number that the file wrote otherwise', () => {
+    expect(dimension([], '100').approximated).toEqual({})
+    expect(dimension([], '100 mm').approximated).toEqual({ 'DIMENSION (text differs from the file)': 1 })
+    expect(dimension([], '10').approximated).toEqual({ 'DIMENSION (text differs from the file)': 1 })
   })
 })
 
