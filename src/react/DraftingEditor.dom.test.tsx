@@ -7,12 +7,13 @@ import { createGroupElement } from '../elements/GroupElement'
 import { createTextElement } from '../elements/TextElement'
 import { createLineElement } from '../elements/LineElement'
 import { createLeaderElement } from '../elements/LeaderElement'
+import { createTableElement } from '../elements/TableElement'
 import { createInsertElement } from '../model/Block'
 import { createSymbolBlock } from '../model/Symbols'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
-import type { DimensionElement } from '../model/EditorElement'
+import type { DimensionElement, TableElement } from '../model/EditorElement'
 import { createLayer } from '../model/EditorLayer'
 import { toElementId } from '../model/ElementId'
 import { ko } from '../locales/ko'
@@ -1219,5 +1220,113 @@ describe('XLINE and POINT', () => {
     click(button('Select')!)
     point(450, 450)
     expect(host.querySelector('line.flowmat-editor-selection')).not.toBeNull()
+  })
+})
+
+describe('TABLE', () => {
+  /** An editor whose host keeps what it is given. */
+  function held(props: Partial<DraftingEditorProps> = {}) {
+    let latest = props.document ?? { ...drawing, elements: [] }
+    const onChange = vi.fn((next: EditorDocument) => {
+      latest = next
+      shown.again({ ...props, document: next, onChange })
+    })
+    const shown = show({ ...props, document: latest })
+    shown.again({ ...props, document: latest, onChange })
+    return { onChange, table: () => latest.elements.find((element) => element.type === 'table') as TableElement }
+  }
+  const field = () => host.querySelector<HTMLTextAreaElement>('.flowmat-drafting-table textarea')!
+  const type = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), value)
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const press = (name: string, extra: KeyboardEventInit = {}) =>
+    act(() => void field().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })))
+  const paste = (target: Element, text: string) =>
+    act(() => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { getData: (kind: string) => (kind === 'text/plain' ? text : ''), setData() {} } })
+      target.dispatchEvent(event)
+    })
+  const word = (table: TableElement, row: number, col: number) => table.cells.find((cell) => cell.row === row && cell.col === col)?.text
+  const make = () => {
+    click(button('Table')!)
+    point(100, 100)
+  }
+
+  it('is made where clicked and written cell by cell, one undo step a cell', () => {
+    const { onChange, table } = held()
+    make()
+    expect(table()).toMatchObject({ type: 'table', x: 100, y: 100, width: 336 })
+    type('first')
+    // Nothing changes while typing.
+    expect(onChange).toHaveBeenCalledTimes(1)
+    press('Tab')
+    expect(word(table(), 0, 0)).toBe('first')
+    type('second')
+    press('Enter', { isComposing: true })
+    expect(onChange).toHaveBeenCalledTimes(2)
+    press('Enter')
+    expect(word(table(), 0, 1)).toBe('second')
+    type('below')
+    press('Enter')
+    expect(word(table(), 1, 1)).toBe('below')
+    key('z', { ctrlKey: true })
+    expect(word(table(), 1, 1)).toBeUndefined()
+    expect(word(table(), 0, 1)).toBe('second')
+  })
+
+  it('keeps the field while going from cell to cell, and takes what was typed when a cell is left by a click', () => {
+    const { table } = held()
+    make()
+    const area = field()
+    type('one')
+    press('Tab')
+    expect(field()).toBe(area)
+    type('two')
+    // Another cell clicked in the drawing.
+    point(110, 130)
+    expect(word(table(), 0, 1)).toBe('two')
+    type('three')
+    // Away from the table.
+    point(700, 600)
+    expect(word(table(), 1, 0)).toBe('three')
+  })
+
+  it('takes cells pasted from a spreadsheet, into a table and as a new one', () => {
+    const { table } = held()
+    make()
+    paste(field(), 'a\tb\r\nc\td\r\ne\tf\r\ng\th\r\n')
+    expect(table().rows).toHaveLength(4)
+    expect(word(table(), 3, 1)).toBe('h')
+    key('Delete')
+    expect(table()).toBeUndefined()
+    paste(host.querySelector('.flowmat-drafting')!, 'name\tqty\nP-101\t2\n')
+    expect(said()).toContain('top left corner')
+    point(300, 300)
+    expect([table().columns.length, table().rows.length]).toEqual([2, 2])
+    expect(word(table(), 1, 0)).toBe('P-101')
+    // Copied, it goes out as cells.
+    const copied: Record<string, string> = {}
+    act(() => {
+      const event = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { setData: (kind: string, value: string) => (copied[kind] = value) } })
+      host.querySelector('.flowmat-drafting')!.dispatchEvent(event)
+    })
+    expect(copied['text/plain']).toBe('name\tqty\nP-101\t2')
+  })
+
+  it('is not written in when its layer is locked or the editor is read-only', () => {
+    const made = createTableElement({ id: toElementId('t'), at: { x: 100, y: 100 }, columns: [80], rows: [20], layerId: 'walls' })
+    const locked = { ...drawing, elements: [made], layers: [createLayer({ id: 'walls', name: 'Walls', locked: true })] }
+    held({ document: locked })
+    point(140, 110)
+    expect(field()).toBeNull()
+    act(() => root!.unmount())
+    host.remove()
+    held({ document: { ...drawing, elements: [made] }, readOnly: true })
+    point(140, 110)
+    expect(field()).toBeNull()
   })
 })

@@ -1,9 +1,10 @@
 import { createLineElement } from '../elements/LineElement'
-import { sum } from '../elements/TableElement'
+import { sum, TABLE_LIMITS, tableProblem } from '../elements/TableElement'
 import { createTextElement } from '../elements/TextElement'
 import { placeByPoint } from '../elements/TextLayout'
 import { getTableGeometry, tableCellBox, tableEdges, tableTextHeight } from '../geometry/Table'
-import type { LineElement, TableElement, TextElement } from './EditorElement'
+import type { Vec2 } from '../geometry/Vec2'
+import type { LineElement, TableCell, TableElement, TextElement } from './EditorElement'
 import { toElementId } from './ElementId'
 
 /** The table with every row high enough for the text in it. Rows are only made higher, never lower. */
@@ -66,4 +67,129 @@ export function explodeTable(element: TableElement): (LineElement | TextElement)
     return wrapWidth === undefined ? made : { ...made, wrapWidth, align: anchor === 'middle' ? 'center' : 'right' }
   })
   return [...drawn, ...written]
+}
+
+export interface CellPlace {
+  row: number
+  col: number
+}
+
+/** The cell that stands at a place: one there, or one that spans it. */
+export function tableCellAt(element: Pick<TableElement, 'cells'>, { row, col }: CellPlace): TableCell | undefined {
+  return element.cells.find(
+    (cell) => row >= cell.row && row < cell.row + (cell.rowSpan ?? 1) && col >= cell.col && col < cell.col + (cell.colSpan ?? 1),
+  )
+}
+
+/** The place a point of the table's local coordinates is in, a merged cell's first one; null outside. */
+export function tablePlaceAt(element: Pick<TableElement, 'columns' | 'rows' | 'cells'>, local: Vec2): CellPlace | null {
+  const { x, y } = tableEdges(element)
+  const col = x.findIndex((edge, index) => index > 0 && local.x <= edge) - 1
+  const row = y.findIndex((edge, index) => index > 0 && local.y <= edge) - 1
+  if (local.x < 0 || local.y < 0 || col < 0 || row < 0) return null
+  const cell = tableCellAt(element, { row, col })
+  return cell ? { row: cell.row, col: cell.col } : { row, col }
+}
+
+/** Line breaks as the table holds them. */
+const plain = (text: string) => text.replace(/\r\n?/g, '\n')
+
+/** A cell with nothing to say is left out, unless it spans or is aligned. */
+const worthKeeping = (cell: TableCell) => cell.text !== '' || (cell.rowSpan ?? 1) > 1 || (cell.colSpan ?? 1) > 1 || cell.align !== undefined
+
+/**
+ * The table with new text in the cell at a place, its rows made higher where the text needs it. The table itself when
+ * nothing changes; null when the text is longer than a cell may hold.
+ */
+export function setCellText(element: TableElement, place: CellPlace, value: string): TableElement | null {
+  const text = plain(value)
+  if (text.length > TABLE_LIMITS.text) return null
+  const found = tableCellAt(element, place)
+  if ((found?.text ?? '') === text) return element
+  const next: TableCell = found ? { ...found, text } : { ...place, text }
+  const cells = element.cells.filter((cell) => cell !== found)
+  if (worthKeeping(next)) cells.push(next)
+  return fitTableRows({ ...element, cells })
+}
+
+/**
+ * Text as a spreadsheet copies it: cells parted by tabs, rows by line breaks, and a cell that holds either of them, or
+ * starts with a quote, between quotes with its own quotes doubled.
+ */
+export function parseCellText(source: string): string[][] {
+  const text = plain(source)
+  const rows: string[][] = [[]]
+  let at = 0
+  while (at <= text.length) {
+    let value = ''
+    if (text[at] === '"') {
+      let end = at + 1
+      for (; end < text.length; end += 1) {
+        if (text[end] !== '"') value += text[end]
+        else if (text[end + 1] === '"') value += text[(end += 1)]
+        else break
+      }
+      // A quote that never closes, or goes on after closing, is a letter like any other.
+      if (end < text.length && (end + 1 === text.length || text[end + 1] === '\t' || text[end + 1] === '\n')) at = end + 1
+      else value = ''
+    }
+    let end = at
+    while (end < text.length && text[end] !== '\t' && text[end] !== '\n') end += 1
+    rows[rows.length - 1].push(value + text.slice(at, end))
+    if (text[end] === '\n' && end + 1 < text.length) rows.push([])
+    else if (text[end] !== '\t') break
+    at = end + 1
+  }
+  return rows
+}
+
+/** A table's cells as text a spreadsheet pastes into the same places; a merged cell's text stands at its first one. */
+export function tableText(element: Pick<TableElement, 'columns' | 'rows' | 'cells'>): string {
+  const grid = element.rows.map(() => element.columns.map(() => ''))
+  for (const { row, col, text } of element.cells) {
+    grid[row][col] = /[\t\n]|^"/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  }
+  return grid.map((row) => row.join('\t')).join('\n')
+}
+
+/**
+ * The table with a block of cells put in from a place on, grown by rows and columns like its last where the block runs
+ * past it. Null, and nothing is cut short, when that would pass a limit, or would put words under a merged cell.
+ */
+export function pasteCells(element: TableElement, place: CellPlace, block: readonly (readonly string[])[]): TableElement | null {
+  const wide = Math.max(1, ...block.map((row) => row.length))
+  const grown = (sizes: readonly number[], count: number) =>
+    count <= sizes.length ? [...sizes] : [...sizes, ...Array<number>(count - sizes.length).fill(sizes[sizes.length - 1])]
+  const rowCount = place.row + block.length
+  const colCount = place.col + wide
+  if (rowCount > TABLE_LIMITS.rows || colCount > TABLE_LIMITS.columns) return null
+  const rows = grown(element.rows, rowCount)
+  const columns = grown(element.columns, colCount)
+
+  // Which cell speaks for each place.
+  const owners = new Map<number, TableCell>()
+  for (const cell of element.cells) {
+    for (let r = cell.row; r < cell.row + (cell.rowSpan ?? 1); r += 1) {
+      for (let c = cell.col; c < cell.col + (cell.colSpan ?? 1); c += 1) owners.set(r * columns.length + c, cell)
+    }
+  }
+  const cells = new Set(element.cells)
+  for (const [down, values] of block.entries()) {
+    for (let across = 0; across < wide; across += 1) {
+      const row = place.row + down
+      const col = place.col + across
+      const text = plain(values[across] ?? '')
+      if (text.length > TABLE_LIMITS.text) return null
+      const owner = owners.get(row * columns.length + col)
+      if (owner && (owner.row !== row || owner.col !== col)) {
+        if (text !== '') return null
+        continue
+      }
+      if (owner) cells.delete(owner)
+      const next: TableCell = owner ? { ...owner, text } : { row, col, text }
+      if (worthKeeping(next)) cells.add(next)
+    }
+  }
+  const made = { ...element, rows, columns, cells: [...cells], width: sum(columns), height: sum(rows) }
+  return tableProblem(columns, rows, made.cells) ? null : fitTableRows(made)
 }

@@ -1,3 +1,10 @@
+import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
+import type { TableElement } from '../model/EditorElement'
+import { parseCellText, pasteCells, setCellText, tableCellAt, tablePlaceAt, tableText } from '../model/Table'
+import { tableCellBox } from '../geometry/Table'
+import { toCanvasPoint } from '../geometry/Placement'
+import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
+import { TableFields } from './TableFields'
 import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
@@ -112,6 +119,13 @@ const DEFAULT_LABELS = {
   ray: 'Ray',
   point: 'Point',
   spline: 'Spline',
+  table: 'Table',
+  'table-rows': 'Rows',
+  'table-columns': 'Columns',
+  'table-row': 'Row',
+  'table-column': 'Column',
+  'table-cell': 'Cell text',
+  'table-too-large': 'Too much for a table, or words would fall under a merged cell; nothing was changed',
   'leader-note': 'Note',
   'leader-arrow': 'Arrow',
   'leader-text-size': 'Leader text size',
@@ -230,13 +244,13 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'xline', 'ray', 'point', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
 ]
@@ -248,7 +262,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -265,6 +279,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'point-position': 'Where the point goes (Escape to finish)',
   'fit-first': 'First point of the spline',
   'fit-next': 'Next point (c: close, Enter: finish)',
+  'table-place': 'Where the table’s top left corner goes (Escape drops it)',
   'leader-words': 'Type the note; Ctrl+Enter takes it (empty: none), Escape drops the leader',
   text: 'Type the text and press Enter',
   select: 'Click an object to act on',
@@ -476,7 +491,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     definition: Pick<AttributeDefinition, 'tag' | 'prompt' | 'default' | 'visible'>
   } | null>(null)
   /** What was copied here, for where the system's clipboard cannot be used; and whether it could be. */
-  const clipboard = useRef({ text: '', shared: false })
+  const clipboard = useRef<{ text: string; shared: boolean; cells?: string }>({ text: '', shared: false })
   /** A copy being placed, following the pointer. */
   const [pasting, setPasting] = useState<{ content: ClipboardContent; cursor: Vec2 | null } | null>(null)
   /** COPYBASE: waiting for the point the copy is to be placed by. */
@@ -668,7 +683,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       layer === null
         ? element
         : { ...element, layerId: layer, byLayer: { color: true, lineType: true, lineWeight: true } }
-    commit({ ...insertElement(doc, placed), nextElementSeq: sequence + 1 })
+    const renamed = commit({ ...insertElement(doc, placed), nextElementSeq: sequence + 1 })
+    return renamed(placed.id)
   }
 
   const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units), Number(array.count))
@@ -723,6 +739,58 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       return next.text === element.text && next.arrow === element.arrow ? element : next
     })
     if (elements.some((element, index) => element !== doc.elements[index])) commit({ ...doc, elements })
+  }
+
+  const [tableSize, setTableSize] = useState({ rows: '3', columns: '3' })
+  /** Cells pasted with no table to take them, waiting for the place of a new one. */
+  const [pastedCells, setPastedCells] = useState<string[][] | null>(null)
+  /** The cell of the chosen table that is being written in. */
+  const [cell, setCell] = useState<{ id: ElementId; row: number; col: number; focus: boolean } | null>(null)
+
+  /** A table of so many rows and columns with its top left corner at a point, lettered as dimensions are. */
+  function newTable(at: Vec2, rows: number, columns: number, id: ElementId) {
+    const typed = parseLength(textSize, history.current.current.units)
+    const fontSize = paperFontSize(history.current.current) ?? (typed !== null && typed > 0 ? typed : 14)
+    const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
+    return createTableElement({
+      id, at, order,
+      columns: Array<number>(columns).fill(fontSize * 8),
+      rows: Array<number>(rows).fill(fontSize * 1.6),
+      style: { fontSize },
+    })
+  }
+
+  function placeTable(at: Vec2) {
+    const rows = pastedCells?.length ?? Math.round(Number(tableSize.rows))
+    const columns = pastedCells ? Math.max(1, ...pastedCells.map((row) => row.length)) : Math.round(Number(tableSize.columns))
+    const fits = rows >= 1 && columns >= 1 && rows <= TABLE_LIMITS.rows && columns <= TABLE_LIMITS.columns && rows * columns <= TABLE_LIMITS.cells
+    const { id, sequence } = newId('shape')
+    const empty = fits ? newTable(at, rows, columns, id) : null
+    const made = empty && pastedCells ? pasteCells(empty, { row: 0, col: 0 }, pastedCells) : empty
+    if (!made) {
+      setNotice(text['table-too-large'])
+      return
+    }
+    const added = addElement(made, sequence)
+    choose('select')
+    setSelection([added])
+    if (!pastedCells) setCell({ id: added, row: 0, col: 0, focus: true })
+  }
+
+  /** Changes a table that is there; false, with a word why, when the change cannot be made. */
+  function changeTable(id: ElementId, change: (table: TableElement) => TableElement | null): boolean {
+    const doc = history.current.current
+    const table = pickable().find((element) => element.id === id)
+    const own = doc.elements.find((element) => element.id === id)
+    // A locked table, or one on a locked layer, is left alone.
+    if (readOnly || !table || own?.type !== 'table') return false
+    const next = change(own)
+    if (!next) {
+      setNotice(text['table-too-large'])
+      return false
+    }
+    if (next !== own) commit({ ...doc, elements: doc.elements.map((element) => (element.id === id ? next : element)) })
+    return true
   }
 
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
@@ -825,14 +893,33 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   /** Puts a copy on the system's clipboard too, where that is allowed. */
   function share(text: string | null) {
     if (text === null) return
-    void window.navigator.clipboard?.writeText(text).then(
+    const sent = asCells() ?? text
+    clipboard.current.cells = sent === text ? undefined : sent
+    void window.navigator.clipboard?.writeText(sent).then(
       () => (clipboard.current.shared = clipboard.current.text === text),
       () => {},
     )
   }
 
+  /** The one chosen table's cells as text, or null when what is chosen is something else. */
+  function asCells(): string | null {
+    const chosen = history.current.current.elements.filter((element) => selected.includes(element.id))
+    return chosen.length === 1 && chosen[0].type === 'table' ? tableText(chosen[0]) : null
+  }
+
   /** Starts placing what a clipboard held: the system's, else what was copied here if that never reached the system. */
-  function startPaste(systemText: string) {
+  function startPaste(found: string) {
+    // What went out as a table's cells comes back as the table.
+    const systemText = clipboard.current.cells !== undefined && found === clipboard.current.cells ? clipboard.current.text : found
+    if (!readClipboard(systemText) && systemText.includes('\t') && !readOnly) {
+      const cells = parseCellText(systemText)
+      if (cellPlace && editedTable) changeTable(editedTable.id, (table) => pasteCells(table, cellPlace, cells))
+      else {
+        choose('table')
+        setPastedCells(cells)
+      }
+      return
+    }
     const content =
       readClipboard(systemText) ?? (clipboard.current.shared && systemText !== '' ? null : readClipboard(clipboard.current.text))
     if (!content) {
@@ -886,15 +973,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     const made = copy(cut)
     if (made === null) return
     event.preventDefault()
-    event.clipboardData.setData('text/plain', made)
+    const cells = asCells()
+    event.clipboardData.setData('text/plain', cells ?? made)
+    clipboard.current.cells = cells ?? undefined
     clipboard.current.shared = true
   }
 
   function pasted(event: ClipboardEvent) {
     if (event.defaultPrevented || readOnly || !clipboardForDrawing(event)) return
     const found = event.clipboardData.getData('text/plain')
-    // Other text pasted into the input line, such as a point, is the line's.
-    if (event.target instanceof HTMLInputElement && !readClipboard(found)) return
+    // Other text pasted into the input line, such as a point, is the line's; cells of a spreadsheet are a table's.
+    if (event.target instanceof HTMLInputElement && !readClipboard(found) && !found.includes('\t') && found !== clipboard.current.cells) return
     event.preventDefault()
     startPaste(found)
   }
@@ -986,6 +1075,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setTextBox(null)
     setDefining(null)
     setPasting(null)
+    setPastedCells(null)
     setBasePick(false)
     // A polyline being drawn is kept.
     draw.finish()
@@ -1049,7 +1139,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    textBox !== null || leader !== null || defining !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || pastedCells !== null || leader !== null || defining !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -1141,6 +1231,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       if (at) placeDefinition(at)
       return at !== null
     }
+    if (tool === 'table') {
+      const at = parsePointInput(typed, { units: document.units })
+      if (at) {
+        placeTable(at)
+        return true
+      }
+    }
     const corner = tool === 'mtext' ? parsePointInput(typed, { from: textBox?.from, units: document.units }) : null
     if (corner) textCorner(corner)
     const taken = corner !== null ? true : tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
@@ -1156,6 +1253,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (grips.cancel()) return
     setTextBox(null)
     setLeader(null)
+    setPastedCells(null)
     if (pasting || basePick) {
       setPasting(null)
       setBasePick(false)
@@ -1225,6 +1323,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       placeDefinition(snapped(event.point))
       return
     }
+    if (tool === 'table') {
+      placeTable(snapped(event.point))
+      return
+    }
     if (tool === 'mtext') {
       textCorner(snapped(event.point))
       return
@@ -1243,6 +1345,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       return
     }
     if (tool === 'select' && grips.onPointerDown(event)) return
+    // A click on the chosen table picks the cell to write in.
+    if (tool === 'select' && !event.originalEvent.shiftKey && editedTable) {
+      const place = tablePlaceAt(editedTable, toLocalPoint(editedTable, event.point))
+      if (place && pickElement(document, event.point, 6 / document.camera.zoom)?.id === editedTable.id) {
+        setCell({ id: editedTable.id, ...place, focus: true })
+        return
+      }
+    }
     if (selecting) {
       const hit = pickElement(document, event.point, 6 / document.camera.zoom)
       if (!hit) {
@@ -1412,7 +1522,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : leader ? 'leader-words' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : leader ? 'leader-words' : tool === 'table' ? 'table-place' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? (chain.picking ? 'select-dimension' : 'next-measure') : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = leader ?? (chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement)
@@ -1427,6 +1537,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
   const only = selected.length === 1 ? document.elements.find((element) => element.id === selected[0]) : undefined
   const selectedInsert = only?.type === 'insert' ? only : undefined
+  // The one table chosen, if it may be written in.
+  const editedTable =
+    !readOnly && tool === 'select' && only?.type === 'table' && pickable().some((element) => element.id === only.id) ? only : null
+  const cellPlace = editedTable && cell?.id === editedTable.id && cell.row < editedTable.rows.length && cell.col < editedTable.columns.length ? cell : null
   const chosenElements = selected.length > 0 ? pickable().filter((element) => selected.includes(element.id)) : []
   const hatchable = chosenElements.filter(canHatch)
   const sizedDimension =
@@ -1679,6 +1793,29 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             }}
           />
         )}
+        {tool === 'table' && (
+          <>
+            {(['rows', 'columns'] as const).map((field) => (
+              <label key={field}>
+                {text[`table-${field}`]}{' '}
+                <input size={3} value={tableSize[field]} onChange={(event) => setTableSize({ ...tableSize, [field]: event.target.value })} />
+              </label>
+            ))}
+          </>
+        )}
+        {editedTable && (
+          <TableFields
+            key={editedTable.id}
+            element={editedTable}
+            place={cellPlace ?? { row: 0, col: 0 }}
+            autoFocus={cellPlace?.focus}
+            labels={text}
+            onText={(at, value) => changeTable(editedTable.id, (table) => setCellText(table, at, value))}
+            onPlace={(at) => setCell({ id: editedTable.id, ...at, focus: true })}
+            onPaste={(at, pasted) => changeTable(editedTable.id, (table) => pasteCells(table, at, parseCellText(pasted)))}
+            onDone={() => toInput()}
+          />
+        )}
         {!readOnly && leader && (
           <LeaderFields
             value={{ text: '', arrow: true }}
@@ -1894,6 +2031,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               pointerEvents="none"
             />
           ))}
+          {editedTable && cellPlace && (
+            <g transform={getElementSvgTransform(editedTable)}>
+              <rect {...tableCellBox(editedTable, tableCellAt(editedTable, cellPlace) ?? cellPlace)} className="flowmat-editor-selection" />
+            </g>
+          )}
           {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>
@@ -1919,6 +2061,18 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 function withNote(element: LeaderElement, { text, arrow }: LeaderValues): LeaderElement {
   const { text: _, arrow: __, ...rest } = element
   return { ...rest, ...(text.trim() === '' ? null : { text }), ...(arrow ? null : { arrow: 'none' as const }) }
+}
+
+/** A point of the canvas in an element's own coordinates. */
+function toLocalPoint(element: TableElement, point: Vec2): Vec2 {
+  const center = toCanvasPoint(element)({ x: element.width / 2, y: element.height / 2 })
+  const radians = (-element.rotation * Math.PI) / 180
+  const x = point.x - center.x
+  const y = point.y - center.y
+  return {
+    x: element.width / 2 + x * Math.cos(radians) - y * Math.sin(radians),
+    y: element.height / 2 + x * Math.sin(radians) + y * Math.cos(radians),
+  }
 }
 
 function boxBetween(from: Vec2, to: Vec2): Box2 {
