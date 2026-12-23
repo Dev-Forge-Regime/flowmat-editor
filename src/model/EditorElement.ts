@@ -2,7 +2,7 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'dashdot'
 
@@ -176,6 +176,18 @@ export interface PolylineElement extends BaseElement {
   style: ShapeStyle
 }
 
+/** A line from an arrow's tip to a note. Its lettering and line are styled as a dimension's. */
+export interface LeaderElement extends BaseElement {
+  type: 'leader'
+  /** The first is the arrow's tip. */
+  points: readonly Vec2[]
+  /** `\n` starts a new line. */
+  text?: string
+  /** At the first point; an arrow when left out. */
+  arrow?: 'arrow' | 'none'
+  style: DimensionStyle
+}
+
 /** A placed block. `x`, `y`, `width` and `height` are the box of the block at this scale. */
 export interface InsertElement extends BaseElement {
   type: 'insert'
@@ -202,6 +214,7 @@ export type EditorElement =
   | DimensionElement
   | PolylineElement
   | InsertElement
+  | LeaderElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',

@@ -75,7 +75,7 @@ export function getDimensionGeometry(element: DimensionShape): DimensionGeometry
 }
 
 /** An arrowhead with its tip at `tip`, its back towards `back`. */
-function arrowhead(tip: Vec2, back: Vec2, size: number): Vec2[] {
+export function arrowhead(tip: Vec2, back: Vec2, size: number): Vec2[] {
   const base = { x: tip.x + back.x * size * 0.7, y: tip.y + back.y * size * 0.7 }
   const side = { x: -back.y * size * 0.18, y: back.x * size * 0.18 }
   return [tip, { x: base.x + side.x, y: base.y + side.y }, { x: base.x - side.x, y: base.y - side.y }]

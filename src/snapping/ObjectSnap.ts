@@ -190,6 +190,8 @@ function getOutline(element: EditorElement): { points: readonly PolylineVertex[]
       return { points: element.points, closed: element.closed, corners: true }
     case 'line':
       return { points: [element.start, element.end], closed: false, corners: true }
+    case 'leader':
+      return { points: element.points, closed: false, corners: true }
     case 'freehand':
       return { points: element.points, closed: false, corners: false }
     default:

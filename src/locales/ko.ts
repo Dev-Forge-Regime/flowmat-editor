@@ -9,7 +9,8 @@ import type { SymbolName } from '../model/Symbols'
 
 const labels: DraftingLabels = {
   select: '선택', measure: '거리 재기', line: '선', polyline: '폴리라인', arc: '호', circle: '원', polygon: '다각형',
-  rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', 'text-lines': '내용', 'text-width': '폭', 'line-spacing': '줄 간격',
+  rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
+  'leader-paper-text': '종이의 지시선 문자 (mm)', 'text-lines': '내용', 'text-width': '폭', 'line-spacing': '줄 간격',
   'align-text': '맞춤', 'align-left': '왼쪽', 'align-center': '가운데', 'align-right': '오른쪽', 'apply-text': '적용',
   move: '이동', copy: '복사', rotate: '회전', scale: '축척', mirror: '대칭', matchprop: '특성 일치',
   'select-similar': '유사 선택', 'grid-snap': '격자 맞춤', 'grid-spacing': '격자 간격', 'clip-cut': '잘라내기',
@@ -71,7 +72,8 @@ const prompts: Record<DraftingPromptStep, string> = {
   'source-object': '특성을 가져올 대상 누르기', 'match-object': '특성을 줄 대상 누르기 (Enter: 끝)',
   'source-point': '선택한 것의 첫 점', 'target-point': '첫 점을 옮길 곳', 'second-source': '선택한 것의 둘째 점 (Enter: 이동만)',
   'second-target': '둘째 점을 맞출 곳', 'align-scale': '크기도 맞춤? [y/N]', 'text-corner': '문자 상자의 첫 구석',
-  'text-across': '반대쪽 구석: 줄의 폭', 'text-words': '내용 입력 (Ctrl+Enter: 넣기, Esc: 취소)', 'copy-base': '복사의 기준점 (Esc: 취소)',
+  'text-across': '반대쪽 구석: 줄의 폭', 'arrow-tip': '화살표가 가리킬 점', 'leader-next': '다음 점 (Enter: 글 쓰기)',
+  'leader-words': '지시선 글 입력 (Ctrl+Enter: 넣기, 비우면 글 없음, Esc: 지시선 취소)', 'text-words': '내용 입력 (Ctrl+Enter: 넣기, Esc: 취소)', 'copy-base': '복사의 기준점 (Esc: 취소)',
   'paste-point': '붙여 넣을 곳 (Esc: 취소)', 'attribute-point': '속성 글이 시작할 곳 (Esc: 취소)',
   'pick-inside': '해치할 영역의 안쪽 누르기 (Enter: 끝)', 'next-measure': '다음에 잴 점 (Enter: 다른 기준 선택)',
   'select-dimension': '이어 갈 치수 누르기 (Enter: 끝)', grip: '끌거나 눌러 놓기, 또는 점 입력 (Esc: 취소)',

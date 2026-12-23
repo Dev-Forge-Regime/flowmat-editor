@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New element type `leader` (LEADER, `LE`): a line with an arrow and a note, `createLeaderElement`, `getLeaderGeometry`,
+  DXF `LEADER` + `MTEXT` both ways and `MULTILEADER` read in part. A document that holds one, in the drawing or a block,
+  is written with `schemaVersion` 3. Code that switches over every element type has to handle it.
 - Documents may carry `units`, `drawingScale` and `layers`; elements may carry `layerId` and `byLayer`
   (`createLayer`, `addLayer`, `updateLayer`, `removeLayer`, `setElementLayer`, `getElementLayer`).
 - Reading a document keeps unknown fields, and writing puts them back.

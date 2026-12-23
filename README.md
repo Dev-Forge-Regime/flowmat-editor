@@ -33,7 +33,8 @@ organization's former name. They stay there for old builds; new versions go only
 A document may carry `units` (`mm`, `cm`, `m`, `in`, `ft`), a `drawingScale` (the n of 1:n) and `layers`; elements may
 carry `layerId` and `byLayer`. All are optional. A document that uses any of them, or a dimension, is written with `schemaVersion` 2
 (`requiredSchemaVersion`); versions up to 0.2.0 refuse it rather than save over it without that content. Other documents
-stay at 1. A newer version than this one knows is refused. Reading a document keeps the fields this
+stay at 1. A document with a `leader`, in the drawing or in a block, is written with `schemaVersion` 3. A newer version
+than this one knows is refused. Reading a document keeps the fields this
 version does not know, and writing puts them back. The renderers and the SVG export follow layers: a hidden layer is not
 drawn, and `byLayer` takes the colour, line type or line width (mm) from the layer. For hit testing, box selection and
 connection points, pass them `applyLayers(document.elements, document.layers)`; `locked` in that list includes the
@@ -187,12 +188,12 @@ With nothing closed selected, `H` or the Hatch area button takes a point inside 
 round, not only one closed shape. The smallest outline round the point becomes a closed polyline with the hatching and no
 line of its own; it is a copy and does not follow what it was found from. Where the outline is open the loose ends nearby
 are circled. Things standing inside are hatched over, with a notice. Ellipses and freehand lines are followed as straight
-pieces; text and dimensions bound nothing. `findBoundary` does the finding.
+pieces; text, dimensions and leaders bound nothing. `findBoundary` does the finding.
 
 ## Match properties and align
 
 MATCHPROP (`MA`) takes the selected object, or the first one clicked, and gives its looks to each one clicked after:
-layer, colour, line type and width, opacity, between closed shapes the fill and hatching, between texts or dimensions the
+layer, colour, line type and width, opacity, between closed shapes the fill and hatching, between texts, dimensions or leaders the
 lettering (a block takes the layer only). `matchProperties` does it without React.
 
 ALIGN (`AL`) moves the selection so that a point of it lands on another, then, if a second pair is given, turns it to line
@@ -206,6 +207,18 @@ A `text` element breaks its `text` at `\n`, and between words to keep to `wrapWi
 has the same fields. `DT` is the single-line text. DXF reads and writes an MTEXT as one such element (R12 writes a TEXT for
 each line). Widths are estimated, so another program's fonts can break a wrapped line elsewhere; breaks written with `\n`
 are kept exactly. `wrapText`, `layoutText` and `fitTextBox` are the same parts.
+
+## Leaders
+
+A `leader` element is a line from an arrow's tip to a note: `points` (two or more, the tip first), `text` (`\n` starts a
+new line; optional) and `arrow` (`'arrow'` or `'none'`), styled as a dimension. `LE` or the Leader button takes the
+points, Enter ends them, and the note is typed (Ctrl or Cmd+Enter takes it, empty for none, Escape drops the leader). A
+short level landing is drawn before the note, on the side the last segment heads; where the drawing has a scale the
+lettering is sized for paper. A selected leader has fields for the note and the arrow, and a grip on each point. It is
+not tied to what it points at. `createLeaderElement` and `getLeaderGeometry` are the same parts.
+
+DXF writes a `LEADER` with the note as an `MTEXT` it names, and reads both back; R12 writes lines, a solid and texts. Of a
+`MULTILEADER` the lines, words and text height are read, counted in `approximated`; block content and styles are not.
 
 ## Korean
 
@@ -323,7 +336,7 @@ const { document, skipped } = fromDxf(decodeDxf(bytes)) // throws for a broken o
 ```
 
 Reads ASCII DXF: lines, circles, arcs, full ellipses, polylines, text and MTEXT (one element per line), blocks with
-their inserts and attributes, dimensions (with settings of their own), hatches, layers and units. Splines, partial
+their inserts and attributes, dimensions (with settings of their own), leaders, hatches, layers and units. Splines, partial
 ellipses and curved hatch edges become straight pieces and a hatch's holes are filled, counted in `approximated`, as is a
 dimension whose number differs from the one the file showed. `skipped` counts what was not read (unevenly scaled inserts,
 ordinate dimensions, broken entities and so on); one broken entity does not stop the rest. Limits default to 30 million characters, 50,000 entities and 16 levels of

@@ -6,6 +6,7 @@ import { createDimensionElement } from '../elements/DimensionElement'
 import { createGroupElement } from '../elements/GroupElement'
 import { createTextElement } from '../elements/TextElement'
 import { createLineElement } from '../elements/LineElement'
+import { createLeaderElement } from '../elements/LeaderElement'
 import { createInsertElement } from '../model/Block'
 import { createSymbolBlock } from '../model/Symbols'
 import { createPolylineElement } from '../elements/PolylineElement'
@@ -1088,5 +1089,59 @@ describe('waiting for the host’s answer to a DXF file', () => {
       act(() => root!.unmount())
       host.remove()
     }
+  })
+})
+
+describe('LEADER', () => {
+  const type = (field: HTMLTextAreaElement, value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const last = (onChange: ReturnType<typeof vi.fn>) => {
+    const [{ elements }] = onChange.mock.calls[onChange.mock.calls.length - 1] as [EditorDocument]
+    return elements[elements.length - 1]
+  }
+  const draw = () => {
+    click(button('Leader')!)
+    point(400, 400)
+    point(450, 350)
+    expect(said()).toContain('Next point')
+    key('Enter')
+  }
+
+  it('draws the line, then asks for the note', () => {
+    const { onChange } = show()
+    draw()
+    expect(said()).toContain('Type the note')
+    expect(onChange).not.toHaveBeenCalled()
+    type(host.querySelector('textarea')!, 'Grind\nsmooth')
+    click(button('Apply')!)
+    expect(last(onChange)).toMatchObject({ type: 'leader', text: 'Grind\nsmooth', points: [{ x: 0, y: 50 }, { x: 50, y: 0 }] })
+    expect(last(onChange)).not.toHaveProperty('arrow')
+  })
+
+  it('drops the leader on Escape in the note, and keeps it without one when another command starts', () => {
+    const { onChange } = show()
+    draw()
+    act(() => void host.querySelector('textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(host.querySelector('textarea')).toBeNull()
+    draw()
+    click(button('Select')!)
+    expect(last(onChange)).toMatchObject({ type: 'leader' })
+    expect(last(onChange)).not.toHaveProperty('text')
+  })
+
+  it('changes the note and the arrow of a chosen leader', () => {
+    const leader = createLeaderElement({ id: toElementId('a'), points: [{ x: 400, y: 400 }, { x: 450, y: 400 }], text: 'old' })
+    const { onChange } = show({ document: { ...drawing, elements: [leader] } })
+    point(425, 400)
+    const field = host.querySelector('textarea')!
+    expect(field.value).toBe('old')
+    type(field, 'new')
+    click(host.querySelector('.flowmat-drafting-text input[type="checkbox"]')!)
+    click(button('Apply')!)
+    expect(last(onChange)).toMatchObject({ text: 'new', arrow: 'none' })
   })
 })
