@@ -2,6 +2,7 @@ import { getElementBounds } from './Bounds'
 import { getElementPath } from '../edit/Path'
 import { distanceToArc, getPolylineSegments, pointOnArc } from './Arc'
 import { containsPointInBox } from './Box2'
+import { boxesMeet, getPaintExtent } from './Extent'
 import { getDimensionGeometry } from './Dimension'
 import type { Vec2 } from './Vec2'
 import type { EditorElement, LineElement, RectangleElement, ShapeStyle } from '../model/EditorElement'
@@ -70,7 +71,10 @@ export function findTopmostElementAtPoint(
   options: HitTestOptions = {},
 ): EditorElement | null {
   // Of two with the same order the later one is drawn on top, so it is looked at first.
-  const ordered = [...elements].reverse().sort((a, b) => b.order - a.order)
+  const tolerance = options.tolerance ?? DEFAULT_TOLERANCE
+  const at = { x: point.x, y: point.y, width: 0, height: 0 }
+  const near = elements.filter((element) => boxesMeet(getPaintExtent(element), at, tolerance))
+  const ordered = near.reverse().sort((a, b) => b.order - a.order)
   return ordered.find((element) => hitTestElement(element, point, options)) ?? null
 }
 

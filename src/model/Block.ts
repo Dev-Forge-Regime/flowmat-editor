@@ -147,8 +147,19 @@ export function pickElement(document: EditorDocument, point: Vec2, tolerance?: n
 
 /** The document's elements as they are drawn: layers applied and inserts opened. For snapping and cutting. */
 export function getDrawnElements(document: EditorDocument): EditorElement[] {
-  return explodeInserts(applyLayers(document.elements, document.layers), document.blocks, document.layers)
+  const { elements, layers, blocks } = document
+  const known = drawnElements.get(elements)
+  if (known && known.layers === layers && known.blocks === blocks) return known.drawn
+  const drawn = explodeInserts(applyLayers(elements, layers), blocks, layers)
+  drawnElements.set(elements, { layers, blocks, drawn })
+  return drawn
 }
+
+/** Pointer moves ask for the same drawing over and over. */
+const drawnElements = new WeakMap<
+  readonly EditorElement[],
+  { layers: EditorDocument['layers']; blocks: EditorDocument['blocks']; drawn: EditorElement[] }
+>()
 
 function placeholder(element: InsertElement): EditorElement[] {
   const width = element.width > 0 ? element.width : 24

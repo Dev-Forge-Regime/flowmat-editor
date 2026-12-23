@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
 import { clampZoom, pinchCamera, screenToCanvasPoint, zoomCameraAtScreenPoint, type Camera } from '../model/Camera'
 import { clientToViewBox, type SvgEditorPointerEvent } from './SvgEditorSurface'
@@ -8,15 +8,23 @@ const TAP_SLACK = 8
 
 type Handler = (event: SvgEditorPointerEvent) => void
 
+/** How long a gesture has to rest before the drawing is drawn again, in milliseconds. */
+const SETTLE = 150
+
 /**
  * The view of an `SvgEditorSurface`: put `ref` and `gestures` on the element around it for wheel zoom, middle-button pan
  * and two-finger pinch, and pass its pointer events through `press`, `drag` and `release`, which hold a first finger back
  * until it is clear that it is not the start of a pinch.
  */
-export function useViewport(initial: Camera, width: number, height: number) {
+export function useViewport(initial: Camera, width: number, height: number, options: { defer?: boolean } = {}) {
+  /** The camera the drawing was last drawn with. */
   const [camera, setState] = useState(initial)
   const latest = useRef(camera)
+  const shown = useRef(camera)
+  const settle = useRef<number | undefined>(undefined)
   const setCamera = (next: Camera) => {
+    window.clearTimeout(settle.current)
+    settle.current = undefined
     latest.current = next
     setState(next)
   }
@@ -37,8 +45,40 @@ export function useViewport(initial: Camera, width: number, height: number) {
 
   const toView = (client: Vec2) => clientToViewBox(element!.getBoundingClientRect(), width, height, client)
 
-  const zoomAt = (point: Vec2, factor: number) =>
-    setCamera(zoomCameraAtScreenPoint(latest.current, point, clampZoom(latest.current.zoom * factor)))
+  const surface = () => element?.querySelector<SVGSVGElement>('svg.flowmat-editor-surface') ?? null
+
+  // Cleared in the same frame as the drawing for the new camera appears.
+  useLayoutEffect(() => {
+    shown.current = camera
+    const drawing = surface()
+    if (drawing && settle.current === undefined) drawing.style.transform = ''
+  })
+  useEffect(() => () => window.clearTimeout(settle.current), [])
+
+  /**
+   * The camera during a wheel, drag or pinch. With `defer`, a large drawing is not drawn at every step: the picture
+   * already painted is moved and scaled, and drawn again once the gesture rests.
+   */
+  function move(next: Camera) {
+    const drawing = options.defer ? surface() : null
+    if (!drawing) return setCamera(next)
+    latest.current = next
+    const was = shown.current
+    const rect = element!.getBoundingClientRect()
+    const fit = Math.min(rect.width / width, rect.height / height) || 1
+    const scale = next.zoom / was.zoom
+    const offset = { x: (rect.width - width * fit) / 2, y: (rect.height - height * fit) / 2 }
+    drawing.style.transformOrigin = '0 0'
+    drawing.style.willChange = 'transform'
+    drawing.style.transform = `translate(${offset.x * (1 - scale) + fit * (next.x - scale * was.x)}px, ${
+      offset.y * (1 - scale) + fit * (next.y - scale * was.y)
+    }px) scale(${scale})`
+    window.clearTimeout(settle.current)
+    settle.current = window.setTimeout(() => setCamera(latest.current), SETTLE)
+  }
+
+  const zoomed = (point: Vec2, factor: number) =>
+    zoomCameraAtScreenPoint(latest.current, point, clampZoom(latest.current.zoom * factor))
 
   useEffect(() => {
     if (!element) return
@@ -46,7 +86,7 @@ export function useViewport(initial: Camera, width: number, height: number) {
     function wheel(event: WheelEvent) {
       event.preventDefault()
       const lines = event.deltaMode === 1 ? 16 : 1
-      zoomAt(toView({ x: event.clientX, y: event.clientY }), Math.exp(-event.deltaY * lines * 0.0015))
+      move(zoomed(toView({ x: event.clientX, y: event.clientY }), Math.exp(-event.deltaY * lines * 0.0015)))
     }
     element.addEventListener('wheel', wheel, { passive: false })
     return () => element.removeEventListener('wheel', wheel)
@@ -73,7 +113,7 @@ export function useViewport(initial: Camera, width: number, height: number) {
         const was = toView(pan.current.at)
         const now = toView(at(event))
         pan.current.at = at(event)
-        setCamera({ ...latest.current, x: latest.current.x + now.x - was.x, y: latest.current.y + now.y - was.y })
+        move({ ...latest.current, x: latest.current.x + now.x - was.x, y: latest.current.y + now.y - was.y })
         return
       }
       if (!pointers.current.has(event.pointerId)) return
@@ -81,7 +121,7 @@ export function useViewport(initial: Camera, width: number, height: number) {
       pointers.current.set(event.pointerId, at(event))
       const after = [...pointers.current.values()].slice(0, 2)
       if (before.length === 2) {
-        setCamera(pinchCamera(latest.current, [toView(before[0]), toView(before[1])], [toView(after[0]), toView(after[1])]))
+        move(pinchCamera(latest.current, [toView(before[0]), toView(before[1])], [toView(after[0]), toView(after[1])]))
       }
     },
     onPointerUpCapture: end,
@@ -116,18 +156,22 @@ export function useViewport(initial: Camera, width: number, height: number) {
     gestures,
     /** Zoom about the middle of the view. */
     zoomBy(factor: number) {
-      zoomAt({ x: width / 2, y: height / 2 }, factor)
+      setCamera(zoomed({ x: width / 2, y: height / 2 }, factor))
     },
     /** Move the drawing by screen units. */
     panBy(x: number, y: number) {
       setCamera({ ...latest.current, x: latest.current.x + x, y: latest.current.y + y })
     },
     press(event: SvgEditorPointerEvent, down: Handler) {
-      if (event.originalEvent.pointerType !== 'touch') down(event)
+      // A click while the picture is still being moved: its point is worked out from the camera meant, and the drawing
+      // is brought up to date.
+      const moving = settle.current !== undefined && event.originalEvent.button === 0
+      if (moving) setCamera(latest.current)
+      if (event.originalEvent.pointerType !== 'touch') down(moving ? fresh(event) : event)
       else if (!pinched.current) tap.current = { event, at: at(event.originalEvent) }
     },
     drag(event: SvgEditorPointerEvent, down: Handler, move: Handler) {
-      if (pinched.current || pan.current) return
+      if (pinched.current || pan.current || settle.current !== undefined) return
       const held = tap.current
       if (held) {
         const now = at(event.originalEvent)

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -219,7 +219,8 @@ export interface DraftingEditorProps {
 export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange)
-  const view = useViewport(given.camera, width, height)
+  // A large drawing takes longer to draw than a frame lasts.
+  const view = useViewport(given.camera, width, height, { defer: given.elements.length > 1000 })
   // The view is the editor's own: zooming is neither an edit nor something to undo.
   const document = { ...given, camera: view.camera }
   /** Records a change, with the camera the document came with. */
@@ -361,7 +362,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
-  const existing = new Set(document.elements.map((element) => element.id))
+  const existing = useMemo(() => new Set(given.elements.map((element) => element.id)), [given.elements])
   const selected = selection.filter((id) => existing.has(id))
 
   const newId = (prefix: string) => {
@@ -857,6 +858,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           width={width}
           height={height}
           handles={false}
+          cull
           previewElement={ghost ?? preview}
           marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
           crossing={marquee !== null && marquee.to.x < marquee.from.x}
