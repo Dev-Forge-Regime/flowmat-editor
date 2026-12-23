@@ -493,3 +493,32 @@ describe('continued dimensions', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 })
+
+describe('hatching an area picked inside', () => {
+  const last = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as EditorDocument
+  const side = (name: string, x1: number, y1: number, x2: number, y2: number) =>
+    createLineElement({ id: toElementId(name), start: { x: x1, y: y1 }, end: { x: x2, y: y2 } })
+  const sides = [side('a', 300, 300, 500, 300), side('b', 500, 300, 500, 400), side('c', 500, 400, 300, 400), side('d', 300, 400, 300, 300)]
+  const room: EditorDocument = { ...drawing, layers: [createLayer({ id: 'walls', name: 'Walls', color: '#ff0000' })], elements: sides }
+
+  it('adds one closed outline with the hatching and no line of its own', () => {
+    const { onChange } = show({ document: room })
+    click(button('Hatch area')!)
+    expect(said()).toBe('Hatch area: Click inside the area to hatch (Enter to finish)')
+    point(400, 350)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(last(onChange).elements[4]).toMatchObject({
+      type: 'polyline', closed: true, x: 300, y: 300, width: 200, height: 100,
+      style: { stroke: 'none', fill: 'none', hatch: { pattern: 'lines', angle: -45, spacing: 10, color: '#111827' } },
+    })
+  })
+
+  it('marks the loose ends when the area is open, and changes nothing', () => {
+    const { onChange } = show({ document: { ...room, elements: sides.slice(0, 3) } })
+    click(button('Hatch area')!)
+    point(400, 350)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(said()).toContain('loose ends')
+    expect(all('.flowmat-drafting-open-end')).toHaveLength(2)
+  })
+})
