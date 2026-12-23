@@ -1,6 +1,7 @@
 import { getElementPath } from '../edit/Path'
 import { arcFromBulge, type Arc, type PolylineVertex } from '../geometry/Arc'
 import { getDimensionGeometry } from '../geometry/Dimension'
+import { getLeaderGeometry } from '../geometry/Leader'
 import { toCanvasPoint } from '../geometry/Placement'
 import { isTextBlock, layoutText } from '../elements/TextLayout'
 import type { EditorDocument } from '../model/EditorDocument'
@@ -158,6 +159,10 @@ function writeElement(out: Writer, element: Exclude<EditorElement, { type: 'grou
     writeDimension(out, element, look)
     return
   }
+  if (element.type === 'leader') {
+    writeLeader(out, element, look)
+    return
+  }
   if ('hatch' in element.style && element.style.hatch) notes.push({ id: element.id, reason: 'hatch-left-out' })
 
   if (element.type === 'ellipse') {
@@ -229,4 +234,24 @@ function writeDimension(out: Writer, element: Extract<EditorElement, { type: 'di
     .pair(50, -(textAngle + element.rotation))
     .pair(72, 1)
     .point(at, 11)
+}
+
+/** R12 has no leader: its line, arrowhead and note are written as what they look like. */
+function writeLeader(out: Writer, element: Extract<EditorElement, { type: 'leader' }>, look: Look) {
+  const place = toCanvasPoint(element)
+  const { path, arrow, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
+  path.slice(1).forEach((point, index) => head(out, 'LINE', look).point(place(path[index])).point(place(point), 11))
+  if (arrow) {
+    const [a, b, c] = arrow.map(place)
+    head(out, 'SOLID', { ...look, lineType: 'CONTINUOUS' }).point(a).point(b, 11).point(c, 12).point(c, 13)
+  }
+  const radians = (textAngle * Math.PI) / 180
+  const note = { ...look, lineType: 'CONTINUOUS', color: colorIndex(element.style.color) }
+  lines.forEach((line, index) => {
+    if (line.trim() === '') return
+    const down = index * lineHeight
+    const at = place({ x: textAt.x - down * Math.sin(radians), y: textAt.y + down * Math.cos(radians) })
+    head(out, 'TEXT', note).point(at).pair(40, element.style.fontSize * CAP_HEIGHT).pair(1, text(line)).pair(50, -(textAngle + element.rotation))
+    if (anchor === 'end') out.pair(72, 2).point(at, 11)
+  })
 }

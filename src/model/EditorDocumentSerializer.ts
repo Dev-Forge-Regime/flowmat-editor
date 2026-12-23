@@ -3,6 +3,7 @@ import { createCamera } from './Camera'
 import type { EditorDocument, LengthUnit } from './EditorDocument'
 import {
   EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION,
+  EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION,
   EDITOR_DOCUMENT_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
@@ -215,7 +216,11 @@ function readBlocks(record: Record<string, unknown>): BlockDefinition[] {
 }
 
 function isKnownSchemaVersion(version: number): boolean {
-  return version === EDITOR_DOCUMENT_SCHEMA_VERSION || version === EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION
+  return (
+    version === EDITOR_DOCUMENT_SCHEMA_VERSION ||
+    version === EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION ||
+    version === EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION
+  )
 }
 
 function readElement(value: unknown): EditorElement {
@@ -324,6 +329,20 @@ function readElement(value: unknown): EditorElement {
         ...(record.attributes === undefined ? null : { attributes: readAttributes(record) }),
       }
     }
+    case 'leader': {
+      if (record.arrow !== undefined && record.arrow !== 'arrow' && record.arrow !== 'none') {
+        throw new Error(`Unsupported leader arrow: ${String(record.arrow)}`)
+      }
+      const points = readPoints(record, 'points')
+      if (points.length < 2) throw new Error('A leader needs at least two points.')
+      return {
+        ...base,
+        type,
+        points,
+        ...(record.text === undefined ? null : { text: readString(record, 'text') }),
+        style: readDimensionStyle(record, 'style'),
+      }
+    }
     case 'group':
       return { ...base, type, childIds: readArray(record, 'childIds').map((id) => toElementId(readStringValue(id, 'childIds[]'))) }
   }
@@ -341,7 +360,8 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'group' ||
     type === 'dimension' ||
     type === 'polyline' ||
-    type === 'insert'
+    type === 'insert' ||
+    type === 'leader'
   ) {
     return type
   }

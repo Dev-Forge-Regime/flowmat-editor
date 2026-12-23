@@ -1,5 +1,6 @@
 import { getArcBounds, getPolylineBounds, getPolylineSegments } from './Arc'
 import { boxFromPoints, unionBoxes, type Box2 } from './Box2'
+import { getLeaderExtent } from './Leader'
 import { toCanvasPoint } from './Placement'
 import type { EditorElement } from '../model/EditorElement'
 
@@ -71,6 +72,12 @@ function computePaintExtent(element: EditorElement): Box2 {
           : own
       const grown = unionBoxes([own, arc])
       return { x: grown.x - spill, y: grown.y - spill, width: grown.width + spill * 2, height: grown.height + spill * 2 }
+    }
+    case 'leader': {
+      // Lettering is estimated, so give it half a line all round.
+      const { x, y, width, height } = getLeaderExtent(element)
+      const spill = element.style.fontSize / 2
+      return around(x - spill, y - spill, width + spill * 2, height + spill * 2)
     }
     case 'line':
       return unionBoxes([own, boxFromPoints([element.start, element.end].map(place))])

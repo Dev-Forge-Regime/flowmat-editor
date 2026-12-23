@@ -16,8 +16,15 @@ export const EDITOR_DOCUMENT_SCHEMA_VERSION = 1
  */
 export const EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION = 2
 
+/** Version 2 readers refuse a type they do not know, so a document with a leader says so. */
+export const EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION = 3
+
 /** The oldest format that holds everything in the document. */
 export function requiredSchemaVersion(doc: EditorDocument): number {
+  const isLeader = (element: EditorElement) => element.type === 'leader'
+  if (doc.elements.some(isLeader) || doc.blocks?.some((block) => block.elements.some(isLeader))) {
+    return EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION
+  }
   const drafting =
     doc.units !== undefined ||
     doc.drawingScale !== undefined ||

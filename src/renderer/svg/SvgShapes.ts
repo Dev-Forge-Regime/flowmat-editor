@@ -1,7 +1,8 @@
 import { isTextBlock, layoutText } from '../../elements/TextLayout'
 import { pointOnArc, type Arc } from '../../geometry/Arc'
+import { getLeaderGeometry } from '../../geometry/Leader'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import { strokeWidthOf, type DimensionElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
+import { strokeWidthOf, type DimensionElement, LeaderElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -146,6 +147,8 @@ function getPlainShape(element: EditorElement): SvgShape | null {
       return getTextShape(element)
     case 'dimension':
       return getDimensionShape(element)
+    case 'leader':
+      return getLeaderShape(element)
     default:
       return null
   }
@@ -166,6 +169,47 @@ function getTextShape(element: TextElement): SvgShape {
         ? []
         : [{ tag: 'text', attrs: { x, y: style.fontSize + index * lineHeight, ...look, textAnchor: anchor }, text: line }],
     ),
+  }
+}
+
+function getLeaderShape(element: LeaderElement): SvgShape {
+  const { style } = element
+  const { path, arrow, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
+  const turn = textAngle === 0 ? undefined : `rotate(${textAngle} ${formatNumber(textAt.x)} ${formatNumber(textAt.y)})`
+  return {
+    tag: 'g',
+    attrs: { opacity: style.opacity },
+    children: [
+      {
+        tag: 'polyline',
+        attrs: {
+          points: pointsToSvgPoints(path),
+          fill: 'none',
+          stroke: style.stroke,
+          strokeWidth: strokeWidthOf(style),
+          strokeDasharray: getShapeStrokeDashArray(style),
+          vectorEffect: 'non-scaling-stroke',
+        },
+      },
+      ...(arrow ? [{ tag: 'polygon', attrs: { points: pointsToSvgPoints(arrow), fill: style.stroke } } satisfies SvgShape] : []),
+      ...lines.flatMap((line, index): SvgShape[] =>
+        line === ''
+          ? []
+          : [{
+              tag: 'text',
+              attrs: {
+                x: textAt.x,
+                y: textAt.y + index * lineHeight,
+                transform: turn,
+                textAnchor: anchor,
+                fill: style.color,
+                fontFamily: style.fontFamily,
+                fontSize: style.fontSize,
+              },
+              text: line,
+            }],
+      ),
+    ],
   }
 }
 

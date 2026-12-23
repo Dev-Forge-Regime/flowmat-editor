@@ -33,13 +33,13 @@ export function paperTextHeight(document: Scaled, fontSize: number): number | nu
   return one === null ? null : (fontSize * CAP_HEIGHT) / one
 }
 
-/** A new font size for the chosen dimensions; arrowheads and gaps go with it. */
+/** A new font size for the chosen dimensions and leaders; arrowheads and gaps go with it. */
 export function setDimensionTextSize(document: EditorDocument, ids: readonly ElementId[], fontSize: number): EditorDocument {
   if (!(fontSize > 0 && Number.isFinite(fontSize))) return document
   const chosen = new Set(ids)
   let changed = false
   const elements = document.elements.map((element) => {
-    if (!chosen.has(element.id) || element.type !== 'dimension' || element.style.fontSize === fontSize) return element
+    if (!chosen.has(element.id) || (element.type !== 'dimension' && element.type !== 'leader') || element.style.fontSize === fontSize) return element
     changed = true
     return { ...element, style: { ...element.style, fontSize } }
   })

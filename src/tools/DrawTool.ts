@@ -1,4 +1,5 @@
 import { createEllipseElement } from '../elements/EllipseElement'
+import { createLeaderElement } from '../elements/LeaderElement'
 import { createPolygonElement } from '../elements/PolygonElement'
 import { createArcElement, createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
@@ -12,7 +13,7 @@ import type { LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
-export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text'
+export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text' | 'leader'
 
 export interface DrawState {
   shape: DrawShape
@@ -33,6 +34,8 @@ export type DrawStep =
   | 'opposite-corner'
   | 'text-position'
   | 'text'
+  | 'arrow-tip'
+  | 'leader-next'
 
 export interface DrawOptions {
   /** The id and place of the element to make. */
@@ -42,7 +45,7 @@ export interface DrawOptions {
   byLayer?: ByLayer
   /** Sides of a polygon. */
   sides?: number
-  /** Of text, in drawing units. */
+  /** Of text and leaders, in drawing units. */
   fontSize?: number
 }
 
@@ -71,6 +74,8 @@ export function getDrawStep(state: DrawState): DrawStep {
       return first ? 'first-point' : 'opposite-corner'
     case 'text':
       return first ? 'text-position' : 'text'
+    case 'leader':
+      return first ? 'arrow-tip' : 'leader-next'
   }
 }
 
@@ -90,16 +95,20 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
       element: null,
     }
   }
-  if (shape === 'arc' && points.length === 1) return more
+  // A leader goes on until it is ended.
+  if (shape === 'leader' || (shape === 'arc' && points.length === 1)) return more
 
   const element = build(state, point, options)
   return element ? { state: startDraw(shape), element } : { state, element: null }
 }
 
-/** Ends a polyline, closed or not. Null element when it has no segment yet. */
+/** Ends a polyline, closed or not, or a leader's line. Null element when it has no segment yet. */
 export function drawFinish(state: DrawState, options: DrawOptions, close = false): DrawResult {
-  if (state.shape !== 'polyline') return { state: startDraw(state.shape), element: null }
   const { points } = state
+  if (state.shape === 'leader') {
+    return { state: startDraw('leader'), element: points.length < 2 ? null : leaderThrough(points, options) }
+  }
+  if (state.shape !== 'polyline') return { state: startDraw(state.shape), element: null }
   if (points.length < 2) return { state: startDraw('polyline'), element: null }
   let closed = close && points.length > 2
   let vertices = points
@@ -157,6 +166,11 @@ export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions
     const next = drawAt(state, cursor, options).state.points
     return next.length < 2 ? null : createPolylineElement({ ...place(options), points: next })
   }
+  if (shape === 'leader') {
+    const last = points[points.length - 1]
+    const next = last.x === cursor.x && last.y === cursor.y ? points : [...points, cursor]
+    return next.length < 2 ? null : leaderThrough(next, options)
+  }
   if (shape === 'arc' && points.length === 1) {
     return createPolylineElement({ ...place(options), points: [points[0], cursor] })
   }
@@ -165,6 +179,16 @@ export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions
 
 function place({ id, order, layerId, byLayer }: DrawOptions) {
   return { id, order, layerId, byLayer }
+}
+
+/** A leader without its note yet. */
+function leaderThrough(points: readonly Vec2[], options: DrawOptions): EditorElement {
+  const { fontSize } = options
+  return createLeaderElement({
+    ...place(options),
+    points,
+    ...(fontSize !== undefined && fontSize > 0 ? { style: { fontSize } } : null),
+  })
 }
 
 /** Drafting shapes are outlines. */

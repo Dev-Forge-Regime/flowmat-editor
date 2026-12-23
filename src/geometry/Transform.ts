@@ -99,6 +99,15 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         points: points.map((point) => ({ ...point, x: point.x - bounds.x, y: point.y - bounds.y })),
       } as T
     }
+    case 'leader':
+      return {
+        ...element,
+        x: nextBox.x,
+        y: nextBox.y,
+        width: nextBox.width,
+        height: nextBox.height,
+        points: element.points.map((point) => ({ ...point, x: point.x * widthScale, y: point.y * heightScale })),
+      } as T
     case 'dimension':
       return resizeDimension(element, nextBox, widthScale, heightScale) as T
     case 'line':

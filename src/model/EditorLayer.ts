@@ -95,8 +95,8 @@ function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
       ? { strokeWidth: layer.lineWeight * PIXELS_PER_MILLIMETRE, lineWeight: layer.lineWeight }
       : null),
   }
-  // A dimension's text takes the layer colour with its lines.
-  const textColor = element.type === 'dimension' && color !== undefined ? { color } : null
+  // The text of a dimension or leader takes the layer colour with its lines.
+  const textColor = (element.type === 'dimension' || element.type === 'leader') && color !== undefined ? { color } : null
   return { ...element, ...state, style: { ...element.style, ...stroke, ...textColor } } as EditorElement
 }
 

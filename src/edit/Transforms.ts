@@ -180,6 +180,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
       }
     case 'polygon':
     case 'freehand':
+    case 'leader':
       return { ...element, ...box, rotation, points: element.points.map(local) }
     case 'polyline':
       return {

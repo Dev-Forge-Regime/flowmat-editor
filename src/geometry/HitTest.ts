@@ -3,6 +3,7 @@ import { getElementPath } from '../edit/Path'
 import { distanceToArc, getPolylineSegments, pointOnArc } from './Arc'
 import { containsPointInBox } from './Box2'
 import { boxesMeet, getPaintExtent } from './Extent'
+import { getLeaderGeometry } from './Leader'
 import { getDimensionGeometry } from './Dimension'
 import type { Vec2 } from './Vec2'
 import type { EditorElement, LineElement, RectangleElement, ShapeStyle } from '../model/EditorElement'
@@ -40,6 +41,10 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
     }
     case 'line':
       return hitTestLine(element, localPoint, tolerance)
+    case 'leader': {
+      const { path, textCorners } = getLeaderGeometry(element)
+      return hitTestPolyline(path, localPoint, tolerance) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))
+    }
     case 'dimension': {
       const { line, arc, extensions, textAt } = getDimensionGeometry(element)
       return (

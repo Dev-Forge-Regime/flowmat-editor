@@ -7,7 +7,7 @@ import { deleteElements, insertElement, type EditorDocument } from '../model/Edi
 import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorGroupOperations'
 import { applyLayers, setLineStyle } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
-import type { StrokeStyle } from '../model/EditorElement'
+import type { LeaderElement, StrokeStyle } from '../model/EditorElement'
 import { createInsertElement, explodeInsert, getBlockById, setAttributeDefinitions, toBlockPoint, type AttributeDefinition, getDrawnElements, makeBlock, pickElement, setAttributes, type BlockDefinition } from '../model/Block'
 import { BUILT_IN_SYMBOLS, createSymbolBlock, symbolBlockId, type SymbolName } from '../model/Symbols'
 import { createElementId, toElementId, type ElementId } from '../model/ElementId'
@@ -40,7 +40,7 @@ import { HatchFields } from './HatchFields'
 import { assignHostIds, type IdKind } from '../model/HostIds'
 import { findSimilar } from '../selection/SelectSimilar'
 import { copyElements, pasteClipboard, readClipboard, writeClipboard, type ClipboardContent } from '../model/Clipboard'
-import { TextFields, type TextValues } from './TextFields'
+import { LeaderFields, TextFields, type LeaderValues, type TextValues } from './TextFields'
 import { fitTextBox } from '../elements/TextLayout'
 import { createTextElement } from '../elements/TextElement'
 import { findBoundary } from '../edit/Boundary'
@@ -106,6 +106,11 @@ const DEFAULT_LABELS = {
   insert: 'Insert block',
   break: 'Break',
   'array-polar': 'Polar array',
+  leader: 'Leader',
+  'leader-note': 'Note',
+  'leader-arrow': 'Arrow',
+  'leader-text-size': 'Leader text size',
+  'leader-paper-text': 'Leader text on paper (mm)',
   'dimension-linear': 'Linear dimension',
   'dimension-aligned': 'Aligned dimension',
   'dimension-radius': 'Radius',
@@ -220,13 +225,13 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
 ]
@@ -235,10 +240,10 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
 ]
 
-const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
+const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -247,6 +252,9 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   radius: 'Radius: click or type',
   'opposite-corner': 'Opposite corner',
   'text-position': 'Where the text starts',
+  'arrow-tip': 'Where the arrow points',
+  'leader-next': 'Next point (Enter: write the note)',
+  'leader-words': 'Type the note; Ctrl+Enter takes it (empty: none), Escape drops the leader',
   text: 'Type the text and press Enter',
   select: 'Click an object to act on',
   'window-first': 'First corner of the box round the points to move',
@@ -675,6 +683,35 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     ortho,
     onChange: commit,
   })
+  /** A leader whose line is drawn and whose note is being written; not in the document yet. */
+  const [leader, setLeaderState] = useState<LeaderElement | null>(null)
+  const pendingLeader = useRef<LeaderElement | null>(null)
+  function setLeader(next: LeaderElement | null) {
+    pendingLeader.current = next
+    setLeaderState(next)
+  }
+
+  /** Puts the waiting leader in the drawing, with a note if one is given. */
+  function endLeader(values?: LeaderValues) {
+    const waiting = pendingLeader.current
+    if (!waiting) return
+    setLeader(null)
+    const { id, sequence } = newId('shape')
+    const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
+    addElement(withNote({ ...waiting, id, order }, values ?? { text: '', arrow: true }), sequence)
+  }
+
+  /** New words or a new arrowhead for a leader that is there. */
+  function changeLeader(id: ElementId, values: LeaderValues) {
+    const doc = history.current.current
+    const elements = doc.elements.map((element) => {
+      if (element.id !== id || element.type !== 'leader') return element
+      const next = withNote(element, values)
+      return next.text === element.text && next.arrow === element.arrow ? element : next
+    })
+    if (elements.some((element, index) => element !== doc.elements[index])) commit({ ...doc, elements })
+  }
+
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
   const draw = useDrawTool({
     document,
@@ -683,9 +720,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     shape: drawShape,
     ortho,
     sides: parseLength(sides) ?? undefined,
-    fontSize: parseLength(textSize, document.units) ?? undefined,
+    // A leader is lettered as dimensions are: by the drawing's scale where it has one.
+    fontSize: (tool === 'leader' ? paperFontSize(document) : null) ?? parseLength(textSize, document.units) ?? undefined,
     nextId: () => newId('shape').id,
-    onElement: (made) => addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
+    onElement: (made) => {
+      // A leader waits for its note.
+      if (made.type === 'leader') setLeader(made)
+      else addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1)))
+    },
   })
   const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
   const dimension = useDimensionTool({
@@ -935,6 +977,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     // A polyline being drawn is kept.
     draw.finish()
     draw.cancel()
+    // Its line is drawn: it stays, without a note.
+    endLeader()
     line.cancel()
     modify.cancel()
     dimension.cancel()
@@ -992,7 +1036,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    textBox !== null || defining !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || leader !== null || defining !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -1054,7 +1098,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       chainEnter()
       return
     }
-    if (grips.held || draw.state.points.length > 0 || underway()) finish()
+    if (pendingLeader.current) endLeader()
+    else if (grips.held || draw.state.points.length > 0 || underway()) finish()
     else if (pending && selected.length > 0) act(pending)
     else if (tool !== 'select') choose('select')
     else if (lastCommand) runCommand(lastCommand)
@@ -1097,6 +1142,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     // A held grip goes back first; the selection stays.
     if (grips.cancel()) return
     setTextBox(null)
+    setLeader(null)
     if (pasting || basePick) {
       setPasting(null)
       setBasePick(false)
@@ -1152,6 +1198,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
     setNotice(null)
+    // The note of a drawn leader is waited for.
+    if (pendingLeader.current) return
     if (pasting) {
       paste(snapped(event.point))
       return
@@ -1348,10 +1396,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : leader ? 'leader-words' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? (chain.picking ? 'select-dimension' : 'next-measure') : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
-  const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
+  const preview = leader ?? (chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement)
   const shown = pasting?.cursor ? pasteClipboard(document, pasting.content, pasting.cursor).document : (modify.previewDocument ?? document)
   // A preview may hold elements the document does not yet; only the selection is carried over.
   const placed = tool === 'insert' && insertAt ? blockToPlace() : undefined
@@ -1365,7 +1413,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const selectedInsert = only?.type === 'insert' ? only : undefined
   const chosenElements = selected.length > 0 ? pickable().filter((element) => selected.includes(element.id)) : []
   const hatchable = chosenElements.filter(canHatch)
-  const sizedDimension = chosenElements.find((element) => element.type === 'dimension')
+  const sizedDimension =
+    chosenElements.find((element) => element.type === 'dimension') ?? chosenElements.find((element) => element.type === 'leader')
   /** Takes the typed lettering height for the chosen dimensions. */
   function sizeText(input: HTMLInputElement) {
     const typed = parseLength(input.value)
@@ -1556,7 +1605,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         )}
         {!readOnly && tool === 'select' && sizedDimension && (
           <label>
-            {paperTextHeight(document, 1) === null ? text['dimension-text'] : text['dimension-paper-text']}{' '}
+            {paperTextHeight(document, 1) === null
+              ? text[`${sizedDimension.type}-text${sizedDimension.type === 'leader' ? '-size' : ''}` as 'dimension-text' | 'leader-text-size']
+              : text[`${sizedDimension.type}-paper-text`]}{' '}
             <input
               // Made anew when the size changes from elsewhere.
               key={`${selected.join()} ${sizedDimension.style.fontSize}`}
@@ -1612,6 +1663,36 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             }}
           />
         )}
+        {!readOnly && leader && (
+          <LeaderFields
+            value={{ text: '', arrow: true }}
+            labels={text}
+            autoFocus
+            onSubmit={(values) => {
+              endLeader(values)
+              toInput()
+            }}
+            onCancel={() => {
+              setLeader(null)
+              toInput()
+            }}
+          />
+        )}
+        {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'leader' && (
+          <LeaderFields
+            key={JSON.stringify(chosenElements[0])}
+            value={{ text: chosenElements[0].text ?? '', arrow: chosenElements[0].arrow !== 'none' }}
+            labels={text}
+            onSubmit={(values) => {
+              changeLeader(chosenElements[0].id, values)
+              toInput()
+            }}
+            onCancel={() => {
+              cancel()
+              toInput()
+            }}
+          />
+        )}
         {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'text' && (
           <TextFields
             // Made anew when the text changes from elsewhere.
@@ -1644,7 +1725,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {text.sides} <input size={3} value={sides} onChange={(event) => setSides(event.target.value)} />
           </label>
         )}
-        {(tool === 'text' || tool === 'mtext') && (
+        {(tool === 'text' || tool === 'mtext' || (tool === 'leader' && paperFontSize(document) === null)) && (
           <label>
             {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
           </label>
@@ -1810,6 +1891,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       )}
     </div>
   )
+}
+
+/** The leader with these words and arrowhead; what is as usual is left out. */
+function withNote(element: LeaderElement, { text, arrow }: LeaderValues): LeaderElement {
+  const { text: _, arrow: __, ...rest } = element
+  return { ...rest, ...(text.trim() === '' ? null : { text }), ...(arrow ? null : { arrow: 'none' as const }) }
 }
 
 function boxBetween(from: Vec2, to: Vec2): Box2 {

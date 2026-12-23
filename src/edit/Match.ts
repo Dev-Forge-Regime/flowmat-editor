@@ -3,7 +3,7 @@ import type { EditorElement } from '../model/EditorElement'
 
 /**
  * MATCHPROP: the element with the looks of another: its layer and what follows it, colour, line type and width, opacity,
- * between closed shapes the fill and hatching, and between texts or dimensions the lettering. Its shape and place stay.
+ * between closed shapes the fill and hatching, and between texts, dimensions or leaders the lettering. Its shape and place stay.
  * The element itself when nothing differs.
  */
 export function matchProperties(source: EditorElement, target: EditorElement): EditorElement {
@@ -31,7 +31,7 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
     if (next.type === 'text') style.color = color
     else if (style.stroke !== 'none') {
       style.stroke = color
-      if (next.type === 'dimension') style.color = color
+      if (next.type === 'dimension' || next.type === 'leader') style.color = color
     }
   }
   if (next.type !== 'text' && source.type !== 'text') {
@@ -43,7 +43,8 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
     copy('fill')
     copy('hatch')
   }
-  if ((source.type === 'text' && next.type === 'text') || (source.type === 'dimension' && next.type === 'dimension')) {
+  const annotated = (element: EditorElement) => element.type === 'dimension' || element.type === 'leader'
+  if ((source.type === 'text' && next.type === 'text') || (annotated(source) && annotated(next))) {
     const was = next.style.fontSize
     copy('fontSize')
     copy('fontFamily')
@@ -51,12 +52,12 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
     if (next.type === 'dimension' && source.type === 'dimension') {
       if (source.precision === undefined) delete next.precision
       else next.precision = source.precision
-    } else {
+    } else if (next.type === 'text') {
       // A text's box grows with its letters.
       const factor = (style.fontSize as number) / was
       next.width *= factor
       next.height *= factor
-      if (next.type === 'text' && next.wrapWidth !== undefined) next.wrapWidth *= factor
+      if (next.wrapWidth !== undefined) next.wrapWidth *= factor
     }
   }
   next.style = style as never

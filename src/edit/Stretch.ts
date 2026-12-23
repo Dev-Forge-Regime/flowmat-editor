@@ -2,7 +2,7 @@ import { createDimensionElement } from '../elements/DimensionElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolygonElement } from '../elements/PolygonElement'
 import { createPolylineElement } from '../elements/PolylineElement'
-import { containsPointInBox, type Box2 } from '../geometry/Box2'
+import { boxFromPoints, containsPointInBox, type Box2 } from '../geometry/Box2'
 import { toCanvasPoint } from '../geometry/Placement'
 import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
@@ -10,7 +10,7 @@ import type { EditorElement } from '../model/EditorElement'
 
 /**
  * STRETCH: moves by `by` the points that lie in the box and leaves the others. Ellipses, text and groups move whole when
- * their centre (text: where it starts) is in it. A dimension follows its measured points. A rectangle that stops being
+ * their centre (text: where it starts) is in it. A dimension follows its measured points and a leader its points. A rectangle that stops being
  * one becomes a polygon.
  */
 export function stretchElements(elements: readonly EditorElement[], box: Box2, by: Vec2): EditorElement[] {
@@ -84,6 +84,20 @@ function stretch(element: EditorElement, box: Box2, by: Vec2): EditorElement {
         height: polygon.height,
         points: polygon.points,
         closed: true,
+        rotation: 0,
+      }
+    }
+    case 'leader': {
+      const points = element.points.map(place)
+      const count = points.filter(inside).length
+      if (count === 0) return element
+      if (count === points.length) return translateElement(element, by)
+      const moved = points.map(move)
+      const box = boxFromPoints(moved)
+      return {
+        ...element,
+        ...box,
+        points: moved.map((point) => ({ x: point.x - box.x, y: point.y - box.y })),
         rotation: 0,
       }
     }

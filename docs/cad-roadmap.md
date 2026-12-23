@@ -79,7 +79,7 @@ DXF는 Core 바깥의 별도 모듈이 문서 모델을 읽고 쓴다.
 | DIMLINEAR, DIMALIGNED | 있음 | 배치 | M | 1 | 재는 도형을 따라가지 않는다 |
 | DIMCONTINUE, DIMBASELINE | 있음 | 배치 | S | 2 | 고른 치수나 마지막 치수에서 잇는다 |
 | DIMRADIUS, DIMANGULAR | 있음 | 배치 | M | 2 | |
-| LEADER | 없음 | 배치 | S | 2 | |
+| LEADER | 있음 | 배치 | S | 2 | 화살표, 꺾은 선, 여러 줄 글. DXF는 LEADER+MTEXT. MULTILEADER는 선·글·글자 높이만 읽고 알린다. 가리키는 도형에 연결하지 않는다 |
 | BLOCK, INSERT, ATTDEF | 있음 | 공정·배치 | L | 3 | 블록, 배치, 속성 값, 분해, 기본 심볼 9개. 속성 정의(ATTDEF)는 블록에 두고 삽입마다 값을 그린다 |
 | DXFOUT | 있음 | 배치 | M | 3 | AutoCAD 2007. 층, 블록·속성, 해치·채움, 선 굵기, 색, 치수. R12도 고를 수 있다 |
 | DXFIN | 있음 | 배치 | L | 3 | 선, 원, 호, 타원, 폴리라인, 문자, 블록·속성, 치수, 해치, 층, 단위. 스플라인·부분 타원은 폴리라인으로 근사하고 알린다 |
@@ -306,9 +306,9 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 - MATCHPROP: 도면층·색·선 종류·굵기·투명도, 닫힌 도형끼리 채움·해치, 문자·치수끼리 글자 모양. 블록은 도면층만.
   ALIGN: 점 쌍 하나는 이동, 둘은 이동과 회전이며 축척은 물어본다(기본 아니오).
 
-## 저장이 늘어나는 기능의 설계: LEADER, MTEXT, 따라가는 치수, ATTDEF (구현 전)
+## 저장이 늘어나는 기능의 설계: LEADER, MTEXT, 따라가는 치수, ATTDEF
 
-2026-12-23에 쓴 설계다. 관제탑이 채택했고 순서는 MTEXT → ATTDEF → LEADER → 따라가는 치수다. MTEXT와 ATTDEF는 구현했고 LEADER와 따라가는
+2026-12-23에 쓴 설계다. 관제탑이 채택했고 순서는 MTEXT → ATTDEF → LEADER → 따라가는 치수다. MTEXT, ATTDEF, LEADER는 구현했고 따라가는
 치수는 아직이다. AutoCAD 도움말은 접속하지 못해 직접 대조하지 않았다.
 
 ### 옛 판이 읽을 때의 규칙 (지금 코드 기준)
@@ -330,7 +330,9 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
 ### 동작에서 정한 것
 
 - **LEADER:** 마지막 점에서 글 쪽으로 짧은 수평선을 자동으로 긋는다. 글자 크기는 치수처럼 축척을 따른다. 가리키는 도형에
-  연결하지 않는다(점은 좌표다). DXF는 `LEADER` + `MTEXT`로 내고, 지금 버리는 `LEADER`를 읽는다.
+  연결하지 않는다(점은 좌표다). DXF는 `LEADER` + `MTEXT`로 내고 읽는다. 수평선은 꼭짓점 하나로 내고, 읽을 때 글 앞의
+  짧은 수평 마지막 구간은 그 수평선으로 보고 뺀다. 다른 CAD가 hookline(그룹 75)을 어떻게 그리는지는 확인하지 못했고,
+  AutoCAD에서 열어 보지 못했다(ezdxf로 구조와 그림만 확인).
 - **MTEXT:** 지금 DXF의 MTEXT는 줄마다 `text` 하나로 들어온다. 이 확장 뒤에는 하나로 들어온다. 상자(`width`, `height`)는
   글을 넣거나 고칠 때 다시 잰다.
 - **따라가는 치수:** 연결선(`startBinding`)처럼, 편집으로 **바뀐 요소에 붙은 치수만** 다시 계산한다. 열 때는 계산하지 않으므로

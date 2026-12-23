@@ -1,6 +1,7 @@
 import { estimateTextWidth, isTextBlock } from '../../elements/TextLayout'
 import { unionBoxes, type Box2 } from '../../geometry/Box2'
 import { getPolylineSegments, pointOnArc } from '../../geometry/Arc'
+import { getLeaderGeometry } from '../../geometry/Leader'
 import { getDimensionGeometry } from '../../geometry/Dimension'
 import { toCanvasPoint } from '../../geometry/Placement'
 import type { Vec2 } from '../../geometry/Vec2'
@@ -264,6 +265,21 @@ function toDrawableElement(element: EditorElement): EditorElement {
         },
       }
     }
+    case 'leader': {
+      const style = drawableStroke(element.style)
+      return {
+        ...element,
+        ...base,
+        points: (element.points ?? []).map(point),
+        text: typeof element.text === 'string' ? element.text : undefined,
+        style: {
+          ...style,
+          color: asString(style.color, DEFAULT_TEXT_STYLE.color),
+          fontFamily: asString(style.fontFamily, DEFAULT_TEXT_STYLE.fontFamily),
+          fontSize: length(style.fontSize, DEFAULT_TEXT_STYLE.fontSize),
+        },
+      }
+    }
     default:
       return { ...element, ...base }
   }
@@ -367,6 +383,12 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
         y: textAt.y + x * Math.sin(radians) + y * Math.cos(radians),
       }))
       return unionBoxes([...(lines ? [lines] : []), ...heads, around(textBox, 0)!])
+    }
+    case 'leader': {
+      if (element.points.length < 2) return null
+      const { path, arrow, textCorners } = getLeaderGeometry(element)
+      const line = around(path, strokeReach(element.style))!
+      return unionBoxes([line, ...[arrow, textCorners].flatMap((corners) => (corners ? [around(corners, 0)!] : []))])
     }
     default:
       return null

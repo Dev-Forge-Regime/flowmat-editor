@@ -1,4 +1,5 @@
 import { createEllipseElement } from '../elements/EllipseElement'
+import { createLeaderElement } from '../elements/LeaderElement'
 import { createLineElement } from '../elements/LineElement'
 import { createPolylineElement } from '../elements/PolylineElement'
 import { createTextElement } from '../elements/TextElement'
@@ -150,8 +151,12 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     /** Elements by their handle, and the hatches that fill one of them. */
     const byHandle = new Map<string, number>()
     const fills: { entity: Entity; outline: string; at: number }[] = []
+    const notes = annotationsOf(entities)
+    const taken = new Set(notes.values())
     for (const entity of entities) {
       spend(1)
+      // A leader's note is read with the leader.
+      if (taken.has(entity)) continue
       const outline = entity.type === 'HATCH' ? tiedTo(entity) : null
       if (outline) {
         fills.push({ entity, outline, at: elements.length })
@@ -160,7 +165,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
       let made: EditorElement[]
       // One entity that cannot be made sense of does not stop the rest.
       try {
-        made = convertEntity(entity, depth, elements.length + 1)
+        made = convertEntity(entity, depth, elements.length + 1, notes.get(entity))
       } catch (error) {
         // A limit of the whole import; unlike a broken entity, it stops it.
         if (error instanceof DxfError && error.code === 'too-many-entities') throw error
@@ -269,7 +274,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     return layerIds.get(plainText(first(entity, 8) ?? '0').trim().toUpperCase())
   }
 
-  function convertEntity(entity: Entity, depth: number, order: number): EditorElement[] {
+  function convertEntity(entity: Entity, depth: number, order: number, note?: Entity): EditorElement[] {
     const { type } = entity
     const layer = layerOf(entity)
     const style = looksOf(entity, layer, depth)
@@ -529,6 +534,35 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
             blocks,
           ),
         ]
+      }
+      case 'LEADER': {
+        const points = pairs(entity, 10, 20).map(({ x, y }) => ({ x: x + 0, y: -y + 0 }))
+        const settings = dimensionSettings(
+          { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity) },
+        )
+        const made = readLeader(points, note, {
+          ...common,
+          id: nextId(),
+          arrow: numberOf(entity, 71, 1) !== 0,
+          fontSize: settings.height / CAP_HEIGHT,
+          color: style.color,
+          noteColor: note ? looksOf(note, layerOf(note), depth).color : style.color,
+        })
+        return made ? [made] : (skip(type), [])
+      }
+      case 'MULTILEADER':
+      case 'MLEADER': {
+        const read = readMultileader(entity)
+        const height = read.height > 0 ? read.height : 2.5
+        const made = read.lines.flatMap((points, index) => {
+          if (points.length < 2) return []
+          // The words go with the first line only.
+          const text = index === 0 && read.text.trim() !== '' ? { text: read.text } : null
+          return [createLeaderElement({ ...common, id: nextId(), points, ...text, style: { ...stroke, color: style.color, fontSize: height / CAP_HEIGHT } })]
+        })
+        if (made.length === 0) return skip(type), []
+        approximate('MULTILEADER (partial)')
+        return made
       }
       default:
         return skip(type), []
@@ -864,6 +898,117 @@ function sameText(a: string, b: string): boolean {
       .replace(/\s+/g, '')
       .replace(/\d*\.?\d+/g, (number) => String(Number(number)))
   return plain(a) === plain(b)
+}
+
+/** The text each LEADER names as its annotation (code 340), where it is among the entities beside it. */
+function annotationsOf(entities: readonly Entity[]): Map<Entity, Entity> {
+  const found = new Map<Entity, Entity>()
+  if (!entities.some((entity) => entity.type === 'LEADER')) return found
+  const texts = new Map<string, Entity>()
+  for (const entity of entities) {
+    const handle = first(entity, 5)
+    if (handle && (entity.type === 'MTEXT' || entity.type === 'TEXT')) texts.set(handle.trim().toUpperCase(), entity)
+  }
+  for (const entity of entities) {
+    if (entity.type !== 'LEADER') continue
+    const handle = (first(entity, 340) ?? '').trim().toUpperCase()
+    const note = texts.get(handle)
+    if (note) {
+      found.set(entity, note)
+      texts.delete(handle)
+    }
+  }
+  return found
+}
+
+/** A LEADER with its note. The note's turn becomes the leader's, and its landing is left to the editor to draw. */
+function readLeader(
+  points: Vec2[],
+  note: Entity | undefined,
+  given: {
+    id: ElementId
+    order: number
+    layerId?: string
+    byLayer?: ByLayer
+    arrow: boolean
+    fontSize: number
+    color: string
+    noteColor: string
+  },
+): EditorElement | null {
+  const { arrow, fontSize, color, noteColor, ...common } = given
+  if (points.length < 2) return null
+  const height = note ? numberOf(note, 40, 0) : 0
+  const size = height > 0 ? height / CAP_HEIGHT : fontSize
+  const words = !note
+    ? ''
+    : note.type === 'TEXT'
+      ? plainText(first(note, 1) ?? '')
+      : plainMText([...all(note, 3), first(note, 1) ?? ''].join('')).join('\n').replace(/\n+$/, '')
+  const turn = !note
+    ? 0
+    : first(note, 50) === undefined && first(note, 11) !== undefined && note.type === 'MTEXT'
+      ? (-Math.atan2(numberOf(note, 21, 0), numberOf(note, 11, 1)) * 180) / Math.PI + 0
+      : -numberOf(note, 50, 0) + 0
+
+  // Level as the note reads, about the arrow's tip.
+  const tip = points[0]
+  const radians = (-turn * Math.PI) / 180
+  let level = points.map(({ x, y }) => ({
+    x: tip.x + (x - tip.x) * Math.cos(radians) - (y - tip.y) * Math.sin(radians),
+    y: tip.y + (x - tip.x) * Math.sin(radians) + (y - tip.y) * Math.cos(radians),
+  }))
+  // A short level last piece before the note is the landing, which is drawn anyway.
+  if (words.trim() !== '' && level.length > 2) {
+    const [before, end] = level.slice(-2)
+    if (Math.abs(end.y - before.y) <= size * 1e-3 && Math.abs(end.x - before.x) <= size * 1.5) level = level.slice(0, -1)
+  }
+  const element = createLeaderElement({
+    ...common,
+    points: level,
+    ...(words.trim() === '' ? null : { text: words }),
+    ...(arrow ? null : { arrow: 'none' as const }),
+    style: { stroke: color, color: noteColor, fontSize: size },
+  })
+  return turn % 360 === 0 ? element : rotateElementsAbout([element], tip, turn)[0]
+}
+
+/**
+ * What can be made of a MULTILEADER: the points of its lines, each ending where it meets the content, its words and their
+ * height. Its styles, its block content and its landing's own length are not read.
+ */
+function readMultileader(entity: Entity): { lines: Vec2[][]; text: string; height: number } {
+  const lines: Vec2[][] = []
+  let text = ''
+  let height = 0
+  const open: string[] = []
+  let join: Vec2 | null = null
+  let ofBranch: Vec2[][] = []
+  for (const { code, value } of entity.groups) {
+    const inside = open[open.length - 1]
+    if ((code === 300 || code === 302 || code === 304) && value.trim().endsWith('{')) {
+      open.push(value.trim().slice(0, -1))
+      if (open[open.length - 1] === 'LEADER') {
+        join = null
+        ofBranch = []
+      } else if (open[open.length - 1] === 'LEADER_LINE') ofBranch.push([])
+    } else if ((code === 301 || code === 303 || code === 305) && value.trim() === '}') {
+      if (open.pop() === 'LEADER') {
+        for (const line of ofBranch) lines.push(join ? [...line, join] : line)
+      }
+    } else if (inside === 'CONTEXT_DATA') {
+      if (code === 304) text = plainMText(value).join('\n')
+      else if (code === 41 && height === 0) height = toNumber(value)
+    } else if (inside === 'LEADER') {
+      if (code === 10) join = { x: toNumber(value), y: 0 }
+      else if (code === 20 && join) join.y = -toNumber(value) + 0
+    } else if (inside === 'LEADER_LINE') {
+      const line = ofBranch[ofBranch.length - 1]
+      if (code === 10) line.push({ x: toNumber(value), y: 0 })
+      else if (code === 20 && line.length) line[line.length - 1].y = -toNumber(value) + 0
+    }
+  }
+  return { lines, text, height }
 }
 
 /**

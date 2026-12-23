@@ -3,12 +3,13 @@ import type { PolylineVertex } from '../geometry/Arc'
 import { getElementBounds } from '../geometry/Bounds'
 import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
 import { getDimensionGeometry, getDimensionLine } from '../geometry/Dimension'
+import { getLeaderGeometry } from '../geometry/Leader'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
 import { getBlockById, getInsertionPoint, placeAttributes, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
-import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type TextElement } from '../model/EditorElement'
+import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
 
@@ -160,12 +161,17 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     const out = head(target, 'MTEXT', lookOf(element, element.style.color, 'CONTINUOUS', undefined), 'AcDbMText')
     out.point(at).pair(40, element.style.fontSize * CAP_HEIGHT).pair(41, element.wrapWidth ?? 0)
     out.pair(71, { left: 1, center: 2, right: 3 }[element.align ?? 'left'])
-    const whole = element.text.split('\n').map((line) => mtext(line).replace(/\^/g, '^ ')).join('\\P')
-    // A long text is given in pieces of 250, the last under its own code.
+    writeParagraphs(out, element.text)
+    out.pair(7, 'Standard').pair(50, -element.rotation)
+    out.pair(73, 1).pair(44, element.lineSpacing ?? 1)
+  }
+
+  /** MTEXT's content: `\P` between lines. A long one is given in pieces of 250, the last under its own code. */
+  function writeParagraphs(out: Writer, value: string) {
+    const whole = value.split('\n').map((line) => mtext(line).replace(/\^/g, '^ ')).join('\\P')
     const pieces = whole.match(/[\s\S]{1,250}/g) ?? ['']
     for (const piece of pieces.slice(0, -1)) out.pair(3, piece)
-    out.pair(1, pieces[pieces.length - 1]).pair(7, 'Standard').pair(50, -element.rotation)
-    out.pair(73, 1).pair(44, element.lineSpacing ?? 1)
+    out.pair(1, pieces[pieces.length - 1])
   }
 
   function writeOutline(target: Target, look: Look, points: readonly PolylineVertex[], closed: boolean, id?: string) {
@@ -332,6 +338,36 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     return text(tag)
   }
 
+  /** A LEADER with its note as an MTEXT it names; the landing is written as its last piece. */
+  function writeLeader(target: Target, element: LeaderElement) {
+    const { style } = element
+    const place = toCanvasPoint(element)
+    const geometry = getLeaderGeometry(element)
+    const look = lookOf(element, style.stroke, LINE_TYPES[style.strokeStyle] ?? 'CONTINUOUS', millimetresOf(style))
+    const noted = geometry.lines.length > 0
+    const height = style.fontSize * CAP_HEIGHT
+    const noteId = noted ? handle() : null
+
+    const out = head(target, 'LEADER', look, 'AcDbLeader')
+    out.pair(3, 'Standard').pair(71, geometry.arrow ? 1 : 0).pair(72, 0).pair(73, noted ? 0 : 3).pair(74, 1).pair(75, 0)
+    out.pair(40, height).pair(41, 0).pair(76, geometry.path.length)
+    for (const point of geometry.path) out.point(place(point))
+    if (noteId) out.pair(340, noteId)
+    out.pair(1001, 'ACAD').pair(1000, 'DSTYLE').pair(1002, '{')
+    out.pair(1070, 40).pair(1040, 1).pair(1070, 140).pair(1040, height)
+    out.pair(1070, 41).pair(1040, style.fontSize * 0.7)
+    out.pair(1002, '}')
+    if (!noteId) return
+
+    // Placed by the top of its first capitals, at the end it starts or ends by.
+    const radians = (geometry.textAngle * Math.PI) / 180
+    const at = place({ x: geometry.textAt.x + height * Math.sin(radians), y: geometry.textAt.y - height * Math.cos(radians) })
+    const words = head(target, 'MTEXT', { ...look, color: style.color }, 'AcDbMText', noteId)
+    words.point(at).pair(40, height).pair(41, 0).pair(71, geometry.anchor === 'start' ? 1 : 3)
+    writeParagraphs(words, geometry.lines.join('\n'))
+    words.pair(7, 'Standard').pair(50, -(element.rotation + geometry.textAngle)).pair(73, 1).pair(44, 1)
+  }
+
   function writeInsert(target: Target, element: InsertElement, block: BlockDefinition) {
     const look = lookOf(element, '', 'CONTINUOUS', undefined)
     const id = handle()
@@ -396,6 +432,9 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         }
         case 'dimension':
           writeDimension(target, element)
+          break
+        case 'leader':
+          writeLeader(target, element)
           break
         case 'insert': {
           const block = getBlockById(document.blocks, element.blockId)

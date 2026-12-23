@@ -5,6 +5,14 @@ import type { TextElement } from '../model/EditorElement'
 
 export type TextLabel = 'text-lines' | 'text-width' | 'line-spacing' | 'align-text' | 'align-left' | 'align-center' | 'align-right' | 'apply-text'
 
+export type LeaderLabel = 'leader-note' | 'leader-arrow' | 'apply-text'
+
+export interface LeaderValues {
+  /** Empty for a leader without a note. */
+  text: string
+  arrow: boolean
+}
+
 export type TextValues = Pick<TextElement, 'text' | 'wrapWidth' | 'lineSpacing' | 'align'>
 
 /** The words of a text and how they stand. Ctrl or Cmd with Enter takes them; Escape leaves them as they were. */
@@ -72,6 +80,48 @@ export function TextFields({ value, units, labels, autoFocus, onSubmit, onCancel
         </select>
       </label>
       <button type="button" onClick={submit}>{labels['apply-text']}</button>
+    </span>
+  )
+}
+
+/** A leader's note and arrowhead. Ctrl or Cmd with Enter takes them; Escape leaves them as they were. */
+export function LeaderFields({ value, labels, autoFocus, onSubmit, onCancel }: {
+  value: LeaderValues
+  labels: Record<LeaderLabel, string>
+  autoFocus?: boolean
+  onSubmit: (value: LeaderValues) => void
+  onCancel: () => void
+}) {
+  const [text, setText] = useState(value.text)
+  const [arrow, setArrow] = useState(value.arrow)
+  const area = useRef<HTMLTextAreaElement>(null)
+  // After the key or click that opened it is over.
+  useEffect(() => {
+    if (!autoFocus) return
+    const timer = window.setTimeout(() => area.current?.focus())
+    return () => window.clearTimeout(timer)
+  }, [autoFocus])
+
+  function keyDown(event: KeyboardEvent) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      onSubmit({ text, arrow })
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      onCancel()
+    }
+  }
+
+  return (
+    <span className="flowmat-drafting-group flowmat-drafting-text" onKeyDown={keyDown}>
+      <label>
+        {labels['leader-note']}{' '}
+        <textarea ref={area} rows={3} cols={28} value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <label>
+        <input type="checkbox" checked={arrow} onChange={(event) => setArrow(event.target.checked)} /> {labels['leader-arrow']}
+      </label>
+      <button type="button" onClick={() => onSubmit({ text, arrow })}>{labels['apply-text']}</button>
     </span>
   )
 }
