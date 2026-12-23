@@ -179,6 +179,14 @@ last one made: each click or typed point is measured to, until Enter or Escape. 
 baselines measure from its first point, each one and a half text heights further out. They take the base's layer and
 style. `chainDimension` and `useDimensionChain` are the same parts.
 
+## Hatching an area
+
+With nothing closed selected, `H` or the Hatch area button takes a point inside an area that lines, arcs and shapes close
+round, not only one closed shape. The smallest outline round the point becomes a closed polyline with the hatching and no
+line of its own; it is a copy and does not follow what it was found from. Where the outline is open the loose ends nearby
+are circled. Things standing inside are hatched over, with a notice. Ellipses and freehand lines are followed as straight
+pieces; text and dimensions bound nothing. `findBoundary` does the finding.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones

@@ -37,6 +37,9 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { findBoundary } from '../edit/Boundary'
+import { createPolylineElement } from '../elements/PolylineElement'
+import type { Hatch } from '../model/EditorElement'
 import { findCommand, toEnglishKeys, type CommandName } from '../tools/Commands'
 import { canHatch, fromPaper, paperFontSize, paperTextHeight, setDimensionTextSize, setHatch } from '../model/PaperSize'
 import type { Grip } from '../edit/Grips'
@@ -144,6 +147,10 @@ const DEFAULT_LABELS = {
   'hatch-own-color': 'Line colour',
   'apply-hatch': 'Apply hatch',
   'remove-hatch': 'Remove hatch',
+  'hatch-area': 'Hatch area',
+  'boundary-open': 'Nothing closes round that point; the loose ends nearby are marked',
+  'boundary-none': 'Nothing closes round that point',
+  'boundary-islands': 'Hatched over what stands inside the outline',
   print: 'Print',
   paper: 'Paper',
   landscape: 'Landscape',
@@ -173,13 +180,13 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `hatch${string}` | 'apply-hatch' | 'remove-hatch' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'insert']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar',
 ]
@@ -191,7 +198,7 @@ const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'pick-inside', string> = {
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -225,6 +232,7 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'second-line': 'Second line',
   start: 'Start point',
   next: 'Next point (Escape to finish)',
+  'pick-inside': 'Click inside the area to hatch (Enter to finish)',
   'next-measure': 'Next point to measure to (Enter to finish)',
   grip: 'Drag or click to place it, or type a point (Escape leaves it)',
 }
@@ -349,6 +357,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [insertAt, setInsertAt] = useState<Vec2 | null>(null)
   const [sheet, setSheet] = useState<{ paper: PaperSize; landscape: boolean; scale: string; title: string } | null>(null)
   /** The command Enter repeats, and one that waits for its objects. */
+  /** What `hatch-area` hatches with, and where the last pick found its outline open. */
+  const areaHatch = useRef<Hatch | null>(null)
+  const [openEnds, setOpenEnds] = useState<readonly Vec2[]>([])
   const [chainBase, setChainBase] = useState<ElementId | null>(null)
   const [lastCommand, setLastCommand] = useState<CommandName | null>(null)
   const [pending, setPending] = useState<'erase' | 'join' | 'array' | null>(null)
@@ -566,6 +577,27 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     },
   })
 
+  /** HATCH by a point inside: the outline round it becomes a closed polyline with the hatching and no line of its own. */
+  function hatchAt(point: Vec2) {
+    // Locked elements bound an area as others do.
+    const shown = applyLayers(getDrawnElements(history.current.current), history.current.current.layers)
+    const found = findBoundary(shown, point)
+    setOpenEnds(found.openEnds)
+    const settings = areaHatch.current
+    if (!found.outline || !settings) {
+      setNotice(found.openEnds.length > 0 ? text['boundary-open'] : text['boundary-none'])
+      return
+    }
+    const color = settings.color ?? given.layers?.find((entry) => entry.id === layer)?.color ?? '#111827'
+    const { id, sequence } = newId('shape')
+    const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
+    addElement(
+      createPolylineElement({ id, order, closed: true, points: found.outline, style: { stroke: 'none', hatch: { ...settings, color } } }),
+      sequence,
+    )
+    setNotice(found.islands ? text['boundary-islands'] : null)
+  }
+
   /** The visible, unlocked elements: what can be picked. */
   const pickable = () => applyLayers(document.elements, document.layers).filter((element) => !element.hidden && !element.locked)
 
@@ -616,6 +648,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       setChainBase(base.id)
     }
     chain.cancel()
+    setOpenEnds([])
     // A polyline being drawn is kept.
     draw.finish()
     draw.cancel()
@@ -690,10 +723,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (name === 'layers') setShowLayers(!showLayers)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
     else if (name === 'hatch') {
-      choose('select')
-      const field = root.current?.querySelector<HTMLSelectElement>('.flowmat-drafting-hatch select')
+      // With closed shapes chosen their hatching is set; else an area is picked.
+      const field = tool === 'select' ? root.current?.querySelector<HTMLSelectElement>('.flowmat-drafting-hatch select') : null
       if (field) field.focus()
-      else setNotice(text['select-first'])
+      else choose('hatch-area')
     } else if (name === 'erase' || name === 'join' || name === 'array') {
       choose('select')
       // With objects chosen it acts at once; else it waits for them.
@@ -786,6 +819,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
     setNotice(null)
+    if (tool === 'hatch-area') {
+      hatchAt(event.point)
+      return
+    }
     if (tool === 'insert') {
       place(snapped(event.point))
       return
@@ -826,6 +863,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     if (grips.onPointerMove(event)) return
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (tool === 'insert') setInsertAt(snapped(event.point))
+    else if (tool === 'hatch-area') return
     else if (tool === 'measure') {
       if (measure && !measure.done) setMeasure({ ...measure, to: measured(event.point) })
     } else if (selecting) return
@@ -911,7 +949,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? 'next-measure' : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement
@@ -1109,6 +1147,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             onApply={(hatch) => commit(setHatch(history.current.current, hatchable.map((element) => element.id), hatch))}
           />
         )}
+        {!readOnly && tool === 'hatch-area' && (
+          <HatchFields
+            key="area"
+            hatch={areaHatch.current ?? undefined}
+            spacing={fromPaper(document, 3) ?? 10}
+            stroke="#111827"
+            units={document.units}
+            text={text}
+            onSettings={(hatch) => (areaHatch.current = hatch)}
+          />
+        )}
         {tool === 'array-polar' && (
           <label>
             {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
@@ -1244,6 +1293,20 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             />
           )}
           {grips.overlay}
+          {openEnds.map((end) => (
+            <circle
+              key={`${end.x} ${end.y}`}
+              className="flowmat-drafting-open-end"
+              cx={end.x}
+              cy={end.y}
+              r={7 / document.camera.zoom}
+              fill="none"
+              stroke="#dc2626"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+            />
+          ))}
           {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
         </SvgEditorSurface>
       </div>

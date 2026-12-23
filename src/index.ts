@@ -1,6 +1,7 @@
 export * from './core/Editor'
 export * from './core/EditorStore'
 export * from './edit/Grips'
+export * from './edit/Boundary'
 export * from './model/PaperSize'
 export * from './model/DocumentSteps'
 export * from './edit/Fillet'

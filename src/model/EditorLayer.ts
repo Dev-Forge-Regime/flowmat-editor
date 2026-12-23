@@ -88,7 +88,8 @@ function applyLayer(element: EditorElement, layer: EditorLayer): EditorElement {
   }
 
   const stroke = {
-    ...(color === undefined ? null : { stroke: color }),
+    // An area hatched without an outline keeps none, whatever its layer's colour.
+    ...(color === undefined || ('stroke' in element.style && element.style.stroke === 'none') ? null : { stroke: color }),
     ...(element.byLayer?.lineType && layer.lineType !== undefined ? { strokeStyle: layer.lineType } : null),
     ...(element.byLayer?.lineWeight && layer.lineWeight !== undefined
       ? { strokeWidth: layer.lineWeight * PIXELS_PER_MILLIMETRE, lineWeight: layer.lineWeight }
