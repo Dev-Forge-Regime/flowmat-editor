@@ -186,8 +186,10 @@ size on resize), and `explodeTable` gives its lines and texts. A document that h
 line, Ctrl or Cmd with an arrow moves, Escape leaves the cell; each cell is one step to undo. Cells copied in a
 spreadsheet paste from the chosen cell on, the table growing as needed, or make a new table where you click; a chosen
 table copies out as such cells. What would pass a limit, or fall under a merged cell, is refused whole. Locked tables and
-`readOnly` cannot be written in. Adding and removing rows and columns, and merging, are not in the editor yet.
-`setCellText`, `pasteCells`, `parseCellText` and `tableText` are the same parts.
+`readOnly` cannot be written in. Buttons put a row or column in beside the cell and take it out (a merged cell only gets smaller), merge the range
+reached with Shift-click or Ctrl+Shift+arrows (only the top left words stay) and split a merged cell.
+`setCellText`, `pasteCells`, `parseCellText`, `tableText`, `insertInTable`, `removeFromTable`, `mergeCells` and
+`splitCell` are the same parts.
 
 DXF writes a table as a block of lines and texts (not `ACAD_TABLE`), noted `table-as-block` (and `table-fill-left-out` for a `fill`, which is not drawn there); where it fits in 16 KB the
 definition goes along as extended data, which this editor does not read yet, so it comes back as that block.

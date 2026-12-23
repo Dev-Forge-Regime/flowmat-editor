@@ -1,10 +1,10 @@
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import type { TableElement } from '../model/EditorElement'
-import { parseCellText, pasteCells, setCellText, tableCellAt, tablePlaceAt, tableText } from '../model/Table'
+import { insertInTable, mergeCells, parseCellText, pasteCells, removeFromTable, setCellText, splitCell, tableCellAt, tablePlaceAt, tableRange, tableText, type CellPlace } from '../model/Table'
 import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
-import { isCells, TableFields } from './TableFields'
+import { isCells, TableFields, type TableAction } from './TableFields'
 import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
@@ -125,6 +125,14 @@ const DEFAULT_LABELS = {
   'table-row': 'Row',
   'table-column': 'Column',
   'table-cell': 'Cell text',
+  'row-above': 'Row above',
+  'row-below': 'Row below',
+  'column-left': 'Column left',
+  'column-right': 'Column right',
+  'delete-row': 'Delete row',
+  'delete-column': 'Delete column',
+  'merge-cells': 'Merge cells',
+  'split-cell': 'Split cell',
   'table-text-too-long': 'A cell holds at most 2,000 characters; shorten the words to go on',
   'table-too-large': 'Too much for a table, or words would fall under a merged cell; nothing was changed',
   'leader-note': 'Note',
@@ -245,7 +253,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -749,6 +757,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [cell, setCell] = useState<{ id: ElementId; row: number; col: number; focus: number } | null>(null)
   // A new number each time, so that going to the same cell again takes the focus again.
   const focusCount = useRef(0)
+  /** The other corner of a range of cells, from the cell being written in. */
+  const [reach, setReach] = useState<{ id: ElementId; from: string; row: number; col: number } | null>(null)
 
   /** A table of so many rows and columns with its top left corner at a point, lettered as dimensions are. */
   function newTable(at: Vec2, rows: number, columns: number, id: ElementId) {
@@ -798,6 +808,43 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     }
     if (next !== own) commit({ ...doc, elements: doc.elements.map((element) => (element.id === id ? next : element)) })
     return true
+  }
+
+  /** Rows and columns in and out, and cells merged and taken apart, round the cell being written in. */
+  function tableAction(id: ElementId, action: TableAction, at: CellPlace, end: CellPlace | undefined) {
+    let next = at
+    changeTable(id, (table) => {
+      const here = tableCellAt(table, at)
+      const below = at.row + (here?.rowSpan ?? 1)
+      const right = at.col + (here?.colSpan ?? 1)
+      switch (action) {
+        case 'row-above':
+          next = { row: at.row + 1, col: at.col }
+          return insertInTable(table, 'row', at.row)
+        case 'row-below':
+          return insertInTable(table, 'row', below)
+        case 'column-left':
+          next = { row: at.row, col: at.col + 1 }
+          return insertInTable(table, 'column', at.col)
+        case 'column-right':
+          return insertInTable(table, 'column', right)
+        case 'delete-row':
+          next = { row: Math.max(0, Math.min(at.row, table.rows.length - 2)), col: at.col }
+          return removeFromTable(table, 'row', at.row) ?? table
+        case 'delete-column':
+          next = { row: at.row, col: Math.max(0, Math.min(at.col, table.columns.length - 2)) }
+          return removeFromTable(table, 'column', at.col) ?? table
+        case 'merge-cells': {
+          if (!end) return table
+          next = tableRange(table, at, end)
+          return mergeCells(table, at, end)
+        }
+        case 'split-cell':
+          return splitCell(table, at)
+      }
+    })
+    setReach(null)
+    setCell({ id, row: next.row, col: next.col, focus: (focusCount.current += 1) })
   }
 
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
@@ -1354,9 +1401,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     }
     if (tool === 'select' && grips.onPointerDown(event)) return
     // A click on the chosen table picks the cell to write in.
-    if (tool === 'select' && !event.originalEvent.shiftKey && editedTable) {
+    if (tool === 'select' && editedTable) {
       const place = tablePlaceAt(editedTable, toLocalPoint(editedTable, event.point))
       if (place && pickElement(document, event.point, 6 / document.camera.zoom)?.id === editedTable.id) {
+        // With Shift, the range from the cell being written in reaches here.
+        if (event.originalEvent.shiftKey && cellPlace) {
+          setReach({ id: editedTable.id, from: `${cellPlace.row} ${cellPlace.col}`, ...place })
+          return
+        }
         setCell({ id: editedTable.id, ...place, focus: (focusCount.current += 1) })
         return
       }
@@ -1548,6 +1600,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   // The one table chosen, if it may be written in.
   const editedTable =
     !readOnly && tool === 'select' && only?.type === 'table' && pickable().some((element) => element.id === only.id) ? only : null
+  const rangeEnd = (at: CellPlace | null) =>
+    reach && editedTable && at && reach.id === editedTable.id && reach.from === `${at.row} ${at.col}` &&
+    reach.row < editedTable.rows.length && reach.col < editedTable.columns.length
+      ? { row: reach.row, col: reach.col }
+      : undefined
   const cellPlace = editedTable && cell?.id === editedTable.id && cell.row < editedTable.rows.length && cell.col < editedTable.columns.length ? cell : null
   const chosenElements = selected.length > 0 ? pickable().filter((element) => selected.includes(element.id)) : []
   const hatchable = chosenElements.filter(canHatch)
@@ -1823,6 +1880,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             onPlace={(at) => setCell({ id: editedTable.id, ...at, focus: (focusCount.current += 1) })}
             onPaste={(at, pasted) => changeTable(editedTable.id, (table) => pasteCells(table, at, parseCellText(pasted)))}
             onDone={() => toInput()}
+            range={rangeEnd(cellPlace ?? { row: 0, col: 0, id: editedTable.id, focus: 0 })}
+            onRange={(end) => {
+              const from = cellPlace ?? { row: 0, col: 0 }
+              setReach({ id: editedTable.id, from: `${from.row} ${from.col}`, ...end })
+            }}
+            onAction={(action) => tableAction(editedTable.id, action, cellPlace ?? { row: 0, col: 0 }, rangeEnd(cellPlace ?? { row: 0, col: 0 }))}
           />
         )}
         {!readOnly && leader && (
@@ -2042,7 +2105,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           ))}
           {editedTable && cellPlace && (
             <g transform={getElementSvgTransform(editedTable)}>
-              <rect {...tableCellBox(editedTable, tableCellAt(editedTable, cellPlace) ?? cellPlace)} className="flowmat-editor-selection" />
+              <rect
+                {...tableCellBox(
+                  editedTable,
+                  rangeEnd(cellPlace) ? tableRange(editedTable, cellPlace, rangeEnd(cellPlace)!) : (tableCellAt(editedTable, cellPlace) ?? cellPlace),
+                )}
+                className="flowmat-editor-selection"
+              />
             </g>
           )}
           {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}

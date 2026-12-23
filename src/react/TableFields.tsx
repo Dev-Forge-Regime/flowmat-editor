@@ -2,7 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type
 import type { TableElement } from '../model/EditorElement'
 import { tableCellAt, type CellPlace } from '../model/Table'
 
-export type TableLabel = 'table-cell' | 'table-row' | 'table-column' | 'apply-text'
+export type TableLabel = 'table-cell' | 'table-row' | 'table-column' | 'apply-text' | TableAction
+
+export type TableAction =
+  | 'row-above' | 'row-below' | 'column-left' | 'column-right' | 'delete-row' | 'delete-column' | 'merge-cells' | 'split-cell'
+const ACTIONS: readonly TableAction[] = [
+  'row-above', 'row-below', 'column-left', 'column-right', 'delete-row', 'delete-column', 'merge-cells', 'split-cell',
+]
 
 /** Whether a paste is cells of a spreadsheet rather than words: tabs, or lines of what it also gives as a table. */
 export function isCells(data: Pick<DataTransfer, 'getData'>): boolean {
@@ -25,6 +31,10 @@ interface Props {
   /** Cells pasted from a spreadsheet, from the place on. */
   onPaste: (place: CellPlace, text: string) => void
   onDone: () => void
+  /** The other end of a range chosen for merging. */
+  onRange: (place: CellPlace) => void
+  range?: CellPlace
+  onAction: (action: TableAction) => void
 }
 
 /** The place `by` rows or columns on, stepping over what a merged cell covers; the same one at an edge. */
@@ -45,7 +55,7 @@ function step(element: TableElement, place: CellPlace, rows: number, columns: nu
  * Ctrl or Cmd with an arrow goes that way, Escape leaves the cell as it was. Typing changes only this field; the drawing
  * changes, as one step to undo, when the cell is left.
  */
-export function TableFields({ element, place, labels, focus, onHistory, onText, onPlace, onPaste, onDone }: Props) {
+export function TableFields({ element, place, labels, focus, onHistory, onText, onPlace, onPaste, onDone, onRange, range, onAction }: Props) {
   const held = tableCellAt(element, place)?.text ?? ''
   // The field stays the same element from cell to cell, so that no key typed on the way is lost.
   const shown = `${place.row} ${place.col} ${held}`
@@ -99,6 +109,13 @@ export function TableFields({ element, place, labels, focus, onHistory, onText, 
     // Enter and Tab that end a syllable being composed, as in Korean, are the input method's.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     const arrow = event.ctrlKey || event.metaKey ? { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key] : undefined
+    if (arrow && event.shiftKey) {
+      // Ctrl or Cmd with Shift and an arrow reaches out a range to merge.
+      onRange(step(element, range ?? place, arrow[0], arrow[1]))
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     const undo = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)
     if (undo && (!typed.current || typed.current.value === typed.current.held)) {
       typed.current = null
@@ -159,6 +176,10 @@ export function TableFields({ element, place, labels, focus, onHistory, onText, 
         />
       </label>
       <button type="button" onClick={() => take()}>{labels['apply-text']}</button>
+      {ACTIONS.map((action) => (
+        // What was typed is taken first; nothing is done to the table while it cannot be.
+        <button key={action} type="button" onClick={() => take() && onAction(action)}>{labels[action]}</button>
+      ))}
     </span>
   )
 }

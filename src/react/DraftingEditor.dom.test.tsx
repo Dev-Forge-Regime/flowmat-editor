@@ -1263,6 +1263,7 @@ describe('TABLE', () => {
     // Nothing changes while typing.
     expect(onChange).toHaveBeenCalledTimes(1)
     press('Tab')
+    expect(table().cells).toEqual([{ row: 0, col: 0, text: 'first' }])
     expect(word(table(), 0, 0)).toBe('first')
     type('second')
     press('Enter', { isComposing: true })
@@ -1389,6 +1390,26 @@ describe('TABLE', () => {
     expect(field().value).toBe('mine')
     press('Tab')
     expect((latest.elements[0] as TableElement).cells[0].text).toBe('mine')
+  })
+
+  it('puts rows in and out and merges a range, each one step to undo', () => {
+    const { table } = held()
+    make()
+    type('a')
+    click(button('Row below')!)
+    expect(word(table(), 0, 0)).toBe('a')
+    expect(table().rows).toHaveLength(4)
+    click(button('Delete column')!)
+    expect(table().columns).toHaveLength(2)
+    key('z', { ctrlKey: true })
+    expect(table().columns).toHaveLength(3)
+    // From the first cell, two to the right and one down.
+    point(110, 110)
+    for (const arrow of ['ArrowRight', 'ArrowDown']) press(arrow, { ctrlKey: true, shiftKey: true })
+    click(button('Merge cells')!)
+    expect(table().cells).toEqual([{ row: 0, col: 0, text: 'a', rowSpan: 2, colSpan: 2 }])
+    click(button('Split cell')!)
+    expect(table().cells).toEqual([{ row: 0, col: 0, text: 'a' }])
   })
 
   it('is not written in when its layer is locked or the editor is read-only', () => {
