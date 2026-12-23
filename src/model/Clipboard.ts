@@ -42,18 +42,29 @@ function blocksUsed(elements: readonly EditorElement[], blocks: readonly BlockDe
 }
 
 /**
+ * Whether an element can be taken along: an insert whose block is missing cannot, or it would show whatever block the
+ * drawing it is pasted into has under that id.
+ */
+const complete = (blocks: readonly BlockDefinition[]) => {
+  const there = new Set(blocks.map((block) => block.id))
+  return (element: EditorElement) => element.type !== 'insert' || there.has(element.blockId)
+}
+
+/**
  * The chosen elements as something to paste; null when none are chosen. Without a base point the lower left corner of
  * what was chosen is it.
  */
 export function copyElements(document: EditorDocument, ids: readonly ElementId[], base?: Vec2): ClipboardContent | null {
   const chosen = new Set(ids)
+  const whole = complete(document.blocks ?? [])
   const taken = document.elements.filter(
-    (element) => chosen.has(element.id) && (element.type !== 'group' || element.childIds.every((id) => chosen.has(id))),
+    (element) =>
+      chosen.has(element.id) && whole(element) && (element.type !== 'group' || element.childIds.every((id) => chosen.has(id))),
   )
   if (taken.length === 0) return null
   const inside = new Set(taken.map((element) => element.id))
   const elements = taken.map((element) => renameElementIds(element, (id) => (inside.has(id) ? id : null)))
-  const blocks = blocksUsed(elements, document.blocks ?? [])
+  const blocks = blocksUsed(elements, document.blocks ?? []).map((block) => ({ ...block, elements: block.elements.filter(whole) }))
   const layerIds = new Set([...elements, ...blocks.flatMap((block) => block.elements)].map((element) => element.layerId))
   const layers = (document.layers ?? []).filter((layer) => layerIds.has(layer.id))
   const box = unionBoxes(elements.filter((element) => element.type !== 'group').map(getElementBounds))
@@ -85,7 +96,10 @@ export function readClipboard(text: string): ClipboardContent | null {
     const { x, y } = value.base ?? {}
     if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null
     const document = fromSerializedEditorDocument(value.document)
-    const elements = document.elements.length + (document.blocks ?? []).reduce((sum, block) => sum + block.elements.length, 0)
+    const inBlocks = (document.blocks ?? []).flatMap((block) => block.elements)
+    const elements = document.elements.length + inBlocks.length
+    const whole = complete(document.blocks ?? [])
+    if (!document.elements.every(whole) || !inBlocks.every(whole)) return null
     return document.elements.length > 0 && elements <= MOST_ELEMENTS ? { document, base: { x, y } } : null
   } catch {
     return null
