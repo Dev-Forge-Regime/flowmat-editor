@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -25,7 +25,7 @@ import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
 import { BlockPanel, type BlockLabels } from './BlockPanel'
 import { LayerPanel, LINE_WEIGHTS, type LayerLabels } from './LayerPanel'
-import { decodeDxf, fromDxf } from '../dxf/DxfImport'
+import { decodeDxf, DxfError, DXF_ERRORS, formatDxfError, fromDxf, type DxfErrorCode, type DxfImportResult } from '../dxf/DxfImport'
 import { PAPER_SIZES, toPrintHtml, toSvgSheet, type PaperSize, type SheetOptions } from '../renderer/svg/SvgSheet'
 import { PointInputField } from './PointInputField'
 import { SvgEditorSurface, type SvgEditorPointerEvent } from './SvgEditorSurface'
@@ -120,6 +120,10 @@ const DEFAULT_LABELS = {
   'not-read': 'Not read',
   approximated: 'Approximated',
   'open-failed': 'Could not open the file',
+  ...(Object.fromEntries(Object.entries(DXF_ERRORS).map(([code, message]) => [`dxf-${code}`, message])) as Record<
+    `dxf-${DxfErrorCode}`,
+    string
+  >),
   'line-type': 'Line type',
   'line-width': 'Line width (mm)',
   solid: 'Solid',
@@ -131,7 +135,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | `dxf-${string}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -230,6 +234,16 @@ export interface DraftingEditorProps {
    * the document. A dimension keeps the points it was given; it does not follow a box that moves later.
    */
   references?: readonly ReferenceBox[]
+  /**
+   * Looking only: pan, zoom, select, measure, show and hide layers, save and print. Nothing changes the document, so
+   * `onChange` is never called.
+   */
+  readOnly?: boolean
+  /**
+   * Asked before an opened DXF file replaces the drawing; false (or a promise of it) keeps the drawing. Left out, the
+   * file replaces it at once.
+   */
+  onImport?: (result: DxfImportResult) => boolean | Promise<boolean>
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -238,16 +252,24 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
-  const history = useDocumentHistory(given, onChange)
+  const history = useDocumentHistory(given, onChange, readOnly)
   // A large drawing takes longer to draw than a frame lasts.
   const view = useViewport(given.camera, width, height, { defer: given.elements.length > 1000 })
+  /** Layers shown or hidden while looking only, which the document is not told of. */
+  const [seenLayers, setSeenLayers] = useState<Readonly<Record<string, boolean>>>({})
+  const layersShown =
+    readOnly && given.layers
+      ? { layers: given.layers.map((entry) => ({ ...entry, visible: seenLayers[entry.id] ?? entry.visible })) }
+      : null
   // The view is the editor's own: zooming is neither an edit nor something to undo.
-  const document = { ...given, camera: view.camera }
+  const document = { ...given, ...layersShown, camera: view.camera }
   /** Records a change, with the camera the document came with. */
   const commit = (next: EditorDocument) => history.commit({ ...next, camera: history.current.current.camera })
-  const [tool, setTool] = useState<DraftingTool>('select')
+  const [chosenTool, setTool] = useState<DraftingTool>('select')
+  // Looking only, a tool that was on gives way to selecting.
+  const tool = readOnly && !SELECT_TOOLS.includes(chosenTool) ? 'select' : chosenTool
   const [selection, setSelection] = useState<readonly ElementId[]>([])
   const [marquee, setMarquee] = useState<{ from: Vec2; to: Vec2 } | null>(null)
   const [ortho, setOrtho] = useState(false)
@@ -333,15 +355,23 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setTool('select')
   }
 
+  const latest = useRef({ replace: (_: EditorDocument) => {} })
+  latest.current.replace = (next) => {
+    finish()
+    setSelection([])
+    commit(next)
+  }
+
   /** Replaces the drawing with a DXF file's, as one step that can be undone. */
   async function openDxf(file: File) {
     try {
       // Before reading it all into memory: a byte is at least a third of a character.
-      if (file.size > 90_000_000) throw new Error('The file is too large.')
-      const { document: read, skipped, approximated } = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
-      finish()
-      setSelection([])
-      commit(read)
+      if (file.size > 90_000_000) throw new DxfError('file-too-large')
+      const result = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
+      if (onImport && !(await onImport(result))) return
+      const { document: read, skipped, approximated } = result
+      // The host may have taken its time: the drawing is replaced as the editor is now.
+      latest.current.replace(read)
       const { bounds } = toSvgFragment(read.elements, { layers: read.layers, blocks: read.blocks })
       if (bounds) view.setCamera(fitCamera(bounds, width, height))
       const counted = (label: string, counts: Record<string, number>) => {
@@ -350,7 +380,13 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       }
       setNotice([counted(text['not-read'], skipped), counted(text.approximated, approximated)].filter(Boolean).join('  ·  ') || null)
     } catch (error) {
-      setNotice(`${text['open-failed']}: ${error instanceof Error ? error.message : String(error)}`)
+      const why =
+        error instanceof DxfError
+          ? formatDxfError(text[`dxf-${error.code}`], error.params)
+          : error instanceof Error
+            ? error.message
+            : String(error)
+      setNotice(`${text['open-failed']}: ${why}`)
     }
   }
 
@@ -681,40 +717,46 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             </button>
           ))}
         </div>
-        <div role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw">
-          {DRAWING_TOOLS.map((name) => (
-            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-              {text[name]}
+        {!readOnly && (
+          <div role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw">
+            {DRAWING_TOOLS.map((name) => (
+              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                {text[name]}
+              </button>
+            ))}
+          </div>
+        )}
+        {!readOnly && (
+          <div role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify">
+            {MODIFY_TOOLS.map((name) => (
+              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                {text[name]}
+              </button>
+            ))}
+            <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
+            <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
+            <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
+              {text['to-front']}
             </button>
-          ))}
-        </div>
-        <div role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify">
-          {MODIFY_TOOLS.map((name) => (
-            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-              {text[name]}
+            <button type="button" onClick={() => commit(sendToBack(history.current.current, selected))} disabled={selected.length === 0}>
+              {text['to-back']}
             </button>
-          ))}
-          <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
-          <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
-          <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
-            {text['to-front']}
-          </button>
-          <button type="button" onClick={() => commit(sendToBack(history.current.current, selected))} disabled={selected.length === 0}>
-            {text['to-back']}
-          </button>
-          <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>
-            {text.array}
-          </button>
-          <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
-          <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
-        </div>
-        <div role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension">
-          {DIMENSIONING_TOOLS.map((name) => (
-            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-              {text[name]}
+            <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>
+              {text.array}
             </button>
-          ))}
-        </div>
+            <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
+            <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
+          </div>
+        )}
+        {!readOnly && (
+          <div role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension">
+            {DIMENSIONING_TOOLS.map((name) => (
+              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                {text[name]}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="group" aria-label={text['group-view']} className="flowmat-drafting-group flowmat-drafting-group--view">
           <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
           <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
@@ -733,24 +775,26 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           >
             {text.print}
           </button>
-          <label>
-            {text['open-dxf']}{' '}
-            <input
-              type="file"
-              accept=".dxf"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                // Cleared, so that the same file can be opened again.
-                event.target.value = ''
-                if (file) void openDxf(file)
-              }}
-            />
-          </label>
+          {!readOnly && (
+            <label>
+              {text['open-dxf']}{' '}
+              <input
+                type="file"
+                accept=".dxf"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  // Cleared, so that the same file can be opened again.
+                  event.target.value = ''
+                  if (file) void openDxf(file)
+                }}
+              />
+            </label>
+          )}
         </div>
         {children}
       </div>
       <div className="flowmat-drafting-options">
-        {tool === 'select' && selected.length > 0 && (
+        {!readOnly && tool === 'select' && selected.length > 0 && (
           <>
             <label>
               {text['line-type']}{' '}
@@ -787,7 +831,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             </label>
           </>
         )}
-        {tool === 'select' && selected.length > 0 && showArray && (
+        {!readOnly && tool === 'select' && selected.length > 0 && showArray && (
           <>
             {(['rows', 'columns', 'row-spacing', 'column-spacing'] as const).map((field) => (
               <label key={field}>
@@ -833,9 +877,20 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         )}
       </div>
       {showLayers && (
-        <LayerPanel document={document} onChange={commit} current={layer} onCurrentChange={setLayer} labels={layerLabels} />
+        <LayerPanel
+          document={document}
+          onChange={
+            readOnly
+              ? (next) => setSeenLayers(Object.fromEntries((next.layers ?? []).map((entry) => [entry.id, entry.visible])))
+              : commit
+          }
+          current={layer}
+          onCurrentChange={setLayer}
+          labels={layerLabels}
+          readOnly={readOnly}
+        />
       )}
-      {(tool === 'insert' || (tool === 'select' && selected.length > 0)) && (
+      {!readOnly && (tool === 'insert' || (tool === 'select' && selected.length > 0)) && (
         <BlockPanel
           choices={choices}
           chosen={chosenBlock ?? ''}
@@ -923,18 +978,20 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         </SvgEditorSurface>
       </div>
       <output aria-live="polite">{notice ?? readout() ?? (step ? (prompt?.(step) ?? PROMPTS[step]) : '')}</output>
-      <PointInputField
-        label={text.input}
-        onSubmit={(value) => {
-          // Enter on an empty field finishes what is running.
-          if (value.trim() === '' && draw.step !== 'text') {
-            finish()
-            return true
-          }
-          return tool === 'line' ? line.submit(value) : drawShape ? draw.submit(value) : modify.submit(value)
-        }}
-        onCancel={cancel}
-      />
+      {!readOnly && (
+        <PointInputField
+          label={text.input}
+          onSubmit={(value) => {
+            // Enter on an empty field finishes what is running.
+            if (value.trim() === '' && draw.step !== 'text') {
+              finish()
+              return true
+            }
+            return tool === 'line' ? line.submit(value) : drawShape ? draw.submit(value) : modify.submit(value)
+          }}
+          onCancel={cancel}
+        />
+      )}
     </div>
   )
 }

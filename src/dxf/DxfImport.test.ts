@@ -12,7 +12,7 @@ import { deserializeEditorDocument, serializeEditorDocument } from '../model/Edi
 import type { EditorElement, InsertElement } from '../model/EditorElement'
 import { toElementId } from '../model/ElementId'
 import { toDxf } from './DxfExport'
-import { decodeDxf, fromDxf } from './DxfImport'
+import { decodeDxf, fromDxf , type DxfError } from './DxfImport'
 
 const id = toElementId
 const round = (value: number) => Math.round(value * 1e4) / 1e4 + 0
@@ -343,5 +343,22 @@ describe('decodeDxf', () => {
     const older = new Uint8Array([...new TextEncoder().encode(head('AC1015')), 0xb0, 0xa1])
     expect(decodeDxf(older).endsWith('가')).toBe(true)
     expect(decodeDxf(new TextEncoder().encode(`${head('AC1027')}가`)).endsWith('가')).toBe(true)
+  })
+})
+
+describe('import errors', () => {
+  it('carry a code and what fills their message', () => {
+    const thrown = (run: () => unknown) => {
+      try {
+        run()
+      } catch (error) {
+        return error as DxfError
+      }
+      throw new Error('nothing was thrown')
+    }
+    expect(thrown(() => fromDxf('x\ny'))).toMatchObject({ name: 'DxfError', code: 'not-dxf', params: { line: 1 } })
+    expect(thrown(() => fromDxf('AutoCAD Binary DXF'))).toMatchObject({ code: 'binary' })
+    expect(thrown(() => fromDxf('0\nEOF'))).toMatchObject({ code: 'no-sections' })
+    expect(thrown(() => fromDxf('0\nSECTION', { characters: 2 }))).toMatchObject({ code: 'too-large', params: { limit: 2 } })
   })
 })
