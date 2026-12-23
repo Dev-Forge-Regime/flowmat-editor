@@ -306,3 +306,49 @@ Autodesk 도움말(help.autodesk.com, www.autodesk.com)은 작업 환경에서 �
   AutoCAD의 섬 감지·틈 허용(HPGAPTOL)·연관 해치는 없다. 열린 곳은 끝점에 원을 그린다.
 - MATCHPROP: 도면층·색·선 종류·굵기·투명도, 닫힌 도형끼리 채움·해치, 문자·치수끼리 글자 모양. 블록은 도면층만.
   ALIGN: 점 쌍 하나는 이동, 둘은 이동과 회전이며 축척은 물어본다(기본 아니오).
+
+## 저장이 늘어나는 기능의 설계: LEADER, MTEXT, 따라가는 치수, ATTDEF (구현 전)
+
+2026-12-23에 쓴 설계다. 구현하지 않았다. AutoCAD 도움말은 접속하지 못해 대조하지 않았다.
+
+### 옛 판이 읽을 때의 규칙 (지금 코드 기준)
+
+- 모르는 **요소 종류**가 있으면 문서 전체를 읽지 않는다(`Unsupported element type`). 덮어써서 잃는 일은 없지만 열 수도 없다.
+- 모르는 **필드**는 그대로 보존하고 다시 쓴다(요소, 블록, 문서). 그리지는 않는다.
+- 판 번호 2를 읽는 개발판을 FlowMat이 이미 쓰고 있으므로, **새 요소 종류가 든 문서는 `schemaVersion` 3**으로 쓰는 것을
+  권한다. 옛 개발판이 "모르는 종류" 대신 "모르는 판"이라고 알린다. 필드만 늘면 판을 올리지 않는다.
+
+### 자료 모델
+
+| 기능 | 요소·필드 | 형 | 판 | 옛 판(2)이 읽으면 |
+|---|---|---|---|---|
+| LEADER | 새 종류 `leader` | `points: {x, y}[]`(2개 이상, 첫 점이 화살표 끝), `text?: 문자열`(줄 바꿈 허용), `arrow?: 'arrow'\|'none'`, `style`은 치수 스타일과 같음 | 3 | 문서를 거절 |
+| MTEXT | 새 종류 없이 `text` 확장 | `text`에 `\n` 허용, `wrapWidth?: 0보다 큰 수`, `lineSpacing?: 0보다 큰 배수`, `align?: 'left'\|'center'\|'right'` | 2 | 열린다. 한 줄로 그리고 필드는 보존 |
+| 따라가는 치수 | `dimension.anchors?` | `{from?, to?, vertex?}`, 각 값 `{elementId: 문자열, grip: 문자열}`. `grip`은 손잡이 이름(`vertex-1`, `corner-2`, `quadrant-0`, `move-0`) | 2 | 열린다. 따라가지 않고 필드는 보존 |
+| ATTDEF | 블록 정의의 `attributeDefinitions?` | `{tag: 비지 않은 문자열, prompt?, default?: 문자열, at: {x, y}(블록 좌표), fontSize: 0보다 큼, rotation?: 도, visible: 참·거짓}[]` | 2 | 열린다. 정의 글은 안 보이고 필드는 보존. 값(`insert.attributes`)은 지금도 읽음 |
+
+### 동작에서 정한 것
+
+- **LEADER:** 마지막 점에서 글 쪽으로 짧은 수평선을 자동으로 긋는다. 글자 크기는 치수처럼 축척을 따른다. 가리키는 도형에
+  연결하지 않는다(점은 좌표다). DXF는 `LEADER` + `MTEXT`로 내고, 지금 버리는 `LEADER`를 읽는다.
+- **MTEXT:** 지금 DXF의 MTEXT는 줄마다 `text` 하나로 들어온다. 이 확장 뒤에는 하나로 들어온다. 상자(`width`, `height`)는
+  글을 넣거나 고칠 때 다시 잰다.
+- **따라가는 치수:** 연결선(`startBinding`)처럼, 편집으로 **바뀐 요소에 붙은 치수만** 다시 계산한다. 열 때는 계산하지 않으므로
+  옛 판에서 도형을 옮긴 문서가 저절로 바뀌지 않는다. 붙은 도형을 지우면 `anchors`에서 그 항목을 지우고 좌표는 남긴다. 함께
+  복사하면 복사본에 붙이고, 치수만 복사하면 뗀다. 꼭짓점을 더하고 지울 때는 같은 편집에서 번호를 고친다. 블록 안의 도형에는
+  붙이지 않는다. 객체 스냅으로 점을 잡을 때 붙인다.
+- **ATTDEF:** 값이 있으면 값, 없으면 `default`를 `at`에 그린다. `visible: false`면 그리지 않는다. 뒤집힌 삽입에서도 글은
+  바로 읽힌다. DXF의 `ATTDEF`를 읽고 쓴다.
+
+### FlowMat에서 바꿀 곳
+
+| 곳 | LEADER | MTEXT | 따라가는 치수 | ATTDEF |
+|---|---|---|---|---|
+| 서버 `element_type` | `leader` 추가 | 그대로 | 그대로 | 그대로 |
+| 서버 `schemaVersion` | 3 허용 | 그대로 | 그대로 | 그대로 |
+| 서버 요소 필드(`EditorElementRequest`와 저장) | `points`(치수·폴리라인과 같은 JSON), `text`, `arrow`, `style` | `wrapWidth`, `lineSpacing`, `align`. 글 칸이 줄 바꿈과 긴 글을 받는지 확인 | `anchors`(JSON) | 문서의 `blocks`를 통째로 저장하면 그대로. 2MiB 한도에 포함 |
+| `editorDocumentBackendAdapter` | 새 종류와 필드를 옮김 | 필드 세 개를 옮김 | `anchors`를 옮김. 요소 복제·삭제 때 `elementId`가 서버 id로 바뀌면 함께 바꿈 | 바꿀 것 없음(블록 그대로) |
+| 도면 화면 | 단추·명령 이름 | 여러 줄 입력칸 | 공정 상자(`references`)에는 붙지 않음 | 속성 값 입력(지금 `BlockPanel`) |
+| 함께 편집(ADR-042, 요소 단위) | 요소 하나 | 요소 하나 | 도형을 옮기면 치수 요소도 함께 바뀌어 두 요소를 저장 | 문서 수준 |
+
+먼저 할 순서는 MTEXT(가장 작고 판을 안 올림) → ATTDEF → LEADER(판 3) → 따라가는 치수(가장 큼)를 권한다.
