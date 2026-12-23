@@ -300,6 +300,7 @@ function readElement(value: unknown): EditorElement {
         offset: readNumber(record, 'offset'),
         ...(record.text === undefined ? null : { text: readString(record, 'text') }),
         ...(record.precision === undefined ? null : { precision: readNonNegativeNumber(record, 'precision') }),
+        ...(record.anchors === undefined ? null : { anchors: readAnchors(record) }),
         style: readDimensionStyle(record, 'style'),
       }
     }
@@ -440,6 +441,16 @@ function readDimensionStyle(record: Record<string, unknown>, key: string): Dimen
     fontSize: readNonNegativeNumber(style, 'fontSize'),
     opacity: readOpacity(style),
   }
+}
+
+function readAnchors(record: Record<string, unknown>): NonNullable<DimensionElement['anchors']> {
+  const anchors = readRecord(record, 'anchors')
+  const read = (key: 'from' | 'to' | 'vertex') => {
+    if (anchors[key] === undefined) return null
+    const anchor = readRecord(anchors, key)
+    return { [key]: { ...anchor, elementId: toElementId(readString(anchor, 'elementId')), grip: readString(anchor, 'grip') } }
+  }
+  return { ...anchors, ...read('from'), ...read('to'), ...read('vertex') }
 }
 
 function readDimensionKind(record: Record<string, unknown>): DimensionElement['kind'] {

@@ -59,6 +59,7 @@ export function cloneEditorElement(
         from: { ...element.from },
         ...(element.vertex ? { vertex: { ...element.vertex } } : null),
         to: { ...element.to },
+        ...(element.anchors ? { anchors: { ...element.anchors } } : null),
       }
     case 'insert':
       return {

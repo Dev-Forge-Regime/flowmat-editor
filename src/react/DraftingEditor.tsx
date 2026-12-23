@@ -37,6 +37,7 @@ import { useDocumentHistory } from './useDocumentHistory'
 import { useLineTool } from './useLineTool'
 import { useGripEdit } from './useGripEdit'
 import { HatchFields } from './HatchFields'
+import { updateAnchoredDimensions } from '../model/DimensionAnchors'
 import { assignHostIds, type IdKind } from '../model/HostIds'
 import { findSimilar } from '../selection/SelectSimilar'
 import { copyElements, pasteClipboard, readClipboard, writeClipboard, type ClipboardContent } from '../model/Clipboard'
@@ -422,6 +423,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
    */
   const commit = (next: EditorDocument, replaced = false) => {
     const was = history.current.current
+    // What hangs on the changed elements is measured again, in the same step. A new drawing is taken as it is.
+    if (!replaced) next = updateAnchoredDimensions(was, next)
     if (!hostId) {
       history.commit({ ...next, camera: was.camera })
       return <T extends string>(id: T) => id

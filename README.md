@@ -174,6 +174,20 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Dimensions that follow
+
+A dimension whose measured points were snapped to a shape keeps them in `anchors` (`{ from?, to?, vertex? }`, each the
+`elementId` and the `grip`, as `getGrips` names it). When the shape is edited the dimension is measured again in the same
+undo step; its line keeps its offset. A radius holds the centre of a circle and keeps its direction. A shape that is
+deleted leaves the dimension where it was; copied together, the copy follows the copy; a dimension copied or moved away
+by itself lets go. Nothing is measured again when a document is only opened. Elements inside a block, the host's
+`references` boxes and crossings that are no element's own point are not followed; while a grip is dragged the dimension
+moves when it is let go.
+
+`DraftingEditor` and `modifyAt`/`modifyTyped` do this themselves. A host that edits elements its own way calls
+`updateAnchoredDimensions(before, after)` on the result, and one that gives an element another id calls
+`renameElement`.
+
 ## Continued and baseline dimensions
 
 DIMCONTINUE (`DCO`) and DIMBASELINE (`DBA`) go on from the selected linear, aligned or angular dimension, else from the

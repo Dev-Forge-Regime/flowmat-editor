@@ -3,8 +3,9 @@ import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import { parsePointInput } from '../input/PointInput'
 import { getDrawnElements, pickElement } from '../model/Block'
+import { anchorAt } from '../model/DimensionAnchors'
 import type { EditorDocument } from '../model/EditorDocument'
-import type { DimensionElement } from '../model/EditorElement'
+import type { DimensionAnchor, DimensionElement } from '../model/EditorElement'
 import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { canChain, chainDimension, type ChainMode } from '../tools/DimensionChain'
@@ -65,15 +66,16 @@ export function useDimensionChain(options: UseDimensionChainOptions) {
     return from && canChain(from) ? { from, step: there.length + 1, origin: next ? undefined : running.picked?.origin } : null
   }
 
-  function make(point: Vec2, id: ElementId): DimensionElement | null {
+  function make(point: Vec2, id: ElementId, anchor?: DimensionAnchor | null): DimensionElement | null {
     const found = mode && at(state())
     const order = Math.max(0, ...document.elements.map((element) => element.order)) + 1
-    return found ? chainDimension(found.from, point, mode, { id, order, step: found.step, origin: found.origin }) : null
+    return found ? chainDimension(found.from, point, mode, { id, order, step: found.step, origin: found.origin, anchor }) : null
   }
 
-  function place(point: Vec2) {
+  function place(point: Vec2, snap?: ObjectSnap | null) {
+    const anchor = snap ? anchorAt(document, snap.elementIds[0], point) : null
     if (!make(point, toElementId('dimension-preview'))) return
-    const made = make(point, nextId())!
+    const made = make(point, nextId(), anchor)!
     const id = onDimension(made) ?? made.id
     update({ ...state(), made: [...state().made, id], cursor: null, snap: null })
   }
@@ -112,7 +114,10 @@ export function useDimensionChain(options: UseDimensionChainOptions) {
     onPointerDown(event: SvgEditorPointerEvent) {
       if (!mode || event.originalEvent.button !== 0) return
       if (state().picking) pick(event.point)
-      else place(follow(event.point))
+      else {
+        const point = follow(event.point)
+        place(point, latest.current.snap)
+      }
     },
     onPointerMove(event: SvgEditorPointerEvent) {
       if (mode && !state().picking) follow(event.point)

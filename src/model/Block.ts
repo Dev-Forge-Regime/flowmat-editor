@@ -286,6 +286,8 @@ export function createBlock(
     base: { x: input.base.x - box.x, y: input.base.y - box.y },
     elements: input.elements.map((element) => {
       const moved = { ...element, x: element.x - box.x, y: element.y - box.y, parentId: null }
+      // Nothing inside a block follows anything.
+      if (moved.type === 'dimension') delete moved.anchors
       return moved.type === 'line' ? { ...moved, startBinding: null, endBinding: null } : moved
     }),
     ...(input.attributeDefinitions?.length

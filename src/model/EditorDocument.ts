@@ -2,6 +2,7 @@ import type { Camera } from './Camera'
 import { createCamera } from './Camera'
 import type { EditorElement } from './EditorElement'
 import type { ElementId } from './ElementId'
+import { renameElementIds } from './ElementRefs'
 import type { BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 
@@ -127,6 +128,11 @@ export function deleteElements(doc: EditorDocument, ids: readonly ElementId[]): 
  * (kept as a plain freeform line) rather than deleted along with it.
  */
 function detachDanglingBindings(element: EditorElement, deletedIds: ReadonlySet<ElementId>): EditorElement {
+  // A dimension stays where it is, no longer following what has gone.
+  if (element.type === 'dimension' && element.anchors) {
+    if (!Object.values(element.anchors).some((anchor) => deletedIds.has(anchor.elementId))) return element
+    return renameElementIds(element, (id) => (deletedIds.has(id) ? null : id))
+  }
   if (element.type !== 'line') return element
   const startBinding = element.startBinding && deletedIds.has(element.startBinding.elementId) ? null : element.startBinding
   const endBinding = element.endBinding && deletedIds.has(element.endBinding.elementId) ? null : element.endBinding
