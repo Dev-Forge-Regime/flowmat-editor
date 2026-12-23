@@ -785,10 +785,9 @@ function plainMText(value: string): string[] {
     .replace(/\\[LlOoKk]/g, '')
     .replace(/\\~/g, ' ')
     .replace(/[{}]/g, '')
-    .replace(/\u0001/g, '\\')
-    .replace(/\u0002/g, '{')
-    .replace(/\u0003/g, '}')
-  return bare.split(/\\P|\^J/).map((line) => plainText(line.replace(/\^I/g, ' ').replace(/\^ /g, '^')))
+  // What was escaped is put back last, so that a backslash of the text's own is not read as a code again.
+  const unescaped = (line: string) => line.replace(/\u0001/g, '\\').replace(/\u0002/g, '{').replace(/\u0003/g, '}')
+  return bare.split(/\\P|\^J/).map((line) => unescaped(plainText(line.replace(/\^I/g, ' ').replace(/\^ /g, '^'))))
 }
 
 /** The points given by two repeated group codes, in the order they appear. */

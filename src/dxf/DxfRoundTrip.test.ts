@@ -201,3 +201,17 @@ describe('text in lines through DXF', () => {
     expect(dxf.match(/\r\nTEXT\r\n/g)).toHaveLength(2)
   })
 })
+
+describe('backslashes of a text’s own', () => {
+  const written = '1. 자르기 {x} \\P 100% \\{a\\} \\~ \\\\ \\U+0041 ^J end'
+
+  it.each([{}, { wrapWidth: 900 }, { align: 'center' }])('stay as typed through DXF (%o)', (more) => {
+    const element = fitTextBox({ ...createTextElement({ ...next(), x: 0, y: 0, width: 0, height: 0, text: written }), ...more } as never)
+    const { dxf } = toDxf({ ...createEmptyEditorDocument(), elements: [element] })
+    const read = fromDxf(decodeDxf(new TextEncoder().encode(dxf))).document.elements
+    expect(read).toHaveLength(1)
+    // A single line goes as TEXT, which has no escapes to tell \U+ from a letter.
+    const expected = 'wrapWidth' in more || 'align' in more ? written : written.replace('\\U+0041', 'A')
+    expect(read[0]).toMatchObject({ text: expected })
+  })
+})
