@@ -187,11 +187,20 @@ line of its own; it is a copy and does not follow what it was found from. Where 
 are circled. Things standing inside are hatched over, with a notice. Ellipses and freehand lines are followed as straight
 pieces; text and dimensions bound nothing. `findBoundary` does the finding.
 
+## Match properties and align
+
+MATCHPROP (`MA`) takes the selected object, or the first one clicked, and gives its looks to each one clicked after:
+layer, colour, line type and width, opacity, between closed shapes the fill and hatching, between texts or dimensions the
+lettering (a block takes the layer only). `matchProperties` does it without React.
+
+ALIGN (`AL`) moves the selection so that a point of it lands on another, then, if a second pair is given, turns it to line
+up and, on `y`, scales it to fit. Enter at the second point only moves.
+
 ## Command line
 
 With the drawing in focus, typing goes to the input line, where `DraftingEditor` takes command names and the short ones
 AutoCAD users know (`L`, `PL`, `C`, `REC`, `A`, `M`, `CO`, `RO`, `SC`, `MI`, `O`, `TR`, `EX`, `F`, `CHA`, `S`, `BR`,
-`AR`, `E`, `J`, `H`, `T`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DCO`, `DBA`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
+`AR`, `E`, `J`, `H`, `MA`, `AL`, `T`, `I`, `DLI`, `DAL`, `DRA`, `DAN`, `DCO`, `DBA`, `DI`, `U`, `REDO`, `Z`, `LA`, `PLOT`; `findCommand` has them
 all). Enter or Space takes what is typed; with nothing typed they end what is running, then leave the command, then repeat
 the last one. Escape drops what is under way, then leaves the command. `E`, `J` and `AR` with nothing selected wait for
 the selection and Enter. `Z` fits the drawing in the view (AutoCAD asks for a further option). A command typed with the

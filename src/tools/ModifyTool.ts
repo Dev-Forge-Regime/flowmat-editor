@@ -3,6 +3,7 @@ import { offsetElement } from '../edit/Offset'
 import { arrayPolar, mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
 import { breakElement, extendElement, trimElement } from '../edit/Trim'
 import { stretchElements } from '../edit/Stretch'
+import { matchProperties } from '../edit/Match'
 import { normalizeBox } from '../geometry/Box2'
 import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
@@ -17,6 +18,10 @@ import { createElementId, type ElementId } from '../model/ElementId'
 
 export type ModifyCommand =
   | { type: 'move' | 'copy' | 'rotate' | 'scale' }
+  /** MATCHPROP: a source, the one selected or the first clicked, then what gets its looks. */
+  | { type: 'matchprop' }
+  /** ALIGN: moves and turns the selection by where one or two of its points should go. */
+  | { type: 'align' }
   /** The originals stay unless `eraseSource` is set. */
   | { type: 'mirror'; eraseSource?: boolean }
   | { type: 'offset'; distance: number }
@@ -55,6 +60,13 @@ export type ModifyStep =
   | 'window-opposite'
   | 'break-second'
   | 'array-center'
+  | 'source-object'
+  | 'match-object'
+  | 'source-point'
+  | 'target-point'
+  | 'second-source'
+  | 'second-target'
+  | 'align-scale'
 
 export interface ModifyResult {
   state: ModifyState
@@ -68,7 +80,9 @@ export interface ModifyPick {
 }
 
 export function startModify(command: ModifyCommand, selection: readonly ElementId[] = []): ModifyState {
-  return { command, selection: [...selection], points: [], picked: null }
+  // With one object selected, MATCHPROP takes its looks from it.
+  const picked = command.type === 'matchprop' && selection.length === 1 ? { id: selection[0], point: { x: 0, y: 0 } } : null
+  return { command, selection: [...selection], points: [], picked }
 }
 
 export function getModifyStep(state: ModifyState): ModifyStep {
@@ -86,6 +100,8 @@ export function getModifyStep(state: ModifyState): ModifyStep {
     case 'fillet':
     case 'chamfer':
       return picked ? 'second-object' : 'object'
+    case 'matchprop':
+      return picked ? 'match-object' : 'source-object'
   }
   if (selection.length === 0) return 'select'
   switch (command.type) {
@@ -100,6 +116,8 @@ export function getModifyStep(state: ModifyState): ModifyStep {
       return 'array-center'
     case 'mirror':
       return points.length === 0 ? 'mirror-first' : 'mirror-second'
+    case 'align':
+      return (['source-point', 'target-point', 'second-source', 'second-target'] as const)[points.length] ?? 'align-scale'
   }
 }
 
@@ -116,7 +134,13 @@ export function modifyAt(
 
   switch (step) {
     case 'select':
+    case 'align-scale':
       return unchanged
+    case 'source-point':
+    case 'target-point':
+    case 'second-source':
+    case 'second-target':
+      return { state: { ...state, points: [...points, point] }, document }
     case 'base-point':
     case 'reference-point':
     case 'mirror-first':
@@ -203,7 +227,17 @@ export function modifyTyped(
   cursor?: Vec2,
 ): ModifyResult | null {
   const step = getModifyStep(state)
-  if (step === 'select' || step === 'object' || step === 'second-object') return null
+  if (step === 'select' || step === 'object' || step === 'second-object' || step === 'source-object' || step === 'match-object') {
+    return null
+  }
+  const word = text.trim().toLowerCase()
+  if (step === 'align-scale') {
+    // Enter alone says no.
+    return word === '' || word === 'n' || word === 'no' ? align(state, document, false)
+      : word === 'y' || word === 'yes' ? align(state, document, true)
+      : null
+  }
+  if (step === 'second-source' && word === '') return align(state, document, false)
   if (step === 'break-second' && text.trim() === '@') return modifyAt(state, document, state.picked!.point)
   if (step === 'angle' || step === 'factor') {
     const value = parseLength(text)
@@ -212,7 +246,10 @@ export function modifyTyped(
       return value > 0 ? grow(state, document, value) : null
     }
   }
-  const from = state.command.type === 'stretch' ? state.points[2] : state.points[0]
+  const from =
+    state.command.type === 'stretch' ? state.points[2]
+      : state.command.type === 'align' ? state.points[state.points.length - 1]
+        : state.points[0]
   const point = parsePointInput(text, { from, cursor, units: document.units })
   return point ? modifyAt(state, document, point) : null
 }
@@ -318,6 +355,24 @@ function mirror(state: ModifyState, document: EditorDocument, second: Vec2): Mod
   }
 }
 
+/** Moves the selection so that the first point lands on its target, and turns it so that the second lines up. */
+function align(state: ModifyState, document: EditorDocument, scale: boolean): ModifyResult {
+  const [source, target, second, toward] = state.points
+  if (!source || !target) return { state, document }
+  const next = change(state, document, (elements) => {
+    const moved = moveBy(elements, { x: target.x - source.x, y: target.y - source.y })
+    if (!second || !toward) return moved
+    const was = { x: second.x - source.x, y: second.y - source.y }
+    const will = { x: toward.x - target.x, y: toward.y - target.y }
+    const [short, long] = [Math.hypot(was.x, was.y), Math.hypot(will.x, will.y)]
+    if (!(short > 0 && long > 0)) return moved
+    const degrees = ((Math.atan2(will.y, will.x) - Math.atan2(was.y, was.x)) * 180) / Math.PI
+    const turned = degrees === 0 ? moved : rotateElementsAbout(moved, target, degrees)
+    return scale ? scaleElementsAbout(turned, target, long / short) : turned
+  })
+  return { state: finished(state), document: next }
+}
+
 /** A click that picks an object, or the side for an offset. */
 function pick(state: ModifyState, document: EditorDocument, point: Vec2, tolerance: number): ModifyResult {
   const unchanged = { state, document }
@@ -337,6 +392,15 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
 
   const target = pickElement(document, point, tolerance)
   if (!target) return unchanged
+  if (command.type === 'matchprop') {
+    if (!picked) return { state: { ...state, picked: { id: target.id, point } }, document }
+    const source = byId(picked.id)
+    if (!source) return { state: finished(state), document }
+    const made = matchProperties(source, target)
+    return made === target
+      ? unchanged
+      : { state, document: { ...document, elements: document.elements.map((element) => (element === target ? made : element)) } }
+  }
   const replace = (made: readonly EditorElement[]): EditorDocument => ({
     ...document,
     elements: document.elements.flatMap((element) => (element.id === target.id ? made : [element])),
