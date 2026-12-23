@@ -43,6 +43,9 @@ export function toDxf(document: EditorDocument, options: DxfExportOptions = {}):
 function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'notes'> {
   const notes: DxfExportResult['notes'] = []
   const layerNames = nameLayers(document)
+  for (const layer of document.layers ?? []) {
+    if (layerNames.get(layer.id) !== layer.name.toUpperCase()) notes.push({ id: layer.id as ElementId, reason: 'layer-renamed' })
+  }
   const entities = new Writer()
 
   // Looks come from the layers; visibility is left to the DXF layer.
@@ -70,12 +73,18 @@ function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'note
   return { dxf: out.toString(), notes }
 }
 
-/** R12 allows only some characters in names, up to 31 of them; names are made unique. */
+/**
+ * R12 allows only some characters in names, up to 31 of them; names are made unique. A name in other letters, such as
+ * Korean, would be all underscores, so it is numbered by its place instead, with what can be kept after it.
+ */
 function nameLayers(document: EditorDocument): Map<string, string> {
   const names = new Map<string, string>()
   const taken = new Set(['0'])
-  for (const layer of document.layers ?? []) {
-    const base = layer.name.toUpperCase().replace(/[^A-Z0-9$_-]/g, '_').slice(0, 31) || 'LAYER'
+  for (const [index, layer] of (document.layers ?? []).entries()) {
+    const upper = layer.name.toUpperCase()
+    const kept = upper.replace(/[^\x00-\x7F]+/g, ' ').trim().replace(/[^A-Z0-9$_-]+/g, '_')
+    const foreign = /[^\x00-\x7F]/.test(upper)
+    const base = (foreign ? `LAYER${index + 1}${kept ? `_${kept}` : ''}` : upper.replace(/[^A-Z0-9$_-]/g, '_')).slice(0, 31) || 'LAYER'
     let name = base
     for (let copy = 2; taken.has(name); copy += 1) name = `${base.slice(0, 27)}_${copy}`
     taken.add(name)

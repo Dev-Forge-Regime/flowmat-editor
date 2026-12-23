@@ -114,7 +114,12 @@ colour 7. A drawing with Korean in it asks for the Malgun Gothic font. `skipped`
 drawing scale) and `notes` says which elements. `fromDxf` reads the file back with the same elements, places, layers and
 attributes; rectangles and polygons come back as polylines, and dimensions and text take their size from the file.
 
-R12 has the nine standard colours, no hatching, and draws blocks and dimensions as lines and text.
+A line width is written from `lineWeight` (millimetres) or, without one, from `strokeWidth` (CSS pixels, which is also
+what prints), as the nearest width DXF has; a `strokeWidth` of 1 stays the default. Read back, it is a `lineWeight`.
+
+R12 has the nine standard colours, no hatching or line widths, and draws blocks and dimensions as lines and text. Its
+layer names are Latin capitals: a Korean name becomes `LAYER1` and so on by its place, counted in `skipped` as
+`layer-renamed` with the layer's id in `notes`.
 
 ## The editor in one component
 

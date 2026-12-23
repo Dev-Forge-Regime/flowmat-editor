@@ -7,7 +7,7 @@ import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import { getBlockById, getInsertionPoint, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
-import type { ByLayer, DimensionElement, EditorElement, Hatch, InsertElement } from '../model/EditorElement'
+import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
 
@@ -19,6 +19,8 @@ export type DxfNoteReason =
   | 'arrowhead-left-out'
   | 'opacity-left-out'
   | 'attribute-name-changed'
+  /** `id` is the layer's. */
+  | 'layer-renamed'
 
 export interface DxfNote {
   id: string
@@ -41,6 +43,15 @@ const weightOf = (millimetres: number | undefined) =>
   millimetres === undefined
     ? DEFAULT_WEIGHT
     : WEIGHTS.reduce((best, weight) => (Math.abs(weight - millimetres * 100) < Math.abs(best - millimetres * 100) ? weight : best))
+
+/**
+ * The width an element's own style draws at, in millimetres: its `lineWeight`, else its `strokeWidth`, which is in CSS
+ * pixels and prints at that size. The usual width of 1 is left to the reader's default.
+ */
+function millimetresOf({ lineWeight, strokeWidth }: { lineWeight?: number; strokeWidth: number }): number | undefined {
+  if (lineWeight !== undefined) return lineWeight
+  return strokeWidth === 1 || !(strokeWidth >= 0) ? undefined : strokeWidth / PIXELS_PER_MILLIMETRE
+}
 
 /** A colour as its index and, where the nine standard ones cannot say it, itself. */
 function writeColor(out: Writer, color: string | undefined): void {
@@ -199,7 +210,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   function writeShape(target: Target, element: Extract<EditorElement, { type: 'rectangle' | 'ellipse' | 'polygon' | 'polyline' }>) {
     const { style } = element
     const stroked = style.stroke !== 'none'
-    const look = lookOf(element, style.stroke, LINE_TYPES[style.strokeStyle] ?? 'CONTINUOUS', style.lineWeight)
+    const look = lookOf(element, style.stroke, LINE_TYPES[style.strokeStyle] ?? 'CONTINUOUS', millimetresOf(style))
     const closed = element.type === 'rectangle' || element.type === 'ellipse' || element.closed
     const path = element.type === 'ellipse' ? null : getElementPath(element)
     if (element.type === 'ellipse' ? !(element.width > 0 && element.height > 0) : !path || path.points.length < 2) {
@@ -238,7 +249,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     const { style } = element
     const place = toCanvasPoint(element)
     const geometry = getDimensionGeometry(element)
-    const look = lookOf(element, style.stroke, 'CONTINUOUS', style.lineWeight)
+    const look = lookOf(element, style.stroke, 'CONTINUOUS', millimetresOf(style))
     const textLook = { ...look, color: style.color }
 
     const name = `*D${pictures.length + 1}`
@@ -357,7 +368,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         case 'freehand': {
           const { style } = element
           if (style.startArrow === 'arrow' || style.endArrow === 'arrow') note(element.id, 'arrowhead-left-out')
-          const look = lookOf(element, style.stroke, LINE_TYPES[style.strokeStyle] ?? 'CONTINUOUS', style.lineWeight)
+          const look = lookOf(element, style.stroke, LINE_TYPES[style.strokeStyle] ?? 'CONTINUOUS', millimetresOf(style))
           const path = getElementPath(element)
           if (!path || path.points.length < 2) note(element.id, 'left-out')
           else if (element.type === 'line') head(target, 'LINE', look, 'AcDbLine').point(path.points[0]).point(path.points[1], 11)

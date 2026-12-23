@@ -142,3 +142,22 @@ describe('the text font', () => {
     expect([styleOf('pump'), styleOf('펌프')]).toEqual(['txt', 'malgun.ttf'])
   })
 })
+
+describe('line widths and R12 layer names', () => {
+  const line = (strokeWidth: number, lineWeight?: number) =>
+    createLineElement({ ...next(), start: { x: 0, y: 0 }, end: { x: 10, y: 0 }, style: { strokeWidth, ...(lineWeight === undefined ? null : { lineWeight }) } })
+
+  it('writes the width a line is drawn at', () => {
+    const { dxf } = toDxf({ ...createEmptyEditorDocument(), elements: [line(4), line(3), line(1), line(4, 0.25)] })
+    const back = fromDxf(dxf).document.elements.map((element) => element.type === 'line' && element.style.lineWeight)
+    expect(back).toEqual([1.06, 0.8, undefined, 0.25])
+  })
+
+  it('numbers layers that R12 cannot name, and says which changed', () => {
+    const layers = ['벽', '설비', '벽 Outer', 'walls', 'Pipes: hot'].map((name, index) => createLayer({ id: `l${index}`, name }))
+    const { dxf, notes, skipped } = toDxf({ ...createEmptyEditorDocument(), layers }, { version: 'R12' })
+    for (const name of ['LAYER1', 'LAYER2', 'LAYER3_OUTER', 'WALLS', 'PIPES__HOT']) expect(dxf).toContain(`\r\n2\r\n${name}\r\n`)
+    expect(notes.map((note) => note.id)).toEqual(['l0', 'l1', 'l2', 'l4'])
+    expect(skipped).toEqual({ 'layer-renamed': 4 })
+  })
+})
