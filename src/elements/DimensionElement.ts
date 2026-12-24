@@ -50,7 +50,7 @@ export function createDimensionElement(input: CreateDimensionElementInput): Dime
     to: { x: input.to.x - bounds.x, y: input.to.y - bounds.y },
     ...(vertex === undefined ? null : { vertex: { x: vertex.x - bounds.x, y: vertex.y - bounds.y } }),
     offset,
-    ...(input.text === undefined ? null : { text: input.text }),
+    ...(input.text === undefined || input.text.trim() === '' ? null : { text: input.text }),
     ...(input.precision === undefined ? null : { precision: input.precision }),
     ...(input.anchors && Object.values(input.anchors).some(Boolean) ? { anchors: input.anchors } : null),
     style: { ...DEFAULT_DIMENSION_STYLE, ...input.style },

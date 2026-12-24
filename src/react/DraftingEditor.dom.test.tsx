@@ -1509,3 +1509,51 @@ describe('ARRAYPATH in the editor', () => {
     expect(latest.elements.slice(2).map((element) => element.x)).toEqual([195, 295, 395, 495])
   })
 })
+
+describe('FIND in the editor', () => {
+  it('says how many places there are before replacing, and undoes as one step', () => {
+    let latest: EditorDocument = {
+      ...drawing,
+      elements: [
+        createTextElement({ id: toElementId('a'), x: 100, y: 100, width: 60, height: 20, text: 'pump' }),
+        createTextElement({ id: toElementId('b'), x: 100, y: 200, width: 60, height: 20, text: 'pump' }),
+      ],
+    }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Find and replace')!)
+    const field = (name: string) => all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim() === name)!.querySelector('input')!
+    const type = (name: string, value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(name), value)
+        field(name).dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    type('Find', 'pump')
+    expect(host.querySelector('.flowmat-drafting-find')!.textContent).toContain('2 in 2 objects')
+    type('Replace with', 'fan')
+    click(button('Replace all')!)
+    expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['fan', 'fan'])
+    expect(said()).toContain('2 replaced')
+    // The button is off now; the command line has the keyboard, so undo works at once.
+    expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+    expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['pump', 'pump'])
+  })
+})
+
+describe('the FIND and QSELECT panels and the keyboard', () => {
+  it('take the focus when opened and give it back on Escape', () => {
+    show()
+    for (const [name, first] of [['Find and replace', 'input'], ['Quick select', 'select']]) {
+      click(button(name)!)
+      expect(document.activeElement).toBe(host.querySelector(`.flowmat-drafting-find ${first}`))
+      act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+      expect(host.querySelector('.flowmat-drafting-find')).toBeNull()
+      expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
+    }
+  })
+})

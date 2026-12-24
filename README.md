@@ -190,6 +190,14 @@ originals stay as the first item and stand for the path's start; an item that la
 came into it. The copies are ordinary elements, not tied to the path.
 `arrayPath` is the same part.
 
+## Find and replace, quick select
+
+`FIND` (or the Find and replace button) looks in texts, dimension texts, leader notes, table cells and attribute values,
+and says how many places hold the words before Replace all changes them as one step to undo. Locked elements and layers
+are counted and left; hidden ones are passed over; text inside block definitions is not reached. `QSELECT` chooses by
+type, layer and one property (colour, text, block name, length or area). `findText`, `replaceText` and `quickSelect` are
+the same parts.
+
 ## Tables
 
 A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,

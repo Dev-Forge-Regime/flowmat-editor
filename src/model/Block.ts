@@ -124,7 +124,7 @@ function placeBlock(insert: InsertElement, elements: readonly EditorElement[]): 
 function attributeTexts(insert: InsertElement, block: BlockDefinition, hidden = false): TextElement[] {
   return (block.attributeDefinitions ?? []).flatMap((definition) => {
     const words = insert.attributes?.[definition.tag] ?? definition.default ?? ''
-    if (!hidden && (!definition.visible || words === '')) return []
+    if (!hidden && (!definition.visible || words.trim() === '')) return []
     const { fontSize } = definition
     const box = {
       width: Math.max(fontSize, estimateTextWidth(words, fontSize)),

@@ -1,3 +1,5 @@
+import { quickSelect } from '../selection/QuickSelect'
+import { FindPanel, QuickSelectPanel } from './FindPanel'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import type { TableElement } from '../model/EditorElement'
@@ -148,6 +150,52 @@ const DEFAULT_LABELS = {
   'refused-length': 'That length leaves nothing, goes past a full turn or is longer than the object',
   'refused-spline': 'A spline cannot be made longer',
   'refused-object': 'This object cannot be measured or lengthened',
+  find: 'Find and replace',
+  'find-words': 'Find',
+  'find-replace-with': 'Replace with',
+  'find-case': 'Match case',
+  'find-whole': 'Whole words',
+  'find-select': 'Select found',
+  'find-replace-all': 'Replace all',
+  'find-count': '{count} in {objects} objects',
+  'find-locked': '({count} more on locked ones are left)',
+  'find-done': '{count} replaced',
+  'find-refused': '{count} left: a text cannot be emptied, nor a cell overfilled',
+  quick: 'Quick select',
+  'quick-type': 'Type',
+  'quick-layer': 'On layer',
+  'quick-property': 'Property',
+  'quick-operator': 'Is',
+  'quick-value': 'Value',
+  'quick-any': 'Any',
+  'quick-add': 'Add to the selection',
+  'quick-select': 'Select',
+  'quick-done': '{count} selected',
+  'property-color': 'Colour',
+  'property-text': 'Text',
+  'property-block': 'Block name',
+  'property-length': 'Length',
+  'property-area': 'Area',
+  'operator-equals': 'equal to',
+  'operator-differs': 'not',
+  'operator-contains': 'containing',
+  'operator-greater': 'greater than',
+  'operator-less': 'less than',
+  'kind-line': 'Line',
+  'kind-polyline': 'Polyline',
+  'kind-polygon': 'Polygon',
+  'kind-rectangle': 'Rectangle',
+  'kind-ellipse': 'Circle or ellipse',
+  'kind-freehand': 'Freehand',
+  'kind-text': 'Text',
+  'kind-group': 'Group',
+  'kind-dimension': 'Dimension',
+  'kind-leader': 'Leader',
+  'kind-table': 'Table',
+  'kind-insert': 'Block',
+  'kind-point': 'Point',
+  'kind-xline': 'Construction line',
+  'kind-ray': 'Ray',
   'row-above': 'Row above',
   'row-below': 'Row below',
   'column-left': 'Column left',
@@ -277,7 +325,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -504,6 +552,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [array, setArray] = useState({ rows: '2', columns: '3', 'row-spacing': '50', 'column-spacing': '50', count: '6' })
   const [textSize, setTextSize] = useState('14')
   const [showLayers, setShowLayers] = useState(false)
+  const [showFind, setShowFind] = useState(false)
+  const [showQuick, setShowQuick] = useState(false)
   const [showArray, setShowArray] = useState(false)
   /** DIST: the first point, and the second or where the pointer is. */
   const [measure, setMeasure] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
@@ -1264,6 +1314,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (name === 'redo') history.redo()
     else if (name === 'zoom-extents') zoomExtents()
     else if (name === 'layers') setShowLayers(!showLayers)
+    else if (name === 'find') setShowFind(!showFind)
+    else if (name === 'qselect') setShowQuick(!showQuick)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
     else if (name === 'hatch') {
       // With closed shapes chosen their hatching is set; else an area is picked.
@@ -1546,7 +1598,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   /** Back to the input line, as after a single line of text: the field focus was in is going. */
-  const toInput = () => root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input')?.focus()
+  const toInput = () => (root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input') ?? root.current)?.focus()
 
   function selectSimilar() {
     setSelection(findSimilar(pickable(), selected))
@@ -1753,6 +1805,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
           <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
           <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
+          <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
+          <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
           <label>
             <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
             {text.ortho}
@@ -2097,6 +2151,47 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           </label>
         )}
       </div>
+      {showFind && (
+        <FindPanel
+          autoFocus
+          onClose={() => {
+            setShowFind(false)
+            toInput()
+          }}
+          onDone={toInput}
+          document={document}
+          labels={text}
+          readOnly={readOnly}
+          onSelect={(ids) => {
+            choose('select')
+            setSelection(expandGroupSelection(document, ids))
+          }}
+          onReplace={(result) => {
+            if (readOnly) return
+            // One step to undo; nothing to record where nothing changed.
+            if (result.document !== document) commit(result.document)
+            const done = text['find-done'].replace('{count}', String(result.replaced))
+            setNotice(result.refused > 0 ? `${done}. ${text['find-refused'].replace('{count}', String(result.refused))}` : done)
+          }}
+        />
+      )}
+      {showQuick && (
+        <QuickSelectPanel
+          autoFocus
+          onClose={() => {
+            setShowQuick(false)
+            toInput()
+          }}
+          document={document}
+          labels={text}
+          onSelect={(condition, add) => {
+            const found = quickSelect(pickable(), condition, document.blocks)
+            choose('select')
+            setSelection(expandGroupSelection(document, add ? [...selected, ...found.filter((id) => !selected.includes(id))] : found))
+            setNotice(text['quick-done'].replace('{count}', String(found.length)))
+          }}
+        />
+      )}
       {showLayers && (
         <LayerPanel
           document={document}
