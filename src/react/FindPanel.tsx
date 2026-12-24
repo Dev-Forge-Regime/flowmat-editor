@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement, EditorElementType } from '../model/EditorElement'
 import { findText, replaceText, type ReplaceResult } from '../model/FindText'
@@ -24,10 +24,30 @@ interface Props {
   readOnly?: boolean
   onSelect: (ids: ElementId[]) => void
   onReplace: (result: ReplaceResult) => void
+  /** Put the keyboard in the first field when the panel opens. */
+  autoFocus?: boolean
+  /** Escape was pressed in the panel, or a replacement took away the button that had the focus. */
+  onClose: () => void
+  onDone: () => void
+}
+
+/** Focuses the panel's first field when it opens, and closes it on Escape. */
+export function usePanel(autoFocus: boolean | undefined, onClose: () => void) {
+  const panel = useRef<HTMLFieldSetElement>(null)
+  useEffect(() => {
+    if (autoFocus) panel.current?.querySelector<HTMLElement>('input, select')?.focus()
+  }, [autoFocus])
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    onClose()
+  }
+  return { ref: panel, onKeyDown }
 }
 
 /** FIND: how many places hold the words is said before anything is changed. */
-export function FindPanel({ document, labels, readOnly, onSelect, onReplace }: Props) {
+export function FindPanel({ document, labels, readOnly, onSelect, onReplace, autoFocus, onClose, onDone }: Props) {
+  const panel = usePanel(autoFocus, onClose)
   const [query, setQuery] = useState('')
   const [replacement, setReplacement] = useState('')
   const [matchCase, setMatchCase] = useState(false)
@@ -35,7 +55,7 @@ export function FindPanel({ document, labels, readOnly, onSelect, onReplace }: P
   const options = { matchCase, wholeWord }
   const found = findText(document, query, options)
   return (
-    <fieldset className="flowmat-drafting-find">
+    <fieldset className="flowmat-drafting-find" {...panel}>
       <legend>{labels.find}</legend>
       <label>
         {labels['find-words']} <input value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -59,7 +79,10 @@ export function FindPanel({ document, labels, readOnly, onSelect, onReplace }: P
       )}
       <button type="button" disabled={found.count === 0} onClick={() => onSelect(found.ids)}>{labels['find-select']}</button>
       {!readOnly && (
-        <button type="button" disabled={found.count === 0} onClick={() => onReplace(replaceText(document, query, replacement, options))}>
+        <button type="button" disabled={found.count === 0} onClick={() => {
+          onReplace(replaceText(document, query, replacement, options))
+          onDone()
+        }}>
           {labels['find-replace-all']}
         </button>
       )}
@@ -68,11 +91,14 @@ export function FindPanel({ document, labels, readOnly, onSelect, onReplace }: P
 }
 
 /** QSELECT: choosing by type, layer and one property. */
-export function QuickSelectPanel({ document, labels, onSelect }: {
+export function QuickSelectPanel({ document, labels, onSelect, autoFocus, onClose }: {
   document: EditorDocument
   labels: Record<FindLabel, string>
   onSelect: (condition: QuickCondition, add: boolean) => void
+  autoFocus?: boolean
+  onClose: () => void
 }) {
+  const panel = usePanel(autoFocus, onClose)
   const [type, setType] = useState('')
   const [layer, setLayer] = useState('')
   const [property, setProperty] = useState('')
@@ -81,7 +107,7 @@ export function QuickSelectPanel({ document, labels, onSelect }: {
   const [add, setAdd] = useState(false)
   const any = <option value="">{labels['quick-any']}</option>
   return (
-    <fieldset className="flowmat-drafting-find">
+    <fieldset className="flowmat-drafting-find" {...panel}>
       <legend>{labels.quick}</legend>
       <label>
         {labels['quick-type']}{' '}

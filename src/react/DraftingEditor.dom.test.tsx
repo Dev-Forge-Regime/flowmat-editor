@@ -1538,12 +1538,15 @@ describe('FIND in the editor', () => {
     click(button('Replace all')!)
     expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['fan', 'fan'])
     expect(said()).toContain('2 replaced')
-    key('z', { ctrlKey: true })
+    // The button is off now; the command line has the keyboard, so undo works at once.
+    expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
     expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['pump', 'pump'])
   })
 })
 
 describe('OVERKILL and PURGE in the editor', () => {
+  const undo = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
   it('says what would go, does it, and one undo brings it back', () => {
     const line = (name: string, order: number) => createLineElement({ id: toElementId(name), start: { x: 100, y: 100 }, end: { x: 300, y: 100 }, order })
     let latest: EditorDocument = { ...drawing, elements: [line('a', 1), line('b', 2)], layers: [createLayer({ id: 'x', name: 'Spare' })] }
@@ -1557,13 +1560,27 @@ describe('OVERKILL and PURGE in the editor', () => {
     expect(host.querySelector('.flowmat-drafting-find')!.textContent).toContain('1 copies')
     click(button('Remove')!)
     expect(latest.elements).toHaveLength(1)
-    key('z', { ctrlKey: true })
+    // The keyboard is on the command line, so undo works at once.
+    undo()
     expect(latest.elements).toHaveLength(2)
     click(button('Purge')!)
     expect(host.textContent).toContain('Layers: Spare')
     click(button('Purge all')!)
     expect(latest.layers).toEqual([])
-    key('z', { ctrlKey: true })
+    undo()
     expect(latest.layers).toHaveLength(1)
+  })
+})
+
+describe('the FIND and QSELECT panels and the keyboard', () => {
+  it('take the focus when opened and give it back on Escape', () => {
+    show()
+    for (const [name, first] of [['Find and replace', 'input'], ['Quick select', 'select']]) {
+      click(button(name)!)
+      expect(document.activeElement).toBe(host.querySelector(`.flowmat-drafting-find ${first}`))
+      act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+      expect(host.querySelector('.flowmat-drafting-find')).toBeNull()
+      expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
+    }
   })
 })

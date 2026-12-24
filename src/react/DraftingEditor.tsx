@@ -1615,7 +1615,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   /** Back to the input line, as after a single line of text: the field focus was in is going. */
-  const toInput = () => root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input')?.focus()
+  const toInput = () => (root.current?.querySelector<HTMLInputElement>('.flowmat-drafting-input input') ?? root.current)?.focus()
 
   function selectSimilar() {
     setSelection(findSimilar(pickable(), selected))
@@ -2176,6 +2176,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       </div>
       {showFind && (
         <FindPanel
+          autoFocus
+          onClose={() => {
+            setShowFind(false)
+            toInput()
+          }}
+          onDone={toInput}
           document={document}
           labels={text}
           readOnly={readOnly}
@@ -2194,6 +2200,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       )}
       {showQuick && (
         <QuickSelectPanel
+          autoFocus
+          onClose={() => {
+            setShowQuick(false)
+            toInput()
+          }}
           document={document}
           labels={text}
           onSelect={(condition, add) => {
@@ -2206,6 +2217,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       )}
       {!readOnly && showOverkill && (
         <OverkillPanel
+          onClose={() => {
+            setShowOverkill(false)
+            toInput()
+          }}
+          onDone={toInput}
           document={document}
           selected={selected}
           labels={text}
@@ -2221,6 +2237,11 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       )}
       {!readOnly && showPurge && (
         <PurgePanel
+          onClose={() => {
+            setShowPurge(false)
+            toInput()
+          }}
+          onDone={toInput}
           document={document}
           currentLayer={layer}
           labels={text}

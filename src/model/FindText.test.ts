@@ -7,9 +7,9 @@ import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import { createTextElement } from '../elements/TextElement'
 import { quickSelect } from '../selection/QuickSelect'
 import { findCommand } from '../tools/Commands'
-import { createInsertElement } from './Block'
+import { createInsertElement, explodeInsert } from './Block'
 import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
-import { serializeEditorDocument } from './EditorDocumentSerializer'
+import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
 import type { DimensionElement, EditorElement, InsertElement, LeaderElement, TableElement, TextElement } from './EditorElement'
 import { createLayer } from './EditorLayer'
 import { toElementId } from './ElementId'
@@ -109,5 +109,37 @@ describe('QSELECT', () => {
     expect(quickSelect(candidates, { property: 'block', value: pump.name }, [pump])).toEqual(['i'])
     expect(quickSelect(candidates, { property: 'length', value: 'abc' })).toEqual([])
     expect([findCommand('find'), findCommand('qse')]).toEqual(['find', 'qselect'])
+  })
+})
+
+describe('a drawing still opens', () => {
+  const reopen = (document: EditorDocument) => deserializeEditorDocument(serializeEditorDocument(document))
+
+  it('after every text is replaced by nothing, spaces or a line break', () => {
+    const note = createLeaderElement({ id: id('n'), points: [{ x: 0, y: 0 }, { x: 9, y: 9 }], text: 'ab' })
+    const whole: EditorElement[] = [
+      createTextElement({ id: id('t'), x: 0, y: 0, width: 9, height: 9, text: 'ab' }),
+      createDimensionElement({ id: id('d'), from: { x: 0, y: 0 }, to: { x: 40, y: 0 }, offset: 10, text: 'ab' }),
+      note,
+      createTableElement({ id: id('g'), at: { x: 0, y: 0 }, columns: [50], rows: [20], cells: [{ row: 0, col: 0, text: 'ab' }] }),
+      createInsertElement(pump, { id: id('i'), at: { x: 0, y: 0 }, attributes: { TAG: 'ab' } }),
+    ]
+    const before: EditorDocument = { ...createEmptyEditorDocument(), elements: whole, blocks: [pump] }
+    for (const words of ['', ' ', '\n', ' \n\t']) {
+      const result = replaceText(before, 'ab', words)
+      const after = reopen(result.document)
+      // A text stays as it was; a dimension shows its measure and a leader has no note.
+      expect([after.elements[0], after.elements[1], after.elements[2]].map((element) => (element as TextElement).text)).toEqual(['ab', undefined, undefined])
+      expect(result.refused).toBe(1)
+    }
+  })
+
+  it('when a block with an attribute of only spaces is exploded, and a dimension is made with such a text', () => {
+    const block = { ...pump, attributeDefinitions: [{ tag: 'TAG', at: { x: 0, y: 0 }, fontSize: 10, visible: true }] }
+    const insert = createInsertElement(block, { id: id('i'), at: { x: 0, y: 0 }, attributes: { TAG: '  ' } })
+    const document: EditorDocument = { ...createEmptyEditorDocument(), elements: [insert], blocks: [block] }
+    const exploded = explodeInsert(document, insert.id)!
+    expect(reopen(exploded.document).elements.filter((element) => element.type === 'text')).toEqual([])
+    expect(createDimensionElement({ id: id('d'), from: { x: 0, y: 0 }, to: { x: 4, y: 0 }, offset: 1, text: ' ' }).text).toBeUndefined()
   })
 })
