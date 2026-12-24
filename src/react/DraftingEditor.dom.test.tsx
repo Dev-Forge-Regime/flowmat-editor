@@ -731,6 +731,7 @@ describe('defining attributes', () => {
     const { onChange, again } = show({ document: start })
     const corner = placed.x + placed.width / 2
     point(corner, placed.y)
+    click(button('Blocks and tables')!)
     write(field('Tag'), 'NO')
     write(field('Default'), 'P-1')
     click(button('Place its text')!)
@@ -1027,6 +1028,7 @@ describe('ids from the host', () => {
     expect(editor.now.elements[1]).toMatchObject({ layerId: layer.id })
     click(button('Select')!)
     point(350, 300)
+    click(button('Blocks and tables')!)
     const name = all<HTMLLabelElement>('label').find((entry) => entry.textContent?.startsWith('Block name'))!.querySelector('input')!
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'mine')
@@ -1582,5 +1584,105 @@ describe('the FIND and QSELECT panels and the keyboard', () => {
       expect(host.querySelector('.flowmat-drafting-find')).toBeNull()
       expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
     }
+  })
+})
+
+describe('the toolbar', () => {
+  const tabs = () => all<HTMLButtonElement>('[role="tab"]')
+  const shown = () => all('[role="toolbar"] > [data-group]:not([hidden])').map((group) => group.getAttribute('data-group'))
+  const press = (name: string) =>
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })))
+  const typed = (word: string) => {
+    const input = host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, word)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  }
+
+  it('keeps the common commands in sight and shows one group of the rest, the one a typed command is on', () => {
+    show()
+    expect(shown()).toEqual(['common', 'draw'])
+    click(button('Check and clean')!)
+    expect(shown()).toEqual(['common', 'inspect'])
+    for (const [word, group] of [['line', 'draw'], ['m', 'modify'], ['dli', 'dimension'], ['table', 'blocks'], ['find', 'inspect'], ['z', 'view']]) {
+      typed(word)
+      expect(shown()).toEqual(['common', group])
+    }
+    // Choosing and undoing leave the group as it is.
+    typed('select')
+    expect(shown()).toEqual(['common', 'view'])
+  })
+
+  it('is one stop for Tab, moved through with the arrows without moving the drawing', () => {
+    show()
+    const bar = host.querySelector('[role="toolbar"]')!
+    const stops = () => [...bar.querySelectorAll<HTMLElement>('button, input')].filter((item) => item.tabIndex === 0)
+    expect(stops().map((item) => item.textContent)).toEqual(['Select'])
+    const view = () => host.querySelector('svg.flowmat-editor-surface')!.innerHTML
+    const before = view()
+    act(() => stops()[0].focus())
+    press('ArrowRight')
+    // Undo, redo and erase are off, so the tabs come next.
+    expect(document.activeElement).toBe(tabs()[0])
+    expect(stops()).toEqual([tabs()[0]])
+    press('End')
+    expect(document.activeElement!.textContent).toBe('Hatch area')
+    press('ArrowRight')
+    expect(document.activeElement!.textContent).toBe('Select')
+    press('Home')
+    expect(document.activeElement!.textContent).toBe('Select')
+    expect(view()).toBe(before)
+  })
+
+  it('opens its windows in one place beside the drawing', () => {
+    show()
+    for (const name of ['Find and replace', 'Layers', 'Print']) click(button(name)!)
+    const dock = host.querySelector('.flowmat-drafting-panels')!
+    expect(dock.querySelectorAll('fieldset').length).toBeGreaterThanOrEqual(2)
+    expect(dock.parentElement!.querySelector('.flowmat-drafting-canvas')).not.toBeNull()
+    expect(host.querySelectorAll('.flowmat-drafting > fieldset')).toHaveLength(0)
+  })
+})
+
+describe('the toolbar keeps the focus', () => {
+  it('when the button pressed goes off, so that Ctrl+Z works at once', () => {
+    let latest: EditorDocument = { ...drawing }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    const count = latest.elements.length
+    const undoKey = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+    for (const name of ['Erase', 'Cut']) {
+      key('a', { ctrlKey: true })
+      act(() => button(name)!.focus())
+      click(button(name)!)
+      expect(latest.elements).toHaveLength(0)
+      const held = document.activeElement as HTMLButtonElement
+      expect([held.closest('[role="toolbar"]') !== null, held.disabled]).toEqual([true, false])
+      undoKey()
+      expect(latest.elements).toHaveLength(count)
+    }
+    // Undone to the end, the button goes off and the focus stays in the toolbar.
+    // Something to undo again.
+    key('a', { ctrlKey: true })
+    click(button('Erase')!)
+    act(() => button('Undo')!.focus())
+    while (!button('Undo')!.disabled) click(button('Undo')!)
+    expect((document.activeElement as HTMLButtonElement).disabled).toBe(false)
+    expect(document.activeElement!.closest('[role="toolbar"]')).not.toBeNull()
+  })
+
+  it('shows the block panel for a selected block only while its tab is open', () => {
+    const pump = createSymbolBlock('pump', 'mm')
+    show({ document: { ...drawing, blocks: [pump], elements: [createInsertElement(pump, { id: toElementId('p'), at: { x: 300, y: 300 } })] } })
+    key('a', { ctrlKey: true })
+    expect(host.querySelector('.flowmat-drafting-blocks')).toBeNull()
+    click(button('Blocks and tables')!)
+    expect(host.querySelector('.flowmat-drafting-blocks')).not.toBeNull()
   })
 })

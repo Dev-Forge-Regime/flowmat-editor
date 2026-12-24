@@ -208,6 +208,17 @@ it, so its value does not change. `PURGE` takes out layers and blocks the drawin
 stay. Both say what would go before doing it, leave locked and hidden elements alone, and undo in one step.
 `findOverkill`, `findUnused` and `purge` are the same parts.
 
+`OVERKILL` compares lines that are near one another, so crowded drawings take longer: about 1.4 s for 6,000 closely
+spaced parallel lines (an exploded hatch) and over a minute for 20,000 lines fanning out from one point.
+
+## The toolbar
+
+Select, undo, redo, erase and the host's own buttons are always shown. The other commands are on tabs (`draw`,
+`dimension`, `modify`, `blocks`, `clipboard`, `view`, `inspect`, `file`, each with that `data-group`), and typing a
+command shows its tab. The toolbar is one stop for Tab; the arrows, Home and End move inside it. Find, quick select,
+overkill, purge, layers, blocks and print open in one panel over the side of the drawing (`.flowmat-drafting-panels`).
+A selection shows the block panel only while the `blocks` tab is open.
+
 ## Tables
 
 A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,

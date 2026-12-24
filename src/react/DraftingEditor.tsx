@@ -1,6 +1,7 @@
 import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
+import { useToolbarKeys } from './useToolbarKeys'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import type { TableElement } from '../model/EditorElement'
@@ -9,7 +10,7 @@ import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
 import { isCells, TableFields, type TableAction } from './TableFields'
-import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -262,7 +263,12 @@ const DEFAULT_LABELS = {
   'group-select': 'Select',
   'group-draw': 'Draw',
   'group-modify': 'Edit',
-  'group-dimension': 'Dimension',
+  'group-dimension': 'Annotate',
+  'group-blocks': 'Blocks and tables',
+  'group-clipboard': 'Clipboard',
+  'group-inspect': 'Check and clean',
+  toolbar: 'Commands',
+  tabs: 'Command groups',
   'group-view': 'View',
   'group-file': 'File',
   'open-dxf': 'Open DXF',
@@ -338,7 +344,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -352,6 +358,39 @@ const CHAIN_TOOLS: Partial<Record<DraftingTool, ChainMode>> = { 'dimension-conti
 const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
   'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
 ]
+
+/** The toolbar's tabs, in the order they stand. What is always shown is not on one. */
+const TABS = ['draw', 'dimension', 'modify', 'blocks', 'clipboard', 'view', 'inspect', 'file'] as const
+type Tab = (typeof TABS)[number]
+
+const ANNOTATION_TOOLS: readonly DraftingTool[] = ['text', 'mtext', 'leader']
+const BLOCK_TOOLS: readonly DraftingTool[] = ['insert', 'table']
+
+/** The tab a tool or command is on, so that typing it shows where it is. */
+const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
+  ...Object.fromEntries(DRAWING_TOOLS.map((name) => [name, 'draw'])),
+  ...Object.fromEntries(MODIFY_TOOLS.map((name) => [name, 'modify'])),
+  ...Object.fromEntries(DIMENSIONING_TOOLS.map((name) => [name, 'dimension'])),
+  ...Object.fromEntries(ANNOTATION_TOOLS.map((name) => [name, 'dimension'])),
+  ...Object.fromEntries(BLOCK_TOOLS.map((name) => [name, 'blocks'])),
+  hatch: 'draw',
+  join: 'modify',
+  array: 'modify',
+  copyclip: 'clipboard',
+  cutclip: 'clipboard',
+  copybase: 'clipboard',
+  pasteclip: 'clipboard',
+  'zoom-extents': 'view',
+  layers: 'view',
+  gridsnap: 'view',
+  measure: 'inspect',
+  selectsimilar: 'inspect',
+  find: 'inspect',
+  qselect: 'inspect',
+  overkill: 'inspect',
+  purge: 'inspect',
+  print: 'file',
+}
 
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
 
@@ -432,8 +471,21 @@ const STYLE = `
 .flowmat-drafting [role="toolbar"], .flowmat-drafting-options { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
 .flowmat-drafting-group { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 .flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
-.flowmat-drafting-layers, .flowmat-drafting-blocks { max-height: 40%; overflow: auto; }
+.flowmat-drafting [hidden] { display: none; }
+.flowmat-drafting-group--select { padding-inline-end: 8px; }
+.flowmat-drafting-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+.flowmat-drafting-tabs [aria-selected="true"] { font-weight: 600; border-bottom: 2px solid var(--flowmat-selection, #0f766e); }
+.flowmat-drafting [role="toolbar"] > [role="group"]:not([data-group="common"]) { flex-basis: 100%; }
+.flowmat-drafting-stage { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
+/* Over the side of the drawing, which therefore neither moves nor changes size when one opens. As tall as what it holds,
+   so the drawing under the rest can still be clicked. */
+.flowmat-drafting-panels { position: absolute; inset-block-start: 0; inset-inline-end: 0; max-height: 100%; box-sizing: border-box; width: min(20rem, 60%); overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--flowmat-background, #ffffff); border-inline-start: 1px solid currentColor; border-block-end: 1px solid currentColor; }
+/* As wide as the layer table, so that every column of it shows. */
+.flowmat-drafting-panels .flowmat-drafting-layers, .flowmat-drafting-panels .flowmat-drafting-blocks { display: block; }
+.flowmat-drafting-panels:has(.flowmat-drafting-layers) { width: max-content; max-width: min(44rem, 100%); }
+.flowmat-drafting-panels:empty { display: none; }
+.flowmat-drafting-panels fieldset { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: var(--flowmat-selection, #0f766e); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
 .flowmat-drafting .flowmat-drafting-reference { fill: none; stroke: currentColor; stroke-opacity: 0.45; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -566,6 +618,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [textSize, setTextSize] = useState('14')
   const [showLayers, setShowLayers] = useState(false)
   const [showFind, setShowFind] = useState(false)
+  const [tab, setTab] = useState<Tab>(readOnly ? 'view' : 'draw')
+  const toolbar = useToolbarKeys()
+  const tabsId = useId()
   const [showQuick, setShowQuick] = useState(false)
   const [showOverkill, setShowOverkill] = useState(false)
   const [showPurge, setShowPurge] = useState(false)
@@ -1240,6 +1295,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   })
 
   function choose(tools: DraftingTool) {
+    setTab((was) => TAB_OF[tools] ?? was)
     if (CHAIN_TOOLS[tools]) {
       const base = findChainBase(pickable(), selected)
       if (!base) {
@@ -1323,6 +1379,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   /** Runs a command by name, as its button would. */
   function runCommand(name: CommandName) {
+    setTab((was) => TAB_OF[name] ?? was)
     if (name !== 'undo' && name !== 'redo') setLastCommand(name)
     setNotice(null)
     if (name === 'undo') history.undo()
@@ -1762,20 +1819,28 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       }}
     >
       <style>{STYLE}</style>
-      <div role="toolbar">
-        <div role="group" aria-label={text['group-select']} className="flowmat-drafting-group flowmat-drafting-group--select">
-          {SELECT_TOOLS.map((name) => (
-            <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-              {text[name]}
+      <div role="toolbar" aria-label={text.toolbar} {...toolbar}>
+        <div role="group" aria-label={text['group-select']} className="flowmat-drafting-group flowmat-drafting-group--select" data-group="common">
+          <button type="button" aria-pressed={tool === 'select'} onClick={() => choose('select')}>{text.select}</button>
+          {!readOnly && (
+            <>
+              <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
+              <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
+              <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
+            </>
+          )}
+          {children}
+        </div>
+        <div role="tablist" aria-label={text.tabs} className="flowmat-drafting-tabs">
+          {TABS.filter((name) => !readOnly || name === 'view' || name === 'inspect' || name === 'file').map((name) => (
+            <button key={name} type="button" role="tab" aria-selected={tab === name} aria-controls={`${tabsId}-${name}`} data-group={name} onClick={() => setTab(name)}>
+              {text[`group-${name}`]}
             </button>
           ))}
-          <button type="button" onClick={() => runCommand('selectsimilar')} disabled={selected.length === 0}>
-            {text['select-similar']}
-          </button>
         </div>
         {!readOnly && (
-          <div role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw">
-            {DRAWING_TOOLS.map((name) => (
+          <div id={`${tabsId}-draw`} role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw" data-group="draw" hidden={tab !== 'draw'}>
+            {DRAWING_TOOLS.filter((name) => !ANNOTATION_TOOLS.includes(name) && !BLOCK_TOOLS.includes(name)).map((name) => (
               <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
                 {text[name]}
               </button>
@@ -1783,53 +1848,49 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           </div>
         )}
         {!readOnly && (
-          <div role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify">
+          <div id={`${tabsId}-dimension`} role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension" data-group="dimension" hidden={tab !== 'dimension'}>
+            {[...ANNOTATION_TOOLS, ...DIMENSIONING_TOOLS].map((name) => (
+              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                {text[name]}
+              </button>
+            ))}
+          </div>
+        )}
+        {!readOnly && (
+          <div id={`${tabsId}-modify`} role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify" data-group="modify" hidden={tab !== 'modify'}>
             {MODIFY_TOOLS.map((name) => (
               <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
                 {text[name]}
               </button>
             ))}
-            <button type="button" onClick={() => runCommand('cutclip')} disabled={selected.length === 0}>{text['clip-cut']}</button>
-          <button type="button" onClick={() => runCommand('copyclip')} disabled={selected.length === 0}>{text['clip-copy']}</button>
-          <button type="button" onClick={() => runCommand('copybase')} disabled={selected.length === 0}>{text['clip-base']}</button>
-          <button type="button" onClick={() => runCommand('pasteclip')}>{text['clip-paste']}</button>
-          <button type="button" onClick={erase} disabled={selected.length === 0}>{text.erase}</button>
-            <button type="button" onClick={join} disabled={selected.length < 2}>{text.join}</button>
-            <button type="button" onClick={() => commit(bringToFront(history.current.current, selected))} disabled={selected.length === 0}>
-              {text['to-front']}
-            </button>
-            <button type="button" onClick={() => commit(sendToBack(history.current.current, selected))} disabled={selected.length === 0}>
-              {text['to-back']}
-            </button>
-            <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>
-              {text.array}
-            </button>
-            <button type="button" onClick={history.undo} disabled={!history.canUndo}>{text.undo}</button>
-            <button type="button" onClick={history.redo} disabled={!history.canRedo}>{text.redo}</button>
+            <button type="button" disabled={selected.length < 2} onClick={join}>{text.join}</button>
+            <button type="button" disabled={selected.length === 0} onClick={() => commit(bringToFront(history.current.current, selected))}>{text['to-front']}</button>
+            <button type="button" disabled={selected.length === 0} onClick={() => commit(sendToBack(history.current.current, selected))}>{text['to-back']}</button>
+            <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>{text.array}</button>
           </div>
         )}
         {!readOnly && (
-          <div role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension">
-            {DIMENSIONING_TOOLS.map((name) => (
+          <div id={`${tabsId}-blocks`} role="group" aria-label={text['group-blocks']} className="flowmat-drafting-group flowmat-drafting-group--blocks" data-group="blocks" hidden={tab !== 'blocks'}>
+            {BLOCK_TOOLS.map((name) => (
               <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
                 {text[name]}
               </button>
             ))}
           </div>
         )}
-        <div role="group" aria-label={text['group-view']} className="flowmat-drafting-group flowmat-drafting-group--view">
+        {!readOnly && (
+          <div id={`${tabsId}-clipboard`} role="group" aria-label={text['group-clipboard']} className="flowmat-drafting-group flowmat-drafting-group--clipboard" data-group="clipboard" hidden={tab !== 'clipboard'}>
+            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('cutclip')}>{text['clip-cut']}</button>
+            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('copyclip')}>{text['clip-copy']}</button>
+            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('copybase')}>{text['clip-base']}</button>
+            <button type="button" onClick={() => runCommand('pasteclip')}>{text['clip-paste']}</button>
+          </div>
+        )}
+        <div id={`${tabsId}-view`} role="group" aria-label={text['group-view']} className="flowmat-drafting-group flowmat-drafting-group--view" data-group="view" hidden={tab !== 'view'}>
           <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
           <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
           <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
           <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
-          <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
-          <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
-          {!readOnly && (
-            <>
-              <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
-              <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>
-            </>
-          )}
           <label>
             <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
             {text.ortho}
@@ -1850,7 +1911,19 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             />
           </label>
         </div>
-        <div role="group" aria-label={text['group-file']} className="flowmat-drafting-group flowmat-drafting-group--file">
+        <div id={`${tabsId}-inspect`} role="group" aria-label={text['group-inspect']} className="flowmat-drafting-group flowmat-drafting-group--inspect" data-group="inspect" hidden={tab !== 'inspect'}>
+          <button type="button" aria-pressed={tool === 'measure'} onClick={() => choose('measure')}>{text.measure}</button>
+          <button type="button" disabled={selected.length === 0} onClick={() => runCommand('selectsimilar')}>{text['select-similar']}</button>
+          <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
+          <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
+          {!readOnly && (
+            <>
+              <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
+              <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>
+            </>
+          )}
+        </div>
+        <div id={`${tabsId}-file`} role="group" aria-label={text['group-file']} className="flowmat-drafting-group flowmat-drafting-group--file" data-group="file" hidden={tab !== 'file'}>
           <button
             type="button"
             aria-pressed={sheet !== null}
@@ -1874,7 +1947,6 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             </label>
           )}
         </div>
-        {children}
       </div>
       <div className="flowmat-drafting-options">
         {!readOnly && tool === 'select' && selected.length > 0 && (
@@ -2174,222 +2246,226 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           </label>
         )}
       </div>
-      {showFind && (
-        <FindPanel
-          autoFocus
-          onClose={() => {
-            setShowFind(false)
-            toInput()
-          }}
-          onDone={toInput}
-          document={document}
-          labels={text}
-          readOnly={readOnly}
-          onSelect={(ids) => {
-            choose('select')
-            setSelection(expandGroupSelection(document, ids))
-          }}
-          onReplace={(result) => {
-            if (readOnly) return
-            // One step to undo; nothing to record where nothing changed.
-            if (result.document !== document) commit(result.document)
-            const done = text['find-done'].replace('{count}', String(result.replaced))
-            setNotice(result.refused > 0 ? `${done}. ${text['find-refused'].replace('{count}', String(result.refused))}` : done)
-          }}
-        />
-      )}
-      {showQuick && (
-        <QuickSelectPanel
-          autoFocus
-          onClose={() => {
-            setShowQuick(false)
-            toInput()
-          }}
-          document={document}
-          labels={text}
-          onSelect={(condition, add) => {
-            const found = quickSelect(pickable(), condition, document.blocks)
-            choose('select')
-            setSelection(expandGroupSelection(document, add ? [...selected, ...found.filter((id) => !selected.includes(id))] : found))
-            setNotice(text['quick-done'].replace('{count}', String(found.length)))
-          }}
-        />
-      )}
-      {!readOnly && showOverkill && (
-        <OverkillPanel
-          onClose={() => {
-            setShowOverkill(false)
-            toInput()
-          }}
-          onDone={toInput}
-          document={document}
-          selected={selected}
-          labels={text}
-          onShow={(ids) => {
-            choose('select')
-            setSelection(ids)
-          }}
-          onApply={(result) => {
-            if (result.document !== document) commit(result.document)
-            setSelection([])
-          }}
-        />
-      )}
-      {!readOnly && showPurge && (
-        <PurgePanel
-          onClose={() => {
-            setShowPurge(false)
-            toInput()
-          }}
-          onDone={toInput}
-          document={document}
-          currentLayer={layer}
-          labels={text}
-          onApply={(next) => {
-            if (next !== document) commit(next)
-          }}
-        />
-      )}
-      {showLayers && (
-        <LayerPanel
-          document={document}
-          onChange={
-            readOnly
-              ? (next) => setSeenLayers(Object.fromEntries((next.layers ?? []).map((entry) => [entry.id, entry.visible])))
-              : (next) => (layerRenamed.current = commit(next))
-          }
-          current={layer}
-          onCurrentChange={(id) => setLayer(id === null ? null : layerRenamed.current(id))}
-          labels={layerLabels}
-          readOnly={readOnly}
-        />
-      )}
-      {!readOnly && (tool === 'insert' || (tool === 'select' && selected.length > 0)) && (
-        <BlockPanel
-          choices={choices}
-          chosen={chosenBlock ?? ''}
-          onChoose={setBlockChoice}
-          scale={placing.scale}
-          rotation={placing.rotation}
-          onScale={(scale) => setPlacing({ ...placing, scale })}
-          onRotation={(rotation) => setPlacing({ ...placing, rotation })}
-          onMakeBlock={tool === 'select' ? makeSelectionBlock : undefined}
-          insert={selectedInsert}
-          onExplode={() => {
-            const apart = explodeInsert(history.current.current, selected[0])
-            if (!apart) return
-            const renamed = commit(apart.document)
-            setSelection(apart.ids.map(renamed))
-          }}
-          onAttributes={(attributes) => commit(setAttributes(history.current.current, selected[0], attributes))}
-          labels={blockLabels}
-          definitions={selectedInsert ? getBlockById(document.blocks, selectedInsert.blockId)?.attributeDefinitions : undefined}
-          onDefine={selectedInsert ? (definition) => setDefining({ insertId: selectedInsert.id, definition }) : undefined}
-          onRemoveDefinition={(tag) => {
-            const doc = history.current.current
-            const block = selectedInsert && getBlockById(doc.blocks, selectedInsert.blockId)
-            if (block) {
-              commit(setAttributeDefinitions(doc, block.id, (block.attributeDefinitions ?? []).filter((each) => each.tag !== tag)))
-            }
-          }}
-        />
-      )}
-      {sheet && (
-        <fieldset className="flowmat-drafting-sheet">
-          <legend>{text.print}</legend>
-          <label>
-            {text.paper}{' '}
-            <select value={sheet.paper} onChange={(event) => setSheet({ ...sheet, paper: event.target.value as PaperSize })}>
-              {Object.keys(PAPER_SIZES).map((paper) => (
-                <option key={paper} value={paper}>{paper}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" checked={sheet.landscape} onChange={(event) => setSheet({ ...sheet, landscape: event.target.checked })} />
-            {text.landscape}
-          </label>
-          <label>
-            {text['paper-scale']} <input size={6} value={sheet.scale} onChange={(event) => setSheet({ ...sheet, scale: event.target.value })} />
-          </label>
-          <label>
-            {text['sheet-title']} <input size={16} value={sheet.title} onChange={(event) => setSheet({ ...sheet, title: event.target.value })} />
-          </label>
-          <button type="button" onClick={() => printSheet(sheet)}>{text['print-now']}</button>
-          <button type="button" onClick={() => saveSheet(sheet)}>{text['save-svg']}</button>
-          {!layOut(sheet).fits && <span role="alert">{text['cut-off']}</span>}
-        </fieldset>
-      )}
-      <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
-        <SvgEditorSurface
-          document={drawn}
-          width={width}
-          height={height}
-          handles={false}
-          cull
-          previewElement={grips.preview ?? ghost ?? preview}
-          omit={grips.omit}
-          gridSpacing={gridSize || undefined}
-          marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
-          crossing={marquee !== null && marquee.to.x < marquee.from.x}
-          onPointerDown={(event) => view.press(event, pointerDown)}
-          onPointerMove={(event) => view.drag(event, pointerDown, pointerMove)}
-          onPointerUp={(event) => view.release(event, pointerDown, pointerUp)}
-        >
-          {boxes.map((box) => (
-            <rect
-              key={box.id}
-              className="flowmat-drafting-reference"
-              x={box.x}
-              y={box.y}
-              width={box.width}
-              height={box.height}
-              transform={box.rotation ? `rotate(${box.rotation} ${box.x + box.width / 2} ${box.y + box.height / 2})` : undefined}
-            />
-          ))}
-          {tool === 'measure' && measure && (
-            <line
-              x1={measure.from.x}
-              y1={measure.from.y}
-              x2={measure.to.x}
-              y2={measure.to.y}
-              stroke="#f59e0b"
-              strokeDasharray="6 4"
-              vectorEffect="non-scaling-stroke"
-              pointerEvents="none"
-            />
-          )}
-          {grips.overlay}
-          {textBox && !textBox.done && (
-            <rect className="flowmat-drafting-reference" {...boxBetween(textBox.from, textBox.to)} />
-          )}
-          {openEnds.map((end) => (
-            <circle
-              key={`${end.x} ${end.y}`}
-              className="flowmat-drafting-open-end"
-              cx={end.x}
-              cy={end.y}
-              r={7 / document.camera.zoom}
-              fill="none"
-              stroke="#dc2626"
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-              pointerEvents="none"
-            />
-          ))}
-          {editedTable && cellPlace && (
-            <g transform={getElementSvgTransform(editedTable)}>
+      <div className="flowmat-drafting-stage">
+        <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
+          <SvgEditorSurface
+            document={drawn}
+            width={width}
+            height={height}
+            handles={false}
+            cull
+            previewElement={grips.preview ?? ghost ?? preview}
+            omit={grips.omit}
+            gridSpacing={gridSize || undefined}
+            marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
+            crossing={marquee !== null && marquee.to.x < marquee.from.x}
+            onPointerDown={(event) => view.press(event, pointerDown)}
+            onPointerMove={(event) => view.drag(event, pointerDown, pointerMove)}
+            onPointerUp={(event) => view.release(event, pointerDown, pointerUp)}
+          >
+            {boxes.map((box) => (
               <rect
-                {...tableCellBox(
-                  editedTable,
-                  rangeEnd(cellPlace) ? tableRange(editedTable, cellPlace, rangeEnd(cellPlace)!) : (tableCellAt(editedTable, cellPlace) ?? cellPlace),
-                )}
-                className="flowmat-editor-selection"
+                key={box.id}
+                className="flowmat-drafting-reference"
+                x={box.x}
+                y={box.y}
+                width={box.width}
+                height={box.height}
+                transform={box.rotation ? `rotate(${box.rotation} ${box.x + box.width / 2} ${box.y + box.height / 2})` : undefined}
               />
-            </g>
+            ))}
+            {tool === 'measure' && measure && (
+              <line
+                x1={measure.from.x}
+                y1={measure.from.y}
+                x2={measure.to.x}
+                y2={measure.to.y}
+                stroke="#f59e0b"
+                strokeDasharray="6 4"
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+              />
+            )}
+            {grips.overlay}
+            {textBox && !textBox.done && (
+              <rect className="flowmat-drafting-reference" {...boxBetween(textBox.from, textBox.to)} />
+            )}
+            {openEnds.map((end) => (
+              <circle
+                key={`${end.x} ${end.y}`}
+                className="flowmat-drafting-open-end"
+                cx={end.x}
+                cy={end.y}
+                r={7 / document.camera.zoom}
+                fill="none"
+                stroke="#dc2626"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+              />
+            ))}
+            {editedTable && cellPlace && (
+              <g transform={getElementSvgTransform(editedTable)}>
+                <rect
+                  {...tableCellBox(
+                    editedTable,
+                    rangeEnd(cellPlace) ? tableRange(editedTable, cellPlace, rangeEnd(cellPlace)!) : (tableCellAt(editedTable, cellPlace) ?? cellPlace),
+                  )}
+                  className="flowmat-editor-selection"
+                />
+              </g>
+            )}
+            {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
+          </SvgEditorSurface>
+        </div>
+        <div className="flowmat-drafting-panels">
+          {showFind && (
+            <FindPanel
+              autoFocus
+              onClose={() => {
+                setShowFind(false)
+                toInput()
+              }}
+              onDone={toInput}
+              document={document}
+              labels={text}
+              readOnly={readOnly}
+              onSelect={(ids) => {
+                choose('select')
+                setSelection(expandGroupSelection(document, ids))
+              }}
+              onReplace={(result) => {
+                if (readOnly) return
+                // One step to undo; nothing to record where nothing changed.
+                if (result.document !== document) commit(result.document)
+                const done = text['find-done'].replace('{count}', String(result.replaced))
+                setNotice(result.refused > 0 ? `${done}. ${text['find-refused'].replace('{count}', String(result.refused))}` : done)
+              }}
+            />
           )}
-          {chainMode ? chain.overlay : tool === 'line' ? line.overlay : drawShape ? draw.overlay : dimensionKind ? dimension.overlay : modify.overlay}
-        </SvgEditorSurface>
+          {showQuick && (
+            <QuickSelectPanel
+              autoFocus
+              onClose={() => {
+                setShowQuick(false)
+                toInput()
+              }}
+              document={document}
+              labels={text}
+              onSelect={(condition, add) => {
+                const found = quickSelect(pickable(), condition, document.blocks)
+                choose('select')
+                setSelection(expandGroupSelection(document, add ? [...selected, ...found.filter((id) => !selected.includes(id))] : found))
+                setNotice(text['quick-done'].replace('{count}', String(found.length)))
+              }}
+            />
+          )}
+          {!readOnly && showOverkill && (
+            <OverkillPanel
+              onClose={() => {
+                setShowOverkill(false)
+                toInput()
+              }}
+              onDone={toInput}
+              document={document}
+              selected={selected}
+              labels={text}
+              onShow={(ids) => {
+                choose('select')
+                setSelection(ids)
+              }}
+              onApply={(result) => {
+                if (result.document !== document) commit(result.document)
+                setSelection([])
+              }}
+            />
+          )}
+          {!readOnly && showPurge && (
+            <PurgePanel
+              onClose={() => {
+                setShowPurge(false)
+                toInput()
+              }}
+              onDone={toInput}
+              document={document}
+              currentLayer={layer}
+              labels={text}
+              onApply={(next) => {
+                if (next !== document) commit(next)
+              }}
+            />
+          )}
+          {showLayers && (
+            <LayerPanel
+              document={document}
+              onChange={
+                readOnly
+                  ? (next) => setSeenLayers(Object.fromEntries((next.layers ?? []).map((entry) => [entry.id, entry.visible])))
+                  : (next) => (layerRenamed.current = commit(next))
+              }
+              current={layer}
+              onCurrentChange={(id) => setLayer(id === null ? null : layerRenamed.current(id))}
+              labels={layerLabels}
+              readOnly={readOnly}
+            />
+          )}
+          {!readOnly && (tool === 'insert' || (tool === 'select' && selected.length > 0 && tab === 'blocks')) && (
+            <BlockPanel
+              choices={choices}
+              chosen={chosenBlock ?? ''}
+              onChoose={setBlockChoice}
+              scale={placing.scale}
+              rotation={placing.rotation}
+              onScale={(scale) => setPlacing({ ...placing, scale })}
+              onRotation={(rotation) => setPlacing({ ...placing, rotation })}
+              onMakeBlock={tool === 'select' ? makeSelectionBlock : undefined}
+              insert={selectedInsert}
+              onExplode={() => {
+                const apart = explodeInsert(history.current.current, selected[0])
+                if (!apart) return
+                const renamed = commit(apart.document)
+                setSelection(apart.ids.map(renamed))
+              }}
+              onAttributes={(attributes) => commit(setAttributes(history.current.current, selected[0], attributes))}
+              labels={blockLabels}
+              definitions={selectedInsert ? getBlockById(document.blocks, selectedInsert.blockId)?.attributeDefinitions : undefined}
+              onDefine={selectedInsert ? (definition) => setDefining({ insertId: selectedInsert.id, definition }) : undefined}
+              onRemoveDefinition={(tag) => {
+                const doc = history.current.current
+                const block = selectedInsert && getBlockById(doc.blocks, selectedInsert.blockId)
+                if (block) {
+                  commit(setAttributeDefinitions(doc, block.id, (block.attributeDefinitions ?? []).filter((each) => each.tag !== tag)))
+                }
+              }}
+            />
+          )}
+          {sheet && (
+            <fieldset className="flowmat-drafting-sheet">
+              <legend>{text.print}</legend>
+              <label>
+                {text.paper}{' '}
+                <select value={sheet.paper} onChange={(event) => setSheet({ ...sheet, paper: event.target.value as PaperSize })}>
+                  {Object.keys(PAPER_SIZES).map((paper) => (
+                    <option key={paper} value={paper}>{paper}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input type="checkbox" checked={sheet.landscape} onChange={(event) => setSheet({ ...sheet, landscape: event.target.checked })} />
+                {text.landscape}
+              </label>
+              <label>
+                {text['paper-scale']} <input size={6} value={sheet.scale} onChange={(event) => setSheet({ ...sheet, scale: event.target.value })} />
+              </label>
+              <label>
+                {text['sheet-title']} <input size={16} value={sheet.title} onChange={(event) => setSheet({ ...sheet, title: event.target.value })} />
+              </label>
+              <button type="button" onClick={() => printSheet(sheet)}>{text['print-now']}</button>
+              <button type="button" onClick={() => saveSheet(sheet)}>{text['save-svg']}</button>
+              {!layOut(sheet).fits && <span role="alert">{text['cut-off']}</span>}
+            </fieldset>
+          )}
+        </div>
       </div>
       <output aria-live="polite">{notice ?? (grips.crowded ? text['too-many-grips'] : null) ?? (grips.held || basePick || defining ? null : readout()) ?? (step ? `${commandLine && tool !== 'select' ? `${text[tool]}: ` : ''}${prompt?.(step) ?? PROMPTS[step]}` : '')}</output>
       {!readOnly && (
