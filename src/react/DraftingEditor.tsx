@@ -1,3 +1,4 @@
+import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import type { TableElement } from '../model/EditorElement'
 import { insertInTable, mergeCells, parseCellText, pasteCells, removeFromTable, setCellText, splitCell, tableCellAt, tablePlaceAt, tableRange, tableText, type CellPlace } from '../model/Table'
@@ -125,6 +126,24 @@ const DEFAULT_LABELS = {
   'table-row': 'Row',
   'table-column': 'Column',
   'table-cell': 'Cell text',
+  divide: 'Divide',
+  'measure-place': 'Measure along',
+  lengthen: 'Lengthen',
+  'place-count': 'Parts',
+  'place-length': 'Distance apart',
+  'place-block': 'Put',
+  'place-points': 'Points',
+  'place-align': 'Turn with the path',
+  'lengthen-by': 'By',
+  'lengthen-delta': 'Added length',
+  'lengthen-percent': 'Percent',
+  'lengthen-total': 'Total length',
+  'lengthen-value': 'Value',
+  'refused-value': 'Type a number that changes the length or gives a distance',
+  'refused-count': 'Parts are 2 or more, and at most 5,000 places are made at once',
+  'refused-length': 'That length leaves nothing, goes past a full turn or is longer than the object',
+  'refused-spline': 'A spline cannot be made longer',
+  'refused-object': 'This object cannot be measured or lengthened',
   'row-above': 'Row above',
   'row-below': 'Row below',
   'column-left': 'Column left',
@@ -254,7 +273,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -262,7 +281,7 @@ export type DraftingLabels = typeof DEFAULT_LABELS
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
 const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
-  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align',
+  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align', 'divide', 'measure-place', 'lengthen',
 ]
 const CHAIN_TOOLS: Partial<Record<DraftingTool, ChainMode>> = { 'dimension-continue': 'continue', 'dimension-baseline': 'baseline' }
 const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
@@ -697,7 +716,20 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     return renamed(placed.id)
   }
 
-  const command = modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units), Number(array.count))
+  const [along, setAlong] = useState({ count: '5', length: '', block: '', align: true, by: 'delta' as Lengthening['type'], value: '' })
+  const alongOptions = {
+    ...(along.block && getBlockById(document.blocks, along.block) ? { blockId: along.block, align: along.align } : null),
+    ...(layer === null ? null : { layerId: layer, byLayer: { color: true, lineType: true, lineWeight: true } }),
+  }
+  const command: ModifyCommand | null =
+    tool === 'divide'
+      ? { type: 'divide', count: Number(along.count), ...alongOptions }
+      : tool === 'measure-place'
+        ? { type: 'measure-place', length: parseLength(along.length, document.units) ?? 0, ...alongOptions }
+        : tool === 'lengthen'
+          ? // A percentage is a number of its own; lengths are read in the drawing's units.
+            { type: 'lengthen', change: { type: along.by, value: parseLength(along.value, along.by === 'percent' ? undefined : document.units) ?? Number.NaN } }
+          : modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units), Number(array.count))
   const needsSelection = tool === 'array-polar' || tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror' || tool === 'align'
   /** Clicks choose objects: the select tool, and a command that still has nothing to act on. */
   const selecting = tool === 'select' || (needsSelection && selected.length === 0)
@@ -721,6 +753,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     selection: needsSelection || tool === 'matchprop' ? selected : [],
     ortho,
     onChange: commit,
+    onRefused: (reason) => setNotice(text[`refused-${reason}`]),
   })
   /** A leader whose line is drawn and whose note is being written; not in the document yet. */
   const [leader, setLeaderState] = useState<LeaderElement | null>(null)
@@ -1871,6 +1904,48 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               toInput()
             }}
           />
+        )}
+        {(tool === 'divide' || tool === 'measure-place') && (
+          <>
+            <label>
+              {text[tool === 'divide' ? 'place-count' : 'place-length']}{' '}
+              <input
+                size={5}
+                value={tool === 'divide' ? along.count : along.length}
+                onChange={(event) => setAlong({ ...along, [tool === 'divide' ? 'count' : 'length']: event.target.value })}
+              />
+            </label>
+            <label>
+              {text['place-block']}{' '}
+              <select value={along.block} onChange={(event) => setAlong({ ...along, block: event.target.value })}>
+                <option value="">{text['place-points']}</option>
+                {document.blocks?.map((block) => (
+                  <option key={block.id} value={block.id}>{block.name}</option>
+                ))}
+              </select>
+            </label>
+            {along.block !== '' && (
+              <label>
+                <input type="checkbox" checked={along.align} onChange={(event) => setAlong({ ...along, align: event.target.checked })} /> {text['place-align']}
+              </label>
+            )}
+          </>
+        )}
+        {tool === 'lengthen' && (
+          <>
+            <label>
+              {text['lengthen-by']}{' '}
+              <select value={along.by} onChange={(event) => setAlong({ ...along, by: event.target.value as Lengthening['type'] })}>
+                {(['delta', 'percent', 'total'] as const).map((by) => (
+                  <option key={by} value={by}>{text[`lengthen-${by}`]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {text['lengthen-value']}{' '}
+              <input size={6} value={along.value} onChange={(event) => setAlong({ ...along, value: event.target.value })} />
+            </label>
+          </>
         )}
         {tool === 'table' && (
           <>

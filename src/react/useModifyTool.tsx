@@ -1,3 +1,4 @@
+import type { PlacingProblem } from '../edit/Divide'
 import { useRef, useState } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
 import type { EditorDocument } from '../model/EditorDocument'
@@ -12,6 +13,7 @@ import {
   modifyTyped,
   startModify,
   type ModifyCommand,
+  type ModifyResult,
   type ModifyState,
   type ModifyStep,
 } from '../tools/ModifyTool'
@@ -25,6 +27,8 @@ export interface ModifyToolOptions {
   /** The running command, or null when the tool is off. */
   command: ModifyCommand | null
   selection?: readonly ElementId[]
+  /** Called when a command could not do what was asked with the object clicked. */
+  onRefused?: (reason: PlacingProblem) => void
   /** Called with the changed document; record history here. */
   onChange: (document: EditorDocument) => void
   snapPixels?: number
@@ -96,8 +100,9 @@ export function useModifyTool(options: ModifyToolOptions) {
     return found.point
   }
 
-  function take(result: { state: ModifyState; document: EditorDocument }) {
+  function take(result: ModifyResult) {
     update({ ...latest.current, state: result.state, snap: null })
+    if (result.refused) options.onRefused?.(result.refused)
     if (result.document !== document) onChange(result.document)
   }
 

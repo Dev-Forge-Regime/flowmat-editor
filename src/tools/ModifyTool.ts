@@ -1,3 +1,5 @@
+import { dividePlaces, lengthenElement, lengthenProblem, measuredPath, measurePlaces, shareAlong, type Lengthening, type PlacingProblem } from '../edit/Divide'
+import { placeAlong, type PlacingOptions } from '../model/PathPlacing'
 import { chamferLines, filletCorners, filletLines } from '../edit/Fillet'
 import { offsetElement } from '../edit/Offset'
 import { arrayPolar, mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
@@ -33,6 +35,10 @@ export type ModifyCommand =
   /** Copies of the selection round a point. */
   | { type: 'array-polar'; count: number; angle?: number }
   | { type: 'fillet'; radius: number }
+  /** DIVIDE and MEASURE: points, or a block, along the object clicked. */
+  | ({ type: 'divide'; count: number } & PlacingOptions)
+  | ({ type: 'measure-place'; length: number } & PlacingOptions)
+  | { type: 'lengthen'; change: Lengthening }
   | { type: 'chamfer'; firstDistance: number; secondDistance: number }
 
 export interface ModifyState {
@@ -74,6 +80,8 @@ export interface ModifyResult {
   state: ModifyState
   /** The same object as was given when nothing changed. */
   document: EditorDocument
+  /** Why DIVIDE, MEASURE or LENGTHEN did nothing with the object clicked. */
+  refused?: PlacingProblem
 }
 
 export interface ModifyPick {
@@ -92,6 +100,9 @@ export function getModifyStep(state: ModifyState): ModifyStep {
   switch (command.type) {
     case 'trim':
     case 'extend':
+    case 'divide':
+    case 'measure-place':
+    case 'lengthen':
       return 'object'
     case 'break':
       return picked ? 'break-second' : 'object'
@@ -408,6 +419,28 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
   }
 
   const target = pickElement(document, point, tolerance)
+  if (command.type === 'divide' || command.type === 'measure-place') {
+    if (!target) return { state, document }
+    const refuse = (refused: PlacingProblem) => ({ state, document, refused })
+    const path = measuredPath(target)
+    if (!path) return refuse('object')
+    if (command.type === 'divide' && !(Number.isInteger(command.count) && command.count >= 2)) return refuse('count')
+    if (command.type === 'measure-place' && !(command.length > 0)) return refuse('value')
+    // MEASURE goes from the end nearer the click, as AutoCAD does; DIVIDE has no end to go from.
+    const places =
+      command.type === 'divide' ? dividePlaces(path, command.count) : measurePlaces(path, command.length, !path.closed && shareAlong(target, point) > 0.5)
+    if (!places) return refuse('count')
+    if (places.length === 0) return refuse('length')
+    const { type: _, ...options } = command
+    return { state, document: placeAlong(document, places, options) }
+  }
+  if (command.type === 'lengthen') {
+    if (!target) return { state, document }
+    const made = lengthenElement(target, point, command.change)
+    return made
+      ? { state, document: { ...document, elements: document.elements.map((element) => (element.id === made.id ? made : element)) } }
+      : { state, document, refused: lengthenProblem(target, point, command.change)! }
+  }
   if (!target) return unchanged
   if (command.type === 'matchprop') {
     if (!picked) return { state: { ...state, picked: { id: target.id, point } }, document }

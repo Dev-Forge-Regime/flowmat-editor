@@ -1445,3 +1445,33 @@ describe('TABLE focus and refusals', () => {
     click(button('Merge cells')!)
   })
 })
+
+describe('DIVIDE and LENGTHEN in the editor', () => {
+  const set = (label: string, value: string) =>
+    act(() => {
+      const field = all<HTMLLabelElement>('label').find((entry) => entry.textContent!.startsWith(label))!.querySelector('input')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+  it('acts on the object clicked with the number typed', () => {
+    let latest: EditorDocument = { ...drawing, elements: [createLineElement({ id: toElementId('l'), start: { x: 100, y: 100 }, end: { x: 300, y: 100 } })] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Divide')!)
+    set('Parts', '4')
+    point(200, 100)
+    expect(latest.elements.filter((element) => element.type === 'point').map((element) => element.x)).toEqual([150, 200, 250])
+    click(button('Lengthen')!)
+    set('Value', 'abc')
+    point(280, 100)
+    expect(said()).toContain('Type a number')
+    set('Value', '50')
+    point(280, 100)
+    expect(latest.elements[0]).toMatchObject({ width: 250 })
+  })
+})

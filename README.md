@@ -174,6 +174,14 @@ into an arc or straightened. Locked layers and `readOnly` show none, and with mo
 zoom in or select less. `getGrips`, `dragGrip`, `addVertex`, `removeVertex` and `setSegmentBulge` are the same without
 React, and `useGripEdit` puts them on an `SvgEditorSurface`.
 
+## Dividing, measuring and lengthening
+
+`DIV` cuts a line, arc, circle, polyline or spline into equal parts and `ME` steps along it by a length, from the end
+nearer the click; each puts points, or a block that can be turned with the path. `LEN` makes a line, arc or open
+polyline longer or shorter at the clicked end, by an added length, a percentage or a total. A spline can only be made
+shorter, and becomes a polyline. `measuredPath`, `dividePlaces`, `measurePlaces`, `placeAlong` and `lengthenElement` are
+the same parts. `measure` now names MEASURE, as in AutoCAD; the distance between two points stays `dist` or `di`.
+
 ## Tables
 
 A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,
