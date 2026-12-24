@@ -9,7 +9,7 @@ import type { DimensionAnchor, DimensionElement } from '../model/EditorElement'
 import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { canChain, chainDimension, type ChainMode } from '../tools/DimensionChain'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { SnapMarker } from './SnapMarker'
 import type { SvgEditorPointerEvent } from './SvgEditorSurface'
@@ -25,6 +25,8 @@ export interface UseDimensionChainOptions {
   onDimension: (dimension: DimensionElement) => ElementId | void
   nextId: () => ElementId
   snapPixels?: number
+  /** Snap kinds, tracking and the like. */
+  snapping?: SnapSettings
   pickPixels?: number
   gridSize?: number
   references?: readonly ReferenceBox[]
@@ -96,6 +98,7 @@ export function useDimensionChain(options: UseDimensionChainOptions) {
     const found = resolveDrawingPoint([...getDrawnElements(document), ...toReferenceElements(references)], pointer, {
       snapRadius: snapPixels / document.camera.zoom,
       gridSize,
+      ...options.snapping,
     })
     update({ ...state(), cursor: found.point, snap: found.snap })
     return found.point

@@ -5,7 +5,7 @@ import type { ByLayer, EditorElement } from '../model/EditorElement'
 import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import {
   drawAt,
@@ -39,6 +39,8 @@ export interface UseDrawToolOptions {
   /** Points land on multiples of this where no object snap is near; 0 or unset for none. */
   gridSize?: number
   snapPixels?: number
+  /** Snap kinds, tracking and the like. */
+  snapping?: SnapSettings
 }
 
 interface Running {
@@ -80,6 +82,7 @@ export function useDrawTool(options: UseDrawToolOptions) {
       snapRadius: snapPixels / document.camera.zoom,
       ortho,
       gridSize,
+      ...options.snapping,
     })
     update({ ...latest.current, cursor: found.point, snap: found.snap })
     return found.point

@@ -8,7 +8,7 @@ import { toElementId, type ElementId } from '../model/ElementId'
 import { paperFontSize } from '../model/PaperSize'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
 import { dimensionAt, dimensionPreview, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { SnapMarker } from './SnapMarker'
 import type { SvgEditorPointerEvent } from './SvgEditorSurface'
@@ -26,6 +26,8 @@ export interface UseDimensionToolOptions {
   style?: Partial<DimensionStyle>
   layerId?: string | null
   snapPixels?: number
+  /** Snap kinds, tracking and the like. */
+  snapping?: SnapSettings
   gridSize?: number
   pickPixels?: number
 }
@@ -66,7 +68,7 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     const step = getDimensionStep(latest.current.state)
     const snapping = step === 'first-point' || step === 'second-point'
     const found = snapping
-      ? resolveDrawingPoint(elements(), pointer, { snapRadius: snapPixels / document.camera.zoom, gridSize })
+      ? resolveDrawingPoint(elements(), pointer, { snapRadius: snapPixels / document.camera.zoom, gridSize, ...options.snapping })
       : // Where the line stands lands on the grid too; a circle or line picked does not move.
         step === 'position' ? resolveDrawingPoint([], pointer, { snapRadius: 0, gridSize }) : { point: pointer, snap: null }
     update({ ...latest.current, cursor: found.point, snap: found.snap })

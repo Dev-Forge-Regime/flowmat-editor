@@ -8,7 +8,7 @@ import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { SnapMarker } from './SnapMarker'
 import type { SvgEditorPointerEvent } from './SvgEditorSurface'
@@ -32,6 +32,8 @@ export interface UseGripEditOptions {
   ortho?: boolean
   gridSize?: number
   snapPixels?: number
+  /** Snap kinds, tracking and the like. */
+  snapping?: SnapSettings
   gripPixels?: number
   /** With more grips than this in view, none show: they would hide the drawing. */
   most?: number
@@ -101,6 +103,7 @@ export function useGripEdit(options: UseGripEditOptions) {
       snapRadius: snapPixels / zoom,
       ortho,
       gridSize,
+      ...options.snapping,
     })
     update({ ...found.held, cursor: at.point, snap: at.snap })
     return at.point

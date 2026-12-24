@@ -211,6 +211,15 @@ stay. Both say what would go before doing it, leave locked and hidden elements a
 `OVERKILL` compares lines that are near one another, so crowded drawings take longer: about 1.4 s for 6,000 closely
 spaced parallel lines (an exploded hatch) and over a minute for 20,000 lines fanning out from one point.
 
+## Object snap and tracking
+
+`F3` turns object snap on and off, and `osnap` (`os`) chooses the kinds. Typing `end`, `int`, `mid`, `cen`, `qua`,
+`per` or `non` while a point is awaited sets what the next point alone snaps to; a click with none of that kind in reach
+places nothing. Where several points lie together, `Tab` takes the next. With tracking on (`F11`), resting on a snap
+point acquires it (up to seven; resting again lets it go): the cursor then holds level or upright with it, or at another
+angle step, and at the crossing of two such lines. Acquired points go when a point is placed. None of this is saved in
+the document.
+
 ## The toolbar
 
 Select, undo, redo, erase and the host's own buttons are always shown. The other commands are on tabs (`draw`,
