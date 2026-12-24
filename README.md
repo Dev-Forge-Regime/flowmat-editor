@@ -239,7 +239,8 @@ overkill, purge, layers, blocks and print open in one panel over the side of the
 A selection shows the block panel only while the `blocks` tab is open.
 
 The drawing stays where it is while you work: the fields for a selection or a command (`.flowmat-drafting-options`) lie
-over its top, the toolbar is as tall as its tallest tab, and the prompt below is always one line.
+over its top (or its bottom, when a selection is
+under the top), the toolbar is as tall as its tallest tab, and the prompt below is always one line.
 
 ## Tables
 

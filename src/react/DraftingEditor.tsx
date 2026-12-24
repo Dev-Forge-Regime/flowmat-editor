@@ -3,6 +3,7 @@ import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
 import { DimensionStylePanel } from './DimensionStylePanel'
+import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
@@ -12,7 +13,7 @@ import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
 import { isCells, TableFields, type TableAction } from './TableFields'
-import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId, useLayoutEffect } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -525,6 +526,7 @@ const STYLE = `
 /* Over the top of the drawing: what appears for a selection or a command does not move it. */
 .flowmat-drafting-options { position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 1; box-sizing: border-box; max-width: 100%; max-height: 60%; overflow: auto; padding: 2px 4px; background: var(--flowmat-background, #ffffff); }
 .flowmat-drafting-options:empty { display: none; }
+.flowmat-drafting-options--below { inset-block: auto 0; }
 .flowmat-drafting-stage:has(.flowmat-drafting-panels:not(:empty)) .flowmat-drafting-options { max-width: calc(100% - min(20rem, 60%)); }
 /* One line, there whether or not it says anything. */
 .flowmat-drafting output { display: block; block-size: 1.5em; line-height: 1.5; white-space: nowrap; overflow: auto hidden; }
@@ -1919,6 +1921,27 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const cellPlace = editedTable && cell?.id === editedTable.id && cell.row < editedTable.rows.length && cell.col < editedTable.columns.length ? cell : null
   const chosenElements = selected.length > 0 ? pickable().filter((element) => selected.includes(element.id)) : []
   const hatchable = chosenElements.filter(canHatch)
+  // Decided as something is chosen, not while it is dragged: whether its fields go below, out of its way.
+  const [optionsBelow, setOptionsBelow] = useState(false)
+  useLayoutEffect(() => {
+    const stage = root.current?.querySelector('.flowmat-drafting-stage')
+    const row = stage?.querySelector('.flowmat-drafting-options')?.getBoundingClientRect()
+    const wanted = new Set<string>(selected)
+    const boxes = [...(stage?.querySelectorAll('.flowmat-editor-surface [data-element-id]') ?? [])]
+      .filter((drawn) => wanted.has(drawn.getAttribute('data-element-id')!))
+      .map((drawn) => drawn.getBoundingClientRect())
+    if (!row || boxes.length === 0) return setOptionsBelow(false)
+    const frame = stage!.getBoundingClientRect()
+    const x = Math.min(...boxes.map((box) => box.left))
+    const y = Math.min(...boxes.map((box) => box.top))
+    const chosen = {
+      x: x - frame.left,
+      y: y - frame.top,
+      width: Math.max(...boxes.map((box) => box.right)) - x,
+      height: Math.max(...boxes.map((box) => box.bottom)) - y,
+    }
+    setOptionsBelow(optionsPlace(chosen, row, frame) === 'bottom')
+  }, [selected.join(' '), tool])
   const sizedDimension =
     chosenElements.find((element) => element.type === 'dimension') ?? chosenElements.find((element) => element.type === 'leader')
   /** Takes the typed lettering height for the chosen dimensions. */
@@ -2078,7 +2101,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         </div>
       </div>
       <div className="flowmat-drafting-stage">
-        <div className="flowmat-drafting-options">
+        <div className={`flowmat-drafting-options${optionsBelow ? ' flowmat-drafting-options--below' : ''}`}>
           {!readOnly && tool === 'select' && selected.length > 0 && (
             <>
               <label>
