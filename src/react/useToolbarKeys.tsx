@@ -19,7 +19,21 @@ export function useToolbarKeys() {
     const stop = current.current && shown.includes(current.current as HTMLButtonElement) ? current.current : shown[0]
     bar.current?.querySelectorAll<HTMLElement>('button, input').forEach((item) => (item.tabIndex = item === stop ? 0 : -1))
   }
-  useLayoutEffect(settle)
+  /**
+   * A button that goes off while it has the focus would drop it out of the editor, and the next Ctrl+Z with it. The
+   * focus goes to the next button that is on, or the one before.
+   */
+  function handOn() {
+    const held = bar.current?.ownerDocument.activeElement as HTMLButtonElement | null
+    if (!held?.disabled || !bar.current!.contains(held)) return
+    const shown = items()
+    const after = (item: HTMLElement) => Boolean(held.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ;(shown.find(after) ?? shown[shown.length - 1])?.focus()
+  }
+  useLayoutEffect(() => {
+    handOn()
+    settle()
+  })
 
   return {
     ref: bar,

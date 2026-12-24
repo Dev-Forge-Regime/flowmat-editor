@@ -731,6 +731,7 @@ describe('defining attributes', () => {
     const { onChange, again } = show({ document: start })
     const corner = placed.x + placed.width / 2
     point(corner, placed.y)
+    click(button('Blocks and tables')!)
     write(field('Tag'), 'NO')
     write(field('Default'), 'P-1')
     click(button('Place its text')!)
@@ -1642,5 +1643,46 @@ describe('the toolbar', () => {
     expect(dock.querySelectorAll('fieldset').length).toBeGreaterThanOrEqual(2)
     expect(dock.parentElement!.querySelector('.flowmat-drafting-canvas')).not.toBeNull()
     expect(host.querySelectorAll('.flowmat-drafting > fieldset')).toHaveLength(0)
+  })
+})
+
+describe('the toolbar keeps the focus', () => {
+  it('when the button pressed goes off, so that Ctrl+Z works at once', () => {
+    let latest: EditorDocument = { ...drawing }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    const count = latest.elements.length
+    const undoKey = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+    for (const name of ['Erase', 'Cut']) {
+      key('a', { ctrlKey: true })
+      act(() => button(name)!.focus())
+      click(button(name)!)
+      expect(latest.elements).toHaveLength(0)
+      const held = document.activeElement as HTMLButtonElement
+      expect([held.closest('[role="toolbar"]') !== null, held.disabled]).toEqual([true, false])
+      undoKey()
+      expect(latest.elements).toHaveLength(count)
+    }
+    // Undone to the end, the button goes off and the focus stays in the toolbar.
+    // Something to undo again.
+    key('a', { ctrlKey: true })
+    click(button('Erase')!)
+    act(() => button('Undo')!.focus())
+    while (!button('Undo')!.disabled) click(button('Undo')!)
+    expect((document.activeElement as HTMLButtonElement).disabled).toBe(false)
+    expect(document.activeElement!.closest('[role="toolbar"]')).not.toBeNull()
+  })
+
+  it('shows the block panel for a selected block only while its tab is open', () => {
+    const pump = createSymbolBlock('pump', 'mm')
+    show({ document: { ...drawing, blocks: [pump], elements: [createInsertElement(pump, { id: toElementId('p'), at: { x: 300, y: 300 } })] } })
+    key('a', { ctrlKey: true })
+    expect(host.querySelector('.flowmat-drafting-blocks')).toBeNull()
+    click(button('Blocks and tables')!)
+    expect(host.querySelector('.flowmat-drafting-blocks')).not.toBeNull()
   })
 })

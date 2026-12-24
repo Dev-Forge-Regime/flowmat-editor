@@ -478,10 +478,13 @@ const STYLE = `
 .flowmat-drafting [role="toolbar"] > [role="group"]:not([data-group="common"]) { flex-basis: 100%; }
 .flowmat-drafting-stage { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
-/* Over the side of the drawing, which therefore neither moves nor changes size when one opens. */
-.flowmat-drafting-panels { position: absolute; inset-block: 0; inset-inline-end: 0; box-sizing: border-box; width: min(20rem, 60%); overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--flowmat-background, #ffffff); border-inline-start: 1px solid currentColor; }
+/* Over the side of the drawing, which therefore neither moves nor changes size when one opens. As tall as what it holds,
+   so the drawing under the rest can still be clicked. */
+.flowmat-drafting-panels { position: absolute; inset-block-start: 0; inset-inline-end: 0; max-height: 100%; box-sizing: border-box; width: min(20rem, 60%); overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--flowmat-background, #ffffff); border-inline-start: 1px solid currentColor; border-block-end: 1px solid currentColor; }
+/* As wide as the layer table, so that every column of it shows. */
+.flowmat-drafting-panels:has(.flowmat-drafting-layers) { width: max-content; max-width: min(44rem, 100%); }
 .flowmat-drafting-panels:empty { display: none; }
-.flowmat-drafting-panels fieldset { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; }
+.flowmat-drafting-panels fieldset { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: var(--flowmat-selection, #0f766e); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
 .flowmat-drafting .flowmat-drafting-reference { fill: none; stroke: currentColor; stroke-opacity: 0.45; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -2405,7 +2408,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               readOnly={readOnly}
             />
           )}
-          {!readOnly && (tool === 'insert' || (tool === 'select' && selected.length > 0 && (tab === 'blocks' || selectedInsert))) && (
+          {!readOnly && (tool === 'insert' || (tool === 'select' && selected.length > 0 && tab === 'blocks')) && (
             <BlockPanel
               choices={choices}
               chosen={chosenBlock ?? ''}

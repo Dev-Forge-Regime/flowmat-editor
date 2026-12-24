@@ -217,7 +217,7 @@ Select, undo, redo, erase and the host's own buttons are always shown. The other
 `dimension`, `modify`, `blocks`, `clipboard`, `view`, `inspect`, `file`, each with that `data-group`), and typing a
 command shows its tab. The toolbar is one stop for Tab; the arrows, Home and End move inside it. Find, quick select,
 overkill, purge, layers, blocks and print open in one panel over the side of the drawing (`.flowmat-drafting-panels`).
-A selection shows the block panel while the `blocks` tab is open, or when it is a block.
+A selection shows the block panel only while the `blocks` tab is open.
 
 ## Tables
 
