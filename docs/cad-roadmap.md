@@ -458,6 +458,121 @@ FlowMat `dev`의 서버와 변환기를 읽고 고친 것이다(관제탑 확인
 
 순서는 MTEXT → ATTDEF → LEADER(판 3) → 따라가는 치수다.
 
+## 치수 스타일과 배치(DIMSTYLE, LAYOUT) 설계 — 방향과 순서를 정했고, 아직 구현하지 않음
+
+2026-12-24에 쓴 설계다. AutoCAD 도움말은 접속하지 못해 동작을 직접 대조하지 않았고,
+DXF 그룹 코드는 DXF 참조를 기억한 것이라 구현할 때 ezdxf로 다시 확인하고, 확인한 코드는 테스트의 고정 파일로 남긴다.
+
+### 자료 모양
+
+치수 스타일(문서 필드 `dimensionStyles`, 요소 필드 `styleId`):
+
+```ts
+interface DimensionStyleDefinition {
+  id: string
+  name: string            // 문서 안에서 하나
+  textHeight: number      // 종이 위 mm. 그릴 때 drawingScale로 도면 길이가 된다
+  arrowSize?: number      // 종이 mm. 없으면 지금처럼 글자 크기에서
+  arrow?: 'arrow' | 'tick' | 'dot' | 'none'
+  extensionOffset?: number; extensionBeyond?: number; textGap?: number   // 종이 mm
+  baselineSpacing?: number                                               // 종이 mm (DIMBASELINE)
+  precision?: number; prefix?: string; suffix?: string; factor?: number  // factor: 잰 값에 곱함
+  color?: string; textColor?: string
+}
+```
+
+- 치수·지시선의 `styleId?`는 스타일을 가리킨다. **글자 크기·색·정밀도처럼 지금도 요소에 있는 값은 요소에도 계속 쓴다.**
+  옛 판이 같은 모습으로 그리게 하려는 것이다.
+- 스타일을 고치면 그 스타일의 요소 가운데 **옛 스타일 값과 같은 값만** 새 값으로 바꾼다. 다른 값은 사람이 따로 고친
+  것(재지정)으로 보고 둔다. 재지정 목록은 따로 저장하지 않는다. 잠긴 층의 치수는 바꾸지 않는다.
+  **한계:** 사람이 일부러 옛 스타일 값과 같게 정한 치수도 함께 바뀐다. 그래서 바꾸기 전에 몇 개가 바뀌는지 화면에
+  보이고, 스타일과 치수의 변경은 실행 취소(Ctrl+Z) 한 번으로 모두 돌아간다.
+- 화살촉 크기·모양, 보조선 틈과 넘침, 글자 간격, 기준선 간격도 **도면 길이로 바꿔 요소의 `style`에 적는다**(①을 구현하며
+  정했다. 그리기·SVG·DXF·히트 테스트가 문서를 뒤지지 않아도 되고, 옛 판은 모르는 style 필드를 보존한다). 접두·접미·배율만
+  나중에 스타일에서 읽는다. 문서의 축척을 바꾼 뒤에도 적힌 길이는 그대로이며, 스타일을 고칠 때 손으로 고친 값으로 보인다.
+- 지워진 스타일을 가리키는 `styleId`는 무시한다. 열 때는 아무 값도 고쳐 쓰지 않는다.
+
+배치(문서 필드 `layouts`):
+
+```ts
+interface Layout {
+  id: string
+  name: string
+  paper: 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | { width: number; height: number }  // mm
+  landscape: boolean
+  viewports: {
+    id: string
+    x: number; y: number; width: number; height: number   // 종이 mm
+    center: { x: number; y: number }                      // 도면 좌표
+    scale: number                                         // 1:n의 n
+    hiddenLayerIds?: string[]                             // 없는 id는 무시
+    locked?: boolean
+  }[]
+  elements: EditorElement[]   // 도면틀·표제란·주석. 좌표는 종이 mm
+}
+```
+
+- 모형은 지금의 `elements` 그대로다. 배치의 요소 id는 모형과 같은 번호(`nextElementSeq`)에서 받아 겹치지 않는다.
+- 뷰포트 안의 주석 글자는 1차에서는 도면 축척(`drawingScale`) 그대로 그린다. 축척별 주석(annotative)은 하지 않는다.
+- 지금의 인쇄 창은 남긴다. 배치가 있으면 배치를 골라 인쇄·SVG 저장한다.
+
+### `schemaVersion`과 옛 판
+
+- **필요한 때만 6으로 쓴다**(표가 5로 올리는 것과 같은 규칙). `factor`·`prefix`·`suffix`가 있는 스타일을 쓰는 치수·지시선이
+  있거나 `layouts`가 있는 문서다. 그 밖의 스타일은 판을 올리지 않는다. 문서에 `dimensionStyles`만 있고 판이 1이면 2로 쓴다
+  (층·블록과 같은 규칙).
+- 6으로 올리는 까닭: ① 옛 화면은 `factor` 등을 모르므로 치수를 옮기거나 늘리면 틀린 수를 보인다. 결과 글을 `text`에 써 두는
+  방법은 옛 화면에서 옛 숫자가 그대로 남고 사람이 적은 글과 구별할 수 없어 쓰지 않는다. ② 옛 판의 PURGE와 층 지우기는
+  배치에서만 쓰는 블록·층을 안 쓰는 것으로 보고 지운다. 틀리게 보이거나 지워지는 것보다 "새 판에서 열어 주세요"가 낫다.
+- 판을 올리지 않는 스타일 문서를 옛 판이 열면: 치수는 요소에 적힌 크기·색·정밀도로 보이고(화살촉 모양·여유 길이는 안
+  보인다), 저장해도 스타일과 `styleId`는 남는다.
+- 서버가 6을 받게 하는 변경은 ③에 넣는다. `factor`·`prefix`·`suffix`를 화면에서 켜는 것은 그 뒤다. ①은 판을 올리지 않는
+  값만으로 시작한다.
+- 읽을 때 `hiddenLayerIds`의 없는 id는 무시한다.
+
+### 배치를 "쓰는 곳"으로 세기
+
+| 기능 | 배치의 요소를 |
+|---|---|
+| PURGE | 배치의 요소가 놓은 블록과 쓰는 층·치수 스타일은 안 쓰는 것이 아니다. 안 쓰는 치수 스타일도 지운다(현재 스타일은 남긴다) |
+| 블록 정의 지우기 | 지금은 따로 지우는 기능이 없다(PURGE만). 생기면 배치에서 놓은 블록은 지우지 않는다 |
+| 층 지우기 | 모형 요소와 함께 옮길 층으로 옮기고, `hiddenLayerIds`에서 뺀다 |
+| 찾기·바꾸기 | 1차에서는 지금 보고 있는 곳(모형 또는 한 배치)만 찾는다. 몇 곳인지 보일 때 어디를 찾는지 함께 적는다 |
+| OVERKILL | 지금 보고 있는 곳 안에서만 겹침을 지운다. 모형과 배치, 배치끼리는 견주지 않는다 |
+
+### DXF 대응
+
+| 우리 | DXF |
+|---|---|
+| 스타일 | `DIMSTYLE` 표: 이름 2, `DIMTXT` 140, `DIMASZ` 41, `DIMEXO` 42, `DIMEXE` 44, `DIMGAP` 147, `DIMDLI` 43, `DIMDEC` 271, `DIMLFAC` 144, `DIMPOST` 3, `DIMSCALE` 40(= `drawingScale`) |
+| `styleId` | `DIMENSION`·`LEADER`의 그룹 3(스타일 이름) |
+| 배치 | `LAYOUT` 객체(쓰기의 틀은 이미 있다), 배치마다 종이 공간 블록(`*Paper_Space`, `*Paper_Space0`…) |
+| 종이 요소 | 그 블록의 요소, 그룹 67 = 1 |
+| 뷰포트 | `VIEWPORT`: 중심 10/20·너비 40·높이 41(종이), 보는 중심 12/22, 보는 높이 45(= 높이 × n), 동결 층 331 |
+
+- R2000 이후 형식에만 배치를 쓴다. R12는 모형만 쓰고 알린다. 지금 읽기가 버리는 종이 공간 요소는 배치로 읽는다.
+
+### 서버 규칙 (FlowMat `dev` 6cc8f604를 읽음)
+
+- 서버는 지금 판 1~5만 받는다(`WorkflowEditorDocumentService`). ③에서 6을 받게 한다.
+- ③에서 서버는 요청에 `layouts`가 **없는 것**(옛 화면: 저장된 것을 그대로 둔다)과 **빈 목록**(모두 지움)을 구별한다. 새 칸은
+  더하기만 하는 마이그레이션으로 만든다. FlowMat 쪽 변경으로 하며, 필요한 모양의 기준은 이 문서다.
+- 모르는 문서 필드는 `extra`에 보관한다. `extra`와 도면층 등을 합쳐 **256KiB**(`MAX_CARRIED_BYTES`)까지, 도면 전체는
+  16MiB다. 치수 스타일은 작아 `extra`로 충분하다.
+- **배치의 요소는 `extra`에 두면 안 된다.** 도면틀 몇 장이면 256KiB를 넘는다. 서버가 `layouts`를 `blocks`처럼 따로
+  저장하고 별도 한도(블록과 같은 값)를 두며, 안의 요소를 같은 규칙(`EditorElementRules`)으로 검사해야 한다. 이 서버 변경이
+  `dev`에 들어간 뒤에 화면에서 배치를 켠다.
+- 요소의 `styleId`는 화면의 저장 어댑터(`editorDocumentBackendAdapter`)가 `dimension`·`leader`의 `geometry`에 옮긴다.
+- 함께 편집(요소 단위): 스타일을 고치면 치수 요소 여럿과 문서 필드가 함께 바뀐다. 배치 요소도 요소 단위로 저장하려면
+  서버의 요소에 어느 배치인지 나타내는 값이 필요하다. 1차에서는 배치를 문서 필드 하나로 다뤄, 두 사람이 같은 배치를
+  고치면 충돌로 알린다.
+
+### 순서
+
+① 치수 스타일 모델·적용·화면(`DIMSTYLE`, `D`) → ② 스타일의 DXF 읽기·쓰기 → ③ 서버의 `layouts` 저장 → ④ 배치 모델·그리기·
+인쇄 → ⑤ 배치 화면(탭, 뷰포트 만들기) → ⑥ 배치의 DXF. 1차에 없는 것: 여러 모양의 뷰포트, 뷰포트 안에서 모형 고치기,
+플롯 스타일(CTB), 축척별 주석.
+
 ## 검색 요약으로 확인한 AutoCAD 동작 (2026-12-23, 관제탑)
 
 Autodesk 도움말은 열리지 않아 검색 결과의 요약으로 확인했다.
