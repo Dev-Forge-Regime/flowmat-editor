@@ -457,6 +457,102 @@ FlowMat `dev`의 서버와 변환기를 읽고 고친 것이다(관제탑 확인
 
 순서는 MTEXT → ATTDEF → LEADER(판 3) → 따라가는 치수다.
 
+## 치수 스타일과 배치(DIMSTYLE, LAYOUT) 설계 — 아직 구현하지 않음
+
+2026-12-24에 쓴 설계다. 관제탑이 확인한 뒤에 코드를 시작한다. AutoCAD 도움말은 접속하지 못해 동작을 직접 대조하지 않았고,
+DXF 그룹 코드는 DXF 참조를 기억한 것이라 구현할 때 ezdxf로 다시 확인한다.
+
+### 자료 모양
+
+치수 스타일(문서 필드 `dimensionStyles`, 요소 필드 `styleId`):
+
+```ts
+interface DimensionStyleDefinition {
+  id: string
+  name: string            // 문서 안에서 하나
+  textHeight: number      // 종이 위 mm. 그릴 때 drawingScale로 도면 길이가 된다
+  arrowSize?: number      // 종이 mm. 없으면 지금처럼 글자 크기에서
+  arrow?: 'arrow' | 'tick' | 'dot' | 'none'
+  extensionOffset?: number; extensionBeyond?: number; textGap?: number   // 종이 mm
+  baselineSpacing?: number                                               // 종이 mm (DIMBASELINE)
+  precision?: number; prefix?: string; suffix?: string; factor?: number  // factor: 잰 값에 곱함
+  color?: string; textColor?: string
+}
+```
+
+- 치수·지시선의 `styleId?`는 스타일을 가리킨다. **글자 크기·색·정밀도처럼 지금도 요소에 있는 값은 요소에도 계속 쓴다.**
+  옛 판이 같은 모습으로 그리게 하려는 것이다.
+- 스타일을 고치면 그 스타일의 요소 가운데 **옛 스타일 값과 같은 값만** 새 값으로 바꾼다. 다른 값은 사람이 따로 고친
+  것(재지정)으로 보고 둔다. 재지정 목록은 따로 저장하지 않는다. 잠긴 층의 치수는 바꾸지 않는다.
+- 요소에 없는 값(화살촉 크기·모양, 여유 길이, 접두·접미, 배율)은 `styleId`의 스타일에서 읽고, 없으면 지금 값이다.
+- 지워진 스타일을 가리키는 `styleId`는 무시한다. 열 때는 아무 값도 고쳐 쓰지 않는다.
+
+배치(문서 필드 `layouts`):
+
+```ts
+interface Layout {
+  id: string
+  name: string
+  paper: 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | { width: number; height: number }  // mm
+  landscape: boolean
+  viewports: {
+    id: string
+    x: number; y: number; width: number; height: number   // 종이 mm
+    center: { x: number; y: number }                      // 도면 좌표
+    scale: number                                         // 1:n의 n
+    hiddenLayerIds?: string[]                             // 없는 id는 무시
+    locked?: boolean
+  }[]
+  elements: EditorElement[]   // 도면틀·표제란·주석. 좌표는 종이 mm
+}
+```
+
+- 모형은 지금의 `elements` 그대로다. 배치의 요소 id는 모형과 같은 번호(`nextElementSeq`)에서 받아 겹치지 않는다.
+- 뷰포트 안의 주석 글자는 1차에서는 도면 축척(`drawingScale`) 그대로 그린다. 축척별 주석(annotative)은 하지 않는다.
+- 지금의 인쇄 창은 남긴다. 배치가 있으면 배치를 골라 인쇄·SVG 저장한다.
+
+### `schemaVersion`과 옛 판
+
+- **판을 올리지 않는다(지금의 1~5 그대로).** 새 요소 종류가 없고 필드만 늘기 때문이다. 옛 판은 모르는 문서 필드
+  (`dimensionStyles`, `layouts`)와 요소 필드(`styleId`)를 보존해 다시 쓴다. 문서에 이 필드만 있고 판이 1이면 2로 쓴다
+  (층·블록과 같은 규칙).
+- 옛 판에서는: 치수는 열리고 요소에 적힌 크기·색·정밀도로 보인다(화살촉 모양·접두·배율은 안 보인다). 배치는 안 보이고
+  모형만 다룬다. 저장해도 배치와 스타일은 남는다.
+- 옛 판에서 층을 지우면 `hiddenLayerIds`에 없는 id가 남을 수 있다. 읽을 때 무시한다.
+- 검토한 위험: `factor`(잰 값에 곱함)가 있는 치수는 옛 판에서 **다른 수**를 보인다. 그래서 `factor`나 `prefix`·`suffix`가
+  있는 스타일을 적용할 때는 지금 DXF 읽기처럼 결과 글을 `text`에도 써 두고, 도형이 바뀌어 다시 잴 때 함께 고친다.
+
+### DXF 대응
+
+| 우리 | DXF |
+|---|---|
+| 스타일 | `DIMSTYLE` 표: 이름 2, `DIMTXT` 140, `DIMASZ` 41, `DIMEXO` 42, `DIMEXE` 44, `DIMGAP` 147, `DIMDLI` 43, `DIMDEC` 271, `DIMLFAC` 144, `DIMPOST` 3, `DIMSCALE` 40(= `drawingScale`) |
+| `styleId` | `DIMENSION`·`LEADER`의 그룹 3(스타일 이름) |
+| 배치 | `LAYOUT` 객체(쓰기의 틀은 이미 있다), 배치마다 종이 공간 블록(`*Paper_Space`, `*Paper_Space0`…) |
+| 종이 요소 | 그 블록의 요소, 그룹 67 = 1 |
+| 뷰포트 | `VIEWPORT`: 중심 10/20·너비 40·높이 41(종이), 보는 중심 12/22, 보는 높이 45(= 높이 × n), 동결 층 331 |
+
+- R2000 이후 형식에만 배치를 쓴다. R12는 모형만 쓰고 알린다. 지금 읽기가 버리는 종이 공간 요소는 배치로 읽는다.
+
+### 서버 규칙 (FlowMat `dev` 6cc8f604를 읽음)
+
+- 서버는 판 1~5만 받는다(`WorkflowEditorDocumentService`). 판을 올리지 않으므로 그대로다.
+- 모르는 문서 필드는 `extra`에 보관한다. `extra`와 도면층 등을 합쳐 **256KiB**(`MAX_CARRIED_BYTES`)까지, 도면 전체는
+  16MiB다. 치수 스타일은 작아 `extra`로 충분하다.
+- **배치의 요소는 `extra`에 두면 안 된다.** 도면틀 몇 장이면 256KiB를 넘는다. 서버가 `layouts`를 `blocks`처럼 따로
+  저장하고 별도 한도(블록과 같은 값)를 두며, 안의 요소를 같은 규칙(`EditorElementRules`)으로 검사해야 한다. 이 서버 변경이
+  `dev`에 들어간 뒤에 화면에서 배치를 켠다.
+- 요소의 `styleId`는 화면의 저장 어댑터(`editorDocumentBackendAdapter`)가 `dimension`·`leader`의 `geometry`에 옮긴다.
+- 함께 편집(요소 단위): 스타일을 고치면 치수 요소 여럿과 문서 필드가 함께 바뀐다. 배치 요소도 요소 단위로 저장하려면
+  서버의 요소에 어느 배치인지 나타내는 값이 필요하다. 1차에서는 배치를 문서 필드 하나로 다뤄, 두 사람이 같은 배치를
+  고치면 충돌로 알린다.
+
+### 순서
+
+① 치수 스타일 모델·적용·화면(`DIMSTYLE`, `D`) → ② 스타일의 DXF 읽기·쓰기 → ③ 서버의 `layouts` 저장 → ④ 배치 모델·그리기·
+인쇄 → ⑤ 배치 화면(탭, 뷰포트 만들기) → ⑥ 배치의 DXF. 1차에 없는 것: 여러 모양의 뷰포트, 뷰포트 안에서 모형 고치기,
+플롯 스타일(CTB), 축척별 주석.
+
 ## 검색 요약으로 확인한 AutoCAD 동작 (2026-12-23, 관제탑)
 
 Autodesk 도움말은 열리지 않아 검색 결과의 요약으로 확인했다.
