@@ -5,7 +5,7 @@ import type { EditorDocument } from '../model/EditorDocument'
 import { getDrawnElements } from '../model/Block'
 import type { ElementId } from '../model/ElementId'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import {
   getModifyStep,
@@ -32,6 +32,8 @@ export interface ModifyToolOptions {
   /** Called with the changed document; record history here. */
   onChange: (document: EditorDocument) => void
   snapPixels?: number
+  /** Snap kinds, tracking and the like. */
+  snapping?: SnapSettings
   pickPixels?: number
   ortho?: boolean
   /** Points land on multiples of this where no object snap is near; 0 or unset for none. */
@@ -95,6 +97,7 @@ export function useModifyTool(options: ModifyToolOptions) {
       snapRadius: snapPixels / document.camera.zoom,
       ortho,
       gridSize,
+      ...options.snapping,
     })
     update({ ...latest.current, cursor: found.point, snap: found.snap })
     return found.point

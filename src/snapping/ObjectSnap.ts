@@ -35,6 +35,8 @@ export interface ObjectSnapOptions {
   /** The previous point of what is being drawn. Without it there is no perpendicular snap. */
   from?: Vec2
   excludeIds?: readonly ElementId[]
+  /** Passes over this many of the candidates, nearest first, going round: how one steps through those that lie together. */
+  skip?: number
 }
 
 /** One piece of an outline, straight or an arc, on the canvas. */
@@ -60,21 +62,27 @@ export function findObjectSnap(
   cursor: Vec2,
   options: ObjectSnapOptions,
 ): ObjectSnap | null {
+  const found = findObjectSnaps(elements, cursor, options)
+  return found.length > 0 ? found[(options.skip ?? 0) % found.length] : null
+}
+
+/** Every snap point within the radius, nearest first; of those equally near, in the order of `OBJECT_SNAP_KINDS`. */
+export function findObjectSnaps(
+  elements: readonly EditorElement[],
+  cursor: Vec2,
+  options: ObjectSnapOptions,
+): ObjectSnap[] {
   const wanted = new Set(options.kinds ?? OBJECT_SNAP_KINDS)
   const excluded = new Set(options.excludeIds)
   const { radius, from } = options
-  let best: (ObjectSnap & { distance: number; rank: number }) | null = null
+  const found: (ObjectSnap & { distance: number; rank: number })[] = []
 
   const offer = (kind: ObjectSnapKind, point: Vec2, ...elementIds: ElementId[]) => {
     if (!wanted.has(kind)) return
     const distance = Math.hypot(point.x - cursor.x, point.y - cursor.y)
     // Written so that a NaN distance is refused.
     if (!(distance <= radius)) return
-    const rank = OBJECT_SNAP_KINDS.indexOf(kind)
-    const tie = radius * 1e-6
-    if (!best || distance < best.distance - tie || (distance <= best.distance + tie && rank < best.rank)) {
-      best = { kind, point, elementIds, distance, rank }
-    }
+    found.push({ kind, point, elementIds, distance, rank: OBJECT_SNAP_KINDS.indexOf(kind) })
   }
 
   // Only what passes near the cursor can cross there, which keeps the pairs few in a large drawing.
@@ -158,9 +166,13 @@ export function findObjectSnap(
     })
   }
 
-  if (!best) return null
-  const { kind, point, elementIds } = best as ObjectSnap
-  return { kind, point, elementIds }
+  const tie = radius * 1e-6
+  found.sort((a, b) => (Math.abs(a.distance - b.distance) <= tie ? a.rank - b.rank : a.distance - b.distance))
+  // One of a kind at one place is enough, whoever it belongs to.
+  return found
+    .filter((snap, index) =>
+      found.findIndex((other) => other.kind === snap.kind && Math.hypot(other.point.x - snap.point.x, other.point.y - snap.point.y) <= tie) === index)
+    .map(({ kind, point, elementIds }) => ({ kind, point, elementIds }))
 }
 
 /**

@@ -8,7 +8,7 @@ import { getDrawnElements } from '../model/Block'
 import { toElementId } from '../model/ElementId'
 import type { ObjectSnapKind } from '../snapping/ObjectSnap'
 import type { PolarTrackingOptions } from '../snapping/Tracking'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { IDLE_LINE_TOOL, placeLinePoint, type LineSegment, type LineToolState } from '../tools/LineTool'
 import { SnapMarker } from './SnapMarker'
@@ -22,6 +22,8 @@ export interface LineToolOptions {
   onSegment: (segment: LineSegment) => void
   /** Reach of object snap in screen pixels. 0 turns it off. */
   snapPixels?: number
+  /** Snap kinds, tracking and the like. */
+  snapping?: SnapSettings
   snapKinds?: readonly ObjectSnapKind[]
   ortho?: boolean
   polar?: PolarTrackingOptions
@@ -52,6 +54,7 @@ export function useLineTool(options: LineToolOptions) {
       ortho,
       polar,
       gridSize,
+      ...options.snapping,
     })
     update({ from: latest.current.from, cursor: found.point, snap: found.snap })
     return found.point

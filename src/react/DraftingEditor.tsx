@@ -2,6 +2,7 @@ import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
+import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import type { TableElement } from '../model/EditorElement'
@@ -31,7 +32,7 @@ import { joinElements } from '../edit/Join'
 import { arrayRectangular } from '../edit/Transforms'
 import { bringToFront, sendToBack } from '../edit/Order'
 import { formatDimensionValue } from '../geometry/Dimension'
-import { resolveDrawingPoint } from '../tools/DrawingPoint'
+import { resolveDrawingPoint, type DrawingPoint } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import type { DimensionStep } from '../tools/DimensionTool'
 import type { DrawShape, DrawStep } from '../tools/DrawTool'
@@ -236,6 +237,19 @@ const DEFAULT_LABELS = {
   undo: 'Undo',
   redo: 'Redo',
   ortho: 'Ortho',
+  osnap: 'Object snap',
+  'osnap-on': 'Object snap (F3)',
+  'osnap-track': 'Tracking from snap points (F11)',
+  'osnap-angle': 'Tracking angle',
+  'osnap-next': 'Next point only: {kind}',
+  'osnap-none': 'No {kind} there',
+  'snap-endpoint': 'Endpoint',
+  'snap-intersection': 'Intersection',
+  'snap-midpoint': 'Midpoint',
+  'snap-center': 'Center',
+  'snap-quadrant': 'Quadrant',
+  'snap-perpendicular': 'Perpendicular',
+  'snap-none': 'No snap',
   distance: 'Distance',
   radius: 'Radius value',
   input: 'Point or distance',
@@ -344,7 +358,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'osnap' | `osnap-${string}` | `snap-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -383,6 +397,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
   'zoom-extents': 'view',
   layers: 'view',
   gridsnap: 'view',
+  osnap: 'view',
   measure: 'inspect',
   selectsimilar: 'inspect',
   find: 'inspect',
@@ -611,6 +626,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [selection, setSelection] = useState<readonly ElementId[]>([])
   const [marquee, setMarquee] = useState<{ from: Vec2; to: Vec2 } | null>(null)
   const [ortho, setOrtho] = useState(false)
+  const snapping = useSnapping()
+  const [showSnap, setShowSnap] = useState(false)
+  const lastMove = useRef<SvgEditorPointerEvent | null>(null)
   const [distance, setDistance] = useState('10')
   const [radius, setRadius] = useState('10')
   const [sides, setSides] = useState('6')
@@ -714,7 +732,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const boxes = toReferenceElements(references)
   const snapped = (point: Vec2) =>
-    resolveDrawingPoint([...getDrawnElements(document), ...boxes], point, { snapRadius: 10 / document.camera.zoom, ortho, gridSize }).point
+    resolveDrawingPoint([...getDrawnElements(document), ...boxes], point, { snapRadius: 10 / document.camera.zoom, ortho, gridSize, ...snapping.settings }).point
 
   function makeSelectionBlock(name: string) {
     const doc = history.current.current
@@ -868,6 +886,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const selecting = tool === 'select' || (needsSelection && selected.length === 0)
 
   const line = useLineTool({
+    snapping: snapping.settings,
     document,
     gridSize,
     references,
@@ -879,6 +898,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     },
   })
   const modify = useModifyTool({
+    snapping: snapping.settings,
     document,
     gridSize,
     references,
@@ -1027,6 +1047,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
   const draw = useDrawTool({
+    snapping: snapping.settings,
     document,
     gridSize,
     references,
@@ -1044,6 +1065,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   })
   const dimensionKind = tool in DIMENSION_TOOLS ? DIMENSION_TOOLS[tool as keyof typeof DIMENSION_TOOLS] : null
   const dimension = useDimensionTool({
+    snapping: snapping.settings,
     document,
     gridSize,
     references,
@@ -1054,6 +1076,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
 
   const chainMode = CHAIN_TOOLS[tool] ?? null
   const chain = useDimensionChain({
+    snapping: snapping.settings,
     document,
     gridSize,
     references,
@@ -1267,6 +1290,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   )
   const root = useRef<HTMLDivElement>(null)
   const grips = useGripEdit({
+    snapping: snapping.settings,
     document,
     gridSize,
     elements: gripped,
@@ -1295,6 +1319,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   })
 
   function choose(tools: DraftingTool) {
+    snapping.done()
     setTab((was) => TAB_OF[tools] ?? was)
     if (CHAIN_TOOLS[tools]) {
       const base = findChainBase(pickable(), selected)
@@ -1388,6 +1413,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (name === 'layers') setShowLayers(!showLayers)
     else if (name === 'find') setShowFind(!showFind)
     else if (name === 'qselect') setShowQuick(!showQuick)
+    else if (name === 'osnap') setShowSnap(!showSnap)
     else if (name === 'overkill') setShowOverkill(!showOverkill)
     else if (name === 'purge') setShowPurge(!showPurge)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
@@ -1452,6 +1478,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     typedSinceEnter.current = false
     // Only the words of a text are text; anything else may have been typed with the keyboard left in Korean.
     const typed = draw.step === 'text' || !commandLine ? value : toEnglishKeys(value)
+    const override = draw.step === 'text' || !awaitsPoint() ? null : findSnapOverride(typed)
+    if (override) {
+      snapping.live.current.override = override
+      setNotice(text['osnap-next'].replace('{kind}', text[`snap-${override}`]))
+      return true
+    }
     if (grips.held) return grips.submit(typed)
     if (typed.trim() === '' && draw.step !== 'text') {
       if (commandLine) enter()
@@ -1504,6 +1536,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     }
     setPending(null)
     setNotice(null)
+    snapping.done()
     // With nothing under way, Escape leaves the command.
     if (commandLine && !underway() && tool !== 'select') setTool('select')
     draw.cancel()
@@ -1543,13 +1576,33 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
       snapRadius: 10 / document.camera.zoom,
       ortho,
       gridSize,
+      ...snapping.settings,
     }).point
+
+  /** Whether a click or typed words would give a point. */
+  const awaitsPoint = () => Boolean(grips.held) || Boolean(pasting) || basePick || Boolean(defining) || (tool !== 'select' && !selecting && draw.step !== 'text')
 
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
     setNotice(null)
     // The note of a drawn leader is waited for.
     if (pendingLeader.current) return
+    const { override } = snapping.live.current
+    if (override && override !== 'none' && awaitsPoint()) {
+      // Asked for one kind of point, a click that has none in reach places nothing.
+      snapping.live.current.found = null
+      follow(event)
+      const found = snapping.live.current.found as DrawingPoint | null
+      if (found && !found.snap) {
+        setNotice(text['osnap-none'].replace('{kind}', text[`snap-${override}`]))
+        return
+      }
+    }
+    press(event)
+    if (tool !== 'select') snapping.done()
+  }
+
+  function press(event: SvgEditorPointerEvent) {
     if (pasting) {
       paste(snapped(event.point))
       return
@@ -1626,6 +1679,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function pointerMove(event: SvgEditorPointerEvent) {
+    // Moved away from where Tab was stepping through the points in reach, the nearest comes first again.
+    const last = lastMove.current?.point
+    if (last && Math.hypot(event.point.x - last.x, event.point.y - last.y) > 3 / document.camera.zoom) snapping.live.current.skip = 0
+    lastMove.current = event
+    follow(event)
+  }
+
+  function follow(event: SvgEditorPointerEvent) {
     if (grips.onPointerMove(event)) return
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (tool === 'insert') setInsertAt(snapped(event.point))
@@ -1646,7 +1707,10 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function pointerUp(event: SvgEditorPointerEvent) {
-    if (grips.onPointerUp(event)) return
+    if (grips.onPointerUp(event)) {
+      snapping.done()
+      return
+    }
     if (!marquee) return
     const box = boxBetween(marquee.from, event.point)
     setMarquee(null)
@@ -1691,6 +1755,20 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function keyDown(event: KeyboardEvent) {
+    // F3 and F11 turn object snap and tracking on and off, as F9 does grid snap.
+    if ((event.key === 'F3' || event.key === 'F11') && !event.defaultPrevented) {
+      event.preventDefault()
+      if (event.key === 'F3') snapping.setOn(!snapping.on)
+      else snapping.setTracking(!snapping.tracking)
+      return
+    }
+    // Where several snap points lie together, Tab takes the next one.
+    if (event.key === 'Tab' && !event.shiftKey && snapping.live.current.candidates > 1 && awaitsPoint() && lastMove.current) {
+      event.preventDefault()
+      snapping.live.current.skip += 1
+      follow(lastMove.current)
+      return
+    }
     // F9 turns grid snap on and off from anywhere in the editor.
     if (event.key === 'F9' && !event.defaultPrevented) {
       event.preventDefault()
@@ -1891,6 +1969,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
           <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
           <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
+          <button type="button" aria-pressed={showSnap} onClick={() => setShowSnap(!showSnap)}>{text.osnap}</button>
           <label>
             <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
             {text.ortho}
@@ -2287,6 +2366,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               />
             )}
             {grips.overlay}
+            <TrackingGuides snapping={snapping} size={5 / document.camera.zoom} />
             {textBox && !textBox.done && (
               <rect className="flowmat-drafting-reference" {...boxBetween(textBox.from, textBox.to)} />
             )}
@@ -2319,6 +2399,16 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           </SvgEditorSurface>
         </div>
         <div className="flowmat-drafting-panels">
+          {showSnap && (
+            <SnapPanel
+              snapping={snapping}
+              labels={text}
+              onClose={() => {
+                setShowSnap(false)
+                toInput()
+              }}
+            />
+          )}
           {showFind && (
             <FindPanel
               autoFocus

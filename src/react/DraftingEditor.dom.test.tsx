@@ -1,3 +1,5 @@
+import type { LineElement } from '../model/EditorElement'
+import { toCanvasPoint } from '../geometry/Placement'
 // @vitest-environment jsdom
 import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -1684,5 +1686,102 @@ describe('the toolbar keeps the focus', () => {
     expect(host.querySelector('.flowmat-drafting-blocks')).toBeNull()
     click(button('Blocks and tables')!)
     expect(host.querySelector('.flowmat-drafting-blocks')).not.toBeNull()
+  })
+})
+
+describe('object snap settings and tracking', () => {
+  const start: EditorDocument = { ...drawing, elements: [createLineElement({ id: toElementId('a'), start: { x: 100, y: 100 }, end: { x: 300, y: 100 } })] }
+  const move = (x: number, y: number) =>
+    act(() => void host.querySelector('svg.flowmat-editor-surface')!.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true })))
+  const typed = (word: string) => {
+    const input = host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, word)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  }
+  function drawingLine() {
+    const shown = show({ document: start })
+    click(button('Line')!)
+    const made = () => {
+      const last = shown.onChange.mock.calls[shown.onChange.mock.calls.length - 1][0] as EditorDocument
+      const own = last.elements[last.elements.length - 1] as LineElement
+      return [own.start, own.end].map(toCanvasPoint(own)).map(({ x, y }) => [Math.round(x), Math.round(y)])
+    }
+    return { ...shown, made }
+  }
+  const marker = () => host.querySelector('.flowmat-editor-snap-marker')?.getAttribute('data-snap-kind')
+
+  it('takes one kind of point for the next click only, and places nothing where there is none', () => {
+    const { onChange, made } = drawingLine()
+    typed('mid')
+    expect(said()).toContain('Next point only: Midpoint')
+    point(101, 101)
+    expect(said()).toContain('No Midpoint there')
+    point(196, 102)
+    typed('non')
+    point(101, 101)
+    expect(made()).toEqual([[200, 100], [101, 101]])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    // The one after is snapped as usual.
+    point(101, 400)
+    point(298, 101)
+    expect(made()[1]).toEqual([300, 100])
+  })
+
+  it('is turned off and on by F3 and by kind', () => {
+    drawingLine()
+    move(101, 101)
+    expect(marker()).toBe('endpoint')
+    key('F3')
+    move(101, 102)
+    expect(marker()).toBeUndefined()
+    key('F3')
+    typed('os')
+    const box = all<HTMLLabelElement>('.flowmat-drafting-panels label').find((entry) => entry.textContent!.trim() === 'Endpoint')!
+    click(box.querySelector('input')!)
+    move(101, 101)
+    expect(marker()).toBeUndefined()
+    click(box.querySelector('input')!)
+    move(101, 101)
+    expect(marker()).toBe('endpoint')
+  })
+
+  it('follows from a point rested on, once tracking is on', () => {
+    vi.useFakeTimers()
+    try {
+      const { made } = drawingLine()
+      key('F11')
+      move(300, 100)
+      act(() => void vi.advanceTimersByTime(400))
+      expect(host.querySelectorAll('.flowmat-drafting-tracking path')).toHaveLength(1)
+      // Upright below the rested end.
+      move(303, 300)
+      expect(host.querySelectorAll('.flowmat-drafting-tracking line')).toHaveLength(1)
+      point(303, 300)
+      expect(host.querySelectorAll('.flowmat-drafting-tracking path')).toHaveLength(0)
+      point(500, 300)
+      expect(made()[0]).toEqual([300, 300])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes the next of the points that lie together with Tab', () => {
+    const near: EditorDocument = {
+      ...drawing,
+      elements: [createLineElement({ id: toElementId('a'), start: { x: 100, y: 100 }, end: { x: 108, y: 100 } })],
+    }
+    show({ document: near })
+    click(button('Line')!)
+    move(101, 100)
+    const where = () => host.querySelector('.flowmat-editor-snap-marker')!.getAttribute('transform')
+    const first = where()
+    key('Tab')
+    expect(where()).not.toBe(first)
+    key('Tab')
+    key('Tab')
+    expect(where()).toBe(first)
   })
 })
