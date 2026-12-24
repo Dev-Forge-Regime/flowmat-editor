@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createLineElement } from '../elements/LineElement'
 import { toElementId } from '../model/ElementId'
 import { resolveDrawingPoint } from '../tools/DrawingPoint'
-import { findObjectSnap, findObjectSnaps } from './ObjectSnap'
+import { findObjectSnap, findObjectSnaps, MOST_SNAPS } from './ObjectSnap'
 import { findObjectTracking } from './ObjectTracking'
 
 const line = createLineElement({ id: toElementId('a'), start: { x: 0, y: 0 }, end: { x: 8, y: 0 } })
@@ -14,6 +14,17 @@ describe('stepping through snap points', () => {
     expect(found.map(({ kind, point }) => [kind, point.x])).toEqual([['endpoint', 0], ['midpoint', 4], ['endpoint', 8]])
     expect([0, 1, 2, 3].map((skip) => findObjectSnap(twice, { x: 1, y: 0 }, { radius: 10, kinds: ['endpoint', 'midpoint'], skip })!.point.x))
       .toEqual([0, 4, 8, 0])
+  })
+})
+
+describe('snapping in a crowded drawing', () => {
+  it('lists only the nearest few, however many are in reach, and still finds the crossing at the cursor', () => {
+    const rows = Array.from({ length: 2000 }, (_, index) =>
+      createLineElement({ id: toElementId(`r${index}`), start: { x: 0, y: index * 10 }, end: { x: 1000, y: index * 10 } }))
+    const upright = createLineElement({ id: toElementId('u'), start: { x: 503, y: 0 }, end: { x: 503, y: 20000 } })
+    const found = findObjectSnaps([...rows, upright], { x: 503, y: 5001 }, { radius: 400 })
+    expect(found).toHaveLength(MOST_SNAPS)
+    expect(found[0]).toMatchObject({ kind: 'intersection', point: { x: 503, y: 5000 } })
   })
 })
 
