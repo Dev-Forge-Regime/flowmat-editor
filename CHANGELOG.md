@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The toolbar is grouped into tabs and takes one Tab stop; its windows open in one panel beside the drawing.
 - OVERKILL and PURGE.
 - FIND (find and replace) and QSELECT.
 - ARRAYPATH (`ARP`): copies of the selection along a path.
