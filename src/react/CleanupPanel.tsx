@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { parseLength } from '../input/PointInput'
 import { findOverkill, findUnused, purge, type Overkill } from '../model/Cleanup'
 import type { EditorDocument } from '../model/EditorDocument'
@@ -25,11 +25,11 @@ export function OverkillPanel({ document, selected, labels, onShow, onApply, onC
   const [joinTouching, setJoinTouching] = useState(false)
   // Kept from when the panel was opened or last applied, so that showing what goes does not narrow what is looked at.
   const [only, setOnly] = useState(() => (selected.length > 1 ? [...selected] : null))
-  const found = findOverkill(document, {
-    tolerance: parseLength(tolerance, document.units) ?? undefined,
-    joinTouching,
-    ...(only ? { ids: only } : null),
-  })
+  // Looking through a large drawing takes a while: only when the drawing or what is asked for changes.
+  const found = useMemo(
+    () => findOverkill(document, { tolerance: parseLength(tolerance, document.units) ?? undefined, joinTouching, ...(only ? { ids: only } : null) }),
+    [document, tolerance, joinTouching, only],
+  )
   const going = [...found.duplicates, ...found.empty, ...found.merged]
   return (
     <fieldset className="flowmat-drafting-find" {...panel}>

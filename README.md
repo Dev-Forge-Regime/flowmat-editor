@@ -202,7 +202,9 @@ the same parts.
 
 `OVERKILL` drops exact copies and lines of no length and makes one of lines that overlap along the same line (and, if
 asked, that touch end to end), for lines of the same look, layer and group. Connectors and lines with arrowheads are only
-dropped as exact copies. `PURGE` takes out layers and blocks the drawing does not use; a locked layer and the current one
+dropped as exact copies. The tolerance is for places and lengths; line width, opacity, turn and the like have to be the
+same. A dimension lets go of a line that is joined into a longer one unless the point it measures is still an end of
+it, so its value does not change. `PURGE` takes out layers and blocks the drawing does not use; a locked layer and the current one
 stay. Both say what would go before doing it, leave locked and hidden elements alone, and undo in one step.
 `findOverkill`, `findUnused` and `purge` are the same parts.
 
