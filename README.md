@@ -182,6 +182,14 @@ polyline longer or shorter at the clicked end, by an added length, a percentage 
 shorter, and becomes a polyline. `measuredPath`, `dividePlaces`, `measurePlaces`, `placeAlong` and `lengthenElement` are
 the same parts. `measure` now names MEASURE, as in AutoCAD; the distance between two points stays `dist` or `di`.
 
+## Arraying along a path
+
+`ARRAYPATH` (`ARP`) takes what is selected and a click on a line, arc, circle, polyline or spline: copies go along it by
+a count over the whole path, or a distance apart, from the end nearer the click, turned with the path or not. The
+originals stay as the first item and stand for the path's start; an item that lands on a corner is turned the way the path
+came into it. The copies are ordinary elements, not tied to the path.
+`arrayPath` is the same part.
+
 ## Tables
 
 A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,

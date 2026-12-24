@@ -2,7 +2,7 @@ import { dividePlaces, lengthenElement, lengthenProblem, measuredPath, measurePl
 import { placeAlong, type PlacingOptions } from '../model/PathPlacing'
 import { chamferLines, filletCorners, filletLines } from '../edit/Fillet'
 import { offsetElement } from '../edit/Offset'
-import { arrayPolar, mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
+import { arrayPath, type PathArray, arrayPolar, mirrorElements, rotateElementsAbout, scaleElementsAbout } from '../edit/Transforms'
 import { breakElement, extendElement, trimElement } from '../edit/Trim'
 import { stretchElements } from '../edit/Stretch'
 import { matchProperties } from '../edit/Match'
@@ -39,6 +39,8 @@ export type ModifyCommand =
   | ({ type: 'divide'; count: number } & PlacingOptions)
   | ({ type: 'measure-place'; length: number } & PlacingOptions)
   | { type: 'lengthen'; change: Lengthening }
+  /** ARRAYPATH: copies of the selection along the object clicked. */
+  | ({ type: 'array-path' } & Omit<PathArray, 'fromEnd'>)
   | { type: 'chamfer'; firstDistance: number; secondDistance: number }
 
 export interface ModifyState {
@@ -127,6 +129,8 @@ export function getModifyStep(state: ModifyState): ModifyStep {
       return points.length === 0 ? 'base-point' : points.length === 1 ? 'reference-point' : 'factor'
     case 'array-polar':
       return 'array-center'
+    case 'array-path':
+      return 'object'
     case 'mirror':
       return points.length === 0 ? 'mirror-first' : 'mirror-second'
     case 'align':
@@ -433,6 +437,23 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
     if (places.length === 0) return refuse('length')
     const { type: _, ...options } = command
     return { state, document: placeAlong(document, places, options) }
+  }
+  if (command.type === 'array-path') {
+    if (!target) return { state, document }
+    const refuse = (refused: PlacingProblem) => ({ state, document, refused })
+    const elements = chosen(state, document)
+    // What is being arrayed cannot also be what it runs along.
+    const path = state.selection.includes(target.id) ? null : measuredPath(target)
+    if (!path || elements.length === 0) return refuse('object')
+    // From the end nearer the click.
+    const fromEnd = !path.closed && shareAlong(target, point) > 0.5
+    let fits = true
+    const next = add(document, (nextId) => {
+      const made = arrayPath(elements, path, { ...command, fromEnd }, nextId)
+      fits = made !== null
+      return made ?? []
+    })
+    return fits ? { state: finished(state), document: next } : refuse(command.count !== undefined ? 'count' : 'length')
   }
   if (command.type === 'lengthen') {
     if (!target) return { state, document }

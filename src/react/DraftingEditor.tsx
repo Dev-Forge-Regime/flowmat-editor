@@ -115,6 +115,10 @@ const DEFAULT_LABELS = {
   insert: 'Insert block',
   break: 'Break',
   'array-polar': 'Polar array',
+  'array-path': 'Path array',
+  'path-method': 'Spaced by',
+  'path-count': 'Count',
+  'path-distance': 'Distance',
   leader: 'Leader',
   xline: 'Construction line',
   ray: 'Ray',
@@ -273,7 +277,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -281,7 +285,7 @@ export type DraftingLabels = typeof DEFAULT_LABELS
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
 const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
-  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'matchprop', 'align', 'divide', 'measure-place', 'lengthen',
+  'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'array-path', 'matchprop', 'align', 'divide', 'measure-place', 'lengthen',
 ]
 const CHAIN_TOOLS: Partial<Record<DraftingTool, ChainMode>> = { 'dimension-continue': 'continue', 'dimension-baseline': 'baseline' }
 const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
@@ -721,8 +725,17 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     ...(along.block && getBlockById(document.blocks, along.block) ? { blockId: along.block, align: along.align } : null),
     ...(layer === null ? null : { layerId: layer, byLayer: { color: true, lineType: true, lineWeight: true } }),
   }
+  const [pathArray, setPathArray] = useState({ by: 'count' as 'count' | 'distance', count: '5', distance: '', align: true })
   const command: ModifyCommand | null =
-    tool === 'divide'
+    tool === 'array-path'
+      ? {
+          type: 'array-path',
+          align: pathArray.align,
+          ...(pathArray.by === 'count'
+            ? { count: Number(pathArray.count) }
+            : { spacing: parseLength(pathArray.distance, document.units) ?? 0 }),
+        }
+      : tool === 'divide'
       ? { type: 'divide', count: Number(along.count), ...alongOptions }
       : tool === 'measure-place'
         ? { type: 'measure-place', length: parseLength(along.length, document.units) ?? 0, ...alongOptions }
@@ -730,7 +743,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           ? // A percentage is a number of its own; lengths are read in the drawing's units.
             { type: 'lengthen', change: { type: along.by, value: parseLength(along.value, along.by === 'percent' ? undefined : document.units) ?? Number.NaN } }
           : modifyCommand(tool, parseLength(distance, document.units), parseLength(radius, document.units), Number(array.count))
-  const needsSelection = tool === 'array-polar' || tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror' || tool === 'align'
+  const needsSelection = tool === 'array-polar' || tool === 'array-path' || tool === 'move' || tool === 'copy' || tool === 'rotate' || tool === 'scale' || tool === 'mirror' || tool === 'align'
   /** Clicks choose objects: the select tool, and a command that still has nothing to act on. */
   const selecting = tool === 'select' || (needsSelection && selected.length === 0)
 
@@ -1904,6 +1917,25 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               toInput()
             }}
           />
+        )}
+        {tool === 'array-path' && (
+          <>
+            <label>
+              {text['path-method']}{' '}
+              <select value={pathArray.by} onChange={(event) => setPathArray({ ...pathArray, by: event.target.value as 'count' | 'distance' })}>
+                <option value="count">{text['path-count']}</option>
+                <option value="distance">{text['path-distance']}</option>
+              </select>
+            </label>
+            <label>
+              {text[`path-${pathArray.by}`]}{' '}
+              <input size={5} value={pathArray[pathArray.by]} onChange={(event) => setPathArray({ ...pathArray, [pathArray.by]: event.target.value })} />
+            </label>
+            <label>
+              <input type="checkbox" checked={pathArray.align} onChange={(event) => setPathArray({ ...pathArray, align: event.target.checked })} />{' '}
+              {text['place-align']}
+            </label>
+          </>
         )}
         {(tool === 'divide' || tool === 'measure-place') && (
           <>

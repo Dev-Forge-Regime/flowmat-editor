@@ -1,3 +1,4 @@
+import { MOST_PLACES, measurePlaces, type MeasuredPath, type PathPlace } from './Divide'
 import { getSpline, mapSpline } from '../geometry/Spline'
 import { unitVector } from '../geometry/Direction'
 import type { Vec2 } from '../geometry/Vec2'
@@ -124,6 +125,61 @@ export function arrayPolar(elements: readonly EditorElement[], array: PolarArray
     const items = rotateItems
       ? turned
       : elements.map((element) => ({ ...element, x: element.x + moved.x - middle.x, y: element.y + moved.y - middle.y }))
+    const made = items.map((item, position) =>
+      detach(cloneEditorElement(item, nextId(elements[position]), (order += 1), { x: 0, y: 0 })),
+    )
+    copies.push(...relinkAnchors(made, elements))
+  }
+  return copies
+}
+
+export interface PathArray {
+  /** How many there are in the end, the original included, spread over the whole path; or else `spacing`. */
+  count?: number
+  /** The distance along the path from one to the next, for as far as it goes. */
+  spacing?: number
+  /** Turn each copy as the path turns (the default), or keep it as the original. */
+  align?: boolean
+  /** Go from the path's end instead of its start. */
+  fromEnd?: boolean
+}
+
+/**
+ * ARRAYPATH: the new elements of an array along a path. The originals stay as the first item and stand for the start of
+ * the path; each copy is moved, and with `align` turned, as far as its place is from there. Null when the numbers give no
+ * place or too many.
+ */
+export function arrayPath(
+  elements: readonly EditorElement[],
+  path: MeasuredPath,
+  array: PathArray,
+  nextId: NextElementId,
+): EditorElement[] | null {
+  const { count, spacing, align = true, fromEnd = false } = array
+  const way = (place: PathPlace): PathPlace => (fromEnd ? { at: place.at, angle: place.angle + 180 } : place)
+  let places: PathPlace[] | null
+  if (count !== undefined) {
+    // An open path has an item at both its ends; a closed one ends where it began.
+    const parts = path.closed ? count : count - 1
+    places =
+      Number.isInteger(count) && count >= 2 && count <= MOST_PLACES
+        ? Array.from({ length: count - 1 }, (_, index) => {
+            const along = (path.length * (index + 1)) / parts
+            return path.place(fromEnd ? path.length - along : along)
+          })
+        : null
+  } else places = spacing === undefined ? null : measurePlaces(path, spacing, fromEnd)
+  if (!places || places.length === 0 || (places.length + 1) * elements.length > MOST_COPIES) return null
+
+  const start = way(path.place(fromEnd ? path.length : 0))
+  const copies: EditorElement[] = []
+  let order = highestOrder(elements)
+  for (const found of places) {
+    const place = way(found)
+    const by = { x: place.at.x - start.at.x, y: place.at.y - start.at.y }
+    const moved = elements.map((element) => ({ ...element, x: element.x + by.x, y: element.y + by.y }))
+    const turn = align ? place.angle - start.angle : 0
+    const items = turn === 0 ? moved : rotateElementsAbout(moved, place.at, turn)
     const made = items.map((item, position) =>
       detach(cloneEditorElement(item, nextId(elements[position]), (order += 1), { x: 0, y: 0 })),
     )

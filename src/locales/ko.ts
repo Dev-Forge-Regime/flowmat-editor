@@ -13,7 +13,7 @@ const labels: DraftingLabels = {
   'row-above': '위에 행', 'row-below': '아래에 행', 'column-left': '왼쪽에 열', 'column-right': '오른쪽에 열',
   'delete-row': '행 지우기', 'delete-column': '열 지우기', 'merge-cells': '칸 병합', 'split-cell': '병합 풀기', divide: '등분', 'measure-place': '길이 분할', lengthen: '길이 조정', 'place-count': '등분 수', 'place-length': '간격',
   'place-block': '놓을 것', 'place-points': '점', 'place-align': '경로 방향에 맞춤', 'lengthen-by': '방식', 'lengthen-delta': '증감 길이',
-  'lengthen-percent': '백분율', 'lengthen-total': '전체 길이', 'lengthen-value': '값', 'refused-value': '길이를 바꾸거나 간격이 되는 숫자를 넣으세요',
+  'lengthen-percent': '백분율', 'lengthen-total': '전체 길이', 'lengthen-value': '값', 'array-path': '경로 배열', 'path-method': '배치 방식', 'path-count': '개수', 'path-distance': '간격', 'refused-value': '길이를 바꾸거나 간격이 되는 숫자를 넣으세요',
   'refused-count': '등분 수는 2 이상이고, 한 번에 5,000곳까지입니다', 'refused-length': '남는 길이가 없거나, 한 바퀴를 넘거나, 대상보다 긴 길이입니다',
   'refused-spline': '스플라인은 늘일 수 없습니다', 'refused-object': '잴 수 없거나 길이를 바꿀 수 없는 도형입니다', 'merge-erased': '왼쪽 위 칸의 글만 남겼습니다. 실행 취소하면 돌아옵니다', 'table-text-too-long': '칸 글은 2,000자까지입니다. 줄여야 넘어갑니다', 'table-too-large': '표의 한도를 넘거나 병합된 칸 밑에 글이 들어가 바꾸지 않았음', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
   'leader-paper-text': '종이의 지시선 문자 (mm)', 'text-lines': '내용', 'text-width': '폭', 'line-spacing': '줄 간격',
