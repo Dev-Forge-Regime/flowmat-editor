@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- FIND (find and replace) and QSELECT.
 - ARRAYPATH (`ARP`): copies of the selection along a path.
 - DIVIDE (`DIV`), MEASURE (`ME`) and LENGTHEN (`LEN`). The typed command `measure` now starts MEASURE; the distance tool
   is `dist` or `di`.

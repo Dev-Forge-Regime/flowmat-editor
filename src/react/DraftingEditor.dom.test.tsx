@@ -1509,3 +1509,36 @@ describe('ARRAYPATH in the editor', () => {
     expect(latest.elements.slice(2).map((element) => element.x)).toEqual([195, 295, 395, 495])
   })
 })
+
+describe('FIND in the editor', () => {
+  it('says how many places there are before replacing, and undoes as one step', () => {
+    let latest: EditorDocument = {
+      ...drawing,
+      elements: [
+        createTextElement({ id: toElementId('a'), x: 100, y: 100, width: 60, height: 20, text: 'pump' }),
+        createTextElement({ id: toElementId('b'), x: 100, y: 200, width: 60, height: 20, text: 'pump' }),
+      ],
+    }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Find and replace')!)
+    const field = (name: string) => all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim() === name)!.querySelector('input')!
+    const type = (name: string, value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(name), value)
+        field(name).dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    type('Find', 'pump')
+    expect(host.querySelector('.flowmat-drafting-find')!.textContent).toContain('2 in 2 objects')
+    type('Replace with', 'fan')
+    click(button('Replace all')!)
+    expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['fan', 'fan'])
+    expect(said()).toContain('2 replaced')
+    key('z', { ctrlKey: true })
+    expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['pump', 'pump'])
+  })
+})
