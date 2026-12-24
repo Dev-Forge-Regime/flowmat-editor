@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- ARRAYPATH (`ARP`): copies of the selection along a path.
 - DIVIDE (`DIV`), MEASURE (`ME`) and LENGTHEN (`LEN`). The typed command `measure` now starts MEASURE; the distance tool
   is `dist` or `di`.
 - DXF import reads tables: this editor's own from their extended data, and `ACAD_TABLE`.

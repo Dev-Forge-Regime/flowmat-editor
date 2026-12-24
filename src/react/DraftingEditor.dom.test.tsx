@@ -1475,3 +1475,25 @@ describe('DIVIDE and LENGTHEN in the editor', () => {
     expect(latest.elements[0]).toMatchObject({ width: 250 })
   })
 })
+
+describe('ARRAYPATH in the editor', () => {
+  it('arrays what is chosen along the path clicked', () => {
+    let latest: EditorDocument = {
+      ...drawing,
+      elements: [
+        createRectangleElement({ id: toElementId('m'), x: 95, y: 95, width: 10, height: 10, order: 1 }),
+        createLineElement({ id: toElementId('p'), start: { x: 100, y: 200 }, end: { x: 500, y: 200 }, order: 2 }),
+      ],
+    }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    point(95, 100)
+    click(button('Path array')!)
+    point(200, 200)
+    expect(latest.elements.slice(2).map((element) => element.x)).toEqual([195, 295, 395, 495])
+  })
+})

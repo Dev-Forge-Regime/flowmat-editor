@@ -1,6 +1,6 @@
 /** What a typed command does: the name of a tool of the editor, or of one of its other actions. */
 export type CommandName =
-  | 'line' | 'polyline' | 'circle' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'table' | 'divide' | 'measure-place' | 'lengthen'
+  | 'line' | 'polyline' | 'circle' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'table' | 'divide' | 'measure-place' | 'lengthen' | 'array-path'
   | 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'fillet' | 'chamfer' | 'stretch'
   | 'break' | 'array' | 'erase' | 'join' | 'hatch'
   | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
@@ -62,6 +62,7 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   divide: ['divide', 'div'],
   'measure-place': ['measure', 'me'],
   lengthen: ['lengthen', 'len'],
+  'array-path': ['arraypath', 'arp'],
   undo: ['undo', 'u'],
   redo: ['redo'],
   'zoom-extents': ['zoom', 'z', 'ze'],
