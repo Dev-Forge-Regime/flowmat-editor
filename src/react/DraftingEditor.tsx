@@ -1,3 +1,4 @@
+import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import type { Lengthening } from '../edit/Divide'
@@ -196,6 +197,18 @@ const DEFAULT_LABELS = {
   'kind-point': 'Point',
   'kind-xline': 'Construction line',
   'kind-ray': 'Ray',
+  overkill: 'Remove overlaps',
+  'overkill-tolerance': 'Tolerance',
+  'overkill-touching': 'Join lines that touch',
+  'overkill-selected': 'Only the {count} selected',
+  'overkill-found': '{duplicates} copies, {empty} of no length, {merged} lines to join',
+  'overkill-show': 'Show them',
+  'overkill-apply': 'Remove',
+  purge: 'Purge',
+  'purge-layers': 'Layers',
+  'purge-blocks': 'Blocks',
+  'purge-none': 'Nothing unused',
+  'purge-apply': 'Purge all',
   'row-above': 'Row above',
   'row-below': 'Row below',
   'column-left': 'Column left',
@@ -325,7 +338,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -554,6 +567,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [showLayers, setShowLayers] = useState(false)
   const [showFind, setShowFind] = useState(false)
   const [showQuick, setShowQuick] = useState(false)
+  const [showOverkill, setShowOverkill] = useState(false)
+  const [showPurge, setShowPurge] = useState(false)
   const [showArray, setShowArray] = useState(false)
   /** DIST: the first point, and the second or where the pointer is. */
   const [measure, setMeasure] = useState<{ from: Vec2; to: Vec2; done: boolean } | null>(null)
@@ -1316,6 +1331,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (name === 'layers') setShowLayers(!showLayers)
     else if (name === 'find') setShowFind(!showFind)
     else if (name === 'qselect') setShowQuick(!showQuick)
+    else if (name === 'overkill') setShowOverkill(!showOverkill)
+    else if (name === 'purge') setShowPurge(!showPurge)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
     else if (name === 'hatch') {
       // With closed shapes chosen their hatching is set; else an area is picked.
@@ -1807,6 +1824,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
           <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
           <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
+          {!readOnly && (
+            <>
+              <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
+              <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>
+            </>
+          )}
           <label>
             <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
             {text.ortho}
@@ -2178,6 +2201,31 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             choose('select')
             setSelection(expandGroupSelection(document, add ? [...selected, ...found.filter((id) => !selected.includes(id))] : found))
             setNotice(text['quick-done'].replace('{count}', String(found.length)))
+          }}
+        />
+      )}
+      {!readOnly && showOverkill && (
+        <OverkillPanel
+          document={document}
+          selected={selected}
+          labels={text}
+          onShow={(ids) => {
+            choose('select')
+            setSelection(ids)
+          }}
+          onApply={(result) => {
+            if (result.document !== document) commit(result.document)
+            setSelection([])
+          }}
+        />
+      )}
+      {!readOnly && showPurge && (
+        <PurgePanel
+          document={document}
+          currentLayer={layer}
+          labels={text}
+          onApply={(next) => {
+            if (next !== document) commit(next)
           }}
         />
       )}

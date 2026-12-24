@@ -198,6 +198,14 @@ are counted and left; hidden ones are passed over; text inside block definitions
 type, layer and one property (colour, text, block name, length or area). `findText`, `replaceText` and `quickSelect` are
 the same parts.
 
+## Cleaning up
+
+`OVERKILL` drops exact copies and lines of no length and makes one of lines that overlap along the same line (and, if
+asked, that touch end to end), for lines of the same look, layer and group. Connectors and lines with arrowheads are only
+dropped as exact copies. `PURGE` takes out layers and blocks the drawing does not use; a locked layer and the current one
+stay. Both say what would go before doing it, leave locked and hidden elements alone, and undo in one step.
+`findOverkill`, `findUnused` and `purge` are the same parts.
+
 ## Tables
 
 A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,

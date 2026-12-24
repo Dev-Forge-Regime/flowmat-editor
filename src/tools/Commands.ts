@@ -8,7 +8,7 @@ export type CommandName =
   | 'matchprop' | 'align'
   | 'copyclip' | 'cutclip' | 'pasteclip' | 'copybase'
   | 'selectsimilar' | 'gridsnap'
-  | 'select' | 'measure' | 'undo' | 'redo' | 'zoom-extents' | 'layers' | 'print' | 'find' | 'qselect'
+  | 'select' | 'measure' | 'undo' | 'redo' | 'zoom-extents' | 'layers' | 'print' | 'find' | 'qselect' | 'overkill' | 'purge'
 
 /** Full names and the short ones AutoCAD users know, for the commands there are. */
 const COMMANDS: Record<CommandName, readonly string[]> = {
@@ -69,6 +69,8 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   layers: ['layer', 'la', 'layers'],
   find: ['find'],
   qselect: ['qselect', 'qse'],
+  overkill: ['overkill'],
+  purge: ['purge', 'pu'],
   print: ['plot', 'print'],
 }
 

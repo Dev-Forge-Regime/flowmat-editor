@@ -1542,3 +1542,28 @@ describe('FIND in the editor', () => {
     expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['pump', 'pump'])
   })
 })
+
+describe('OVERKILL and PURGE in the editor', () => {
+  it('says what would go, does it, and one undo brings it back', () => {
+    const line = (name: string, order: number) => createLineElement({ id: toElementId(name), start: { x: 100, y: 100 }, end: { x: 300, y: 100 }, order })
+    let latest: EditorDocument = { ...drawing, elements: [line('a', 1), line('b', 2)], layers: [createLayer({ id: 'x', name: 'Spare' })] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Remove overlaps')!)
+    expect(host.querySelector('.flowmat-drafting-find')!.textContent).toContain('1 copies')
+    click(button('Remove')!)
+    expect(latest.elements).toHaveLength(1)
+    key('z', { ctrlKey: true })
+    expect(latest.elements).toHaveLength(2)
+    click(button('Purge')!)
+    expect(host.textContent).toContain('Layers: Spare')
+    click(button('Purge all')!)
+    expect(latest.layers).toEqual([])
+    key('z', { ctrlKey: true })
+    expect(latest.layers).toHaveLength(1)
+  })
+})
