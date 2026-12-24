@@ -32,7 +32,7 @@ interface Props {
 }
 
 /** Focuses the panel's first field when it opens, and closes it on Escape. */
-function usePanel(autoFocus: boolean | undefined, onClose: () => void) {
+export function usePanel(autoFocus: boolean | undefined, onClose: () => void) {
   const panel = useRef<HTMLFieldSetElement>(null)
   useEffect(() => {
     if (autoFocus) panel.current?.querySelector<HTMLElement>('input, select')?.focus()

@@ -1545,6 +1545,33 @@ describe('FIND in the editor', () => {
   })
 })
 
+describe('OVERKILL and PURGE in the editor', () => {
+  const undo = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+  it('says what would go, does it, and one undo brings it back', () => {
+    const line = (name: string, order: number) => createLineElement({ id: toElementId(name), start: { x: 100, y: 100 }, end: { x: 300, y: 100 }, order })
+    let latest: EditorDocument = { ...drawing, elements: [line('a', 1), line('b', 2)], layers: [createLayer({ id: 'x', name: 'Spare' })] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Remove overlaps')!)
+    expect(host.querySelector('.flowmat-drafting-find')!.textContent).toContain('1 copies')
+    click(button('Remove')!)
+    expect(latest.elements).toHaveLength(1)
+    // The keyboard is on the command line, so undo works at once.
+    undo()
+    expect(latest.elements).toHaveLength(2)
+    click(button('Purge')!)
+    expect(host.textContent).toContain('Layers: Spare')
+    click(button('Purge all')!)
+    expect(latest.layers).toEqual([])
+    undo()
+    expect(latest.layers).toHaveLength(1)
+  })
+})
+
 describe('the FIND and QSELECT panels and the keyboard', () => {
   it('take the focus when opened and give it back on Escape', () => {
     show()
