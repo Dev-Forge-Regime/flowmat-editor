@@ -1,3 +1,4 @@
+import type { DimensionStyleDefinition } from './DimensionStyles'
 import { sum, tableProblem } from '../elements/TableElement'
 import { getSpline, MOST_DEGREE, MOST_SPLINE_POINTS } from '../geometry/Spline'
 import type { Camera } from './Camera'
@@ -40,6 +41,7 @@ const DOCUMENT_KEYS = new Set([
   'drawingScale',
   'layers',
   'blocks',
+  'dimensionStyles',
 ])
 
 type SerializedElementOf<T extends EditorElement> = Omit<T, 'id' | 'parentId'> & {
@@ -128,6 +130,7 @@ export function fromSerializedEditorDocument(value: unknown): EditorDocument {
     ...(value.drawingScale == null ? null : { drawingScale: readDrawingScale(value) }),
     ...(value.layers == null ? null : { layers: readLayers(value) }),
     ...(value.blocks == null ? null : { blocks: readBlocks(value) }),
+    ...(value.dimensionStyles == null ? null : { dimensionStyles: readDimensionStyles(value) }),
     ...(unknown.length === 0 ? null : { extra: Object.fromEntries(unknown) }),
   }
 }
@@ -143,6 +146,7 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
     ...(doc.drawingScale === undefined ? null : { drawingScale: doc.drawingScale }),
     ...(doc.layers === undefined ? null : { layers: doc.layers.map((layer) => ({ ...layer })) }),
     ...(doc.blocks === undefined ? null : { blocks: doc.blocks.map((block) => ({ ...block })) }),
+    ...(doc.dimensionStyles === undefined ? null : { dimensionStyles: doc.dimensionStyles.map((style) => ({ ...style })) }),
     // An unknown version is passed on, for validation to refuse.
     schemaVersion: isKnownSchemaVersion(doc.schemaVersion) ? requiredSchemaVersion(doc) : doc.schemaVersion,
     elements: doc.elements.map((element) => ({
@@ -479,6 +483,7 @@ function readTextStyle(record: Record<string, unknown>, key: string): TextStyle 
 
 function readDimensionStyle(record: Record<string, unknown>, key: string): DimensionStyle {
   const style = readRecord(record, key)
+  checkDimensionLooks(style)
   return {
     ...style,
     stroke: readString(style, 'stroke'),
@@ -655,6 +660,31 @@ function readLayers(record: Record<string, unknown>): EditorLayer[] {
       ...(layer.lineType === undefined ? null : { lineType: readStrokeStyleValue(readString(layer, 'lineType'), 'lineType') }),
       ...(layer.lineWeight === undefined ? null : { lineWeight: readNonNegativeNumber(layer, 'lineWeight') }),
     }
+  })
+}
+
+const DIMENSION_LENGTHS = ['arrowSize', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing'] as const
+
+/** What a dimension style adds to an element's look or says itself: lengths of 0 or more and a kind of arrowhead. */
+function checkDimensionLooks(record: Record<string, unknown>) {
+  for (const key of DIMENSION_LENGTHS) if (record[key] !== undefined) readNonNegativeNumber(record, key)
+  if (record.arrow !== undefined && !['arrow', 'tick', 'dot', 'none'].includes(record.arrow as string)) {
+    throw new Error(`Unsupported arrow value: ${String(record.arrow)}`)
+  }
+}
+
+function readDimensionStyles(record: Record<string, unknown>): DimensionStyleDefinition[] {
+  const ids = new Set<string>()
+  return readArray(record, 'dimensionStyles').map((value) => {
+    const style = readRecordValue(value, 'dimensionStyles[]')
+    const id = readString(style, 'id')
+    if (ids.has(id)) throw new Error(`Duplicate dimension style id: ${id}`)
+    ids.add(id)
+    if (!(readNumber(style, 'textHeight') > 0)) throw new Error('textHeight must be positive.')
+    checkDimensionLooks(style)
+    if (style.precision !== undefined) readNonNegativeNumber(style, 'precision')
+    for (const key of ['color', 'textColor']) if (style[key] !== undefined) readString(style, key)
+    return { ...style, id, name: readString(style, 'name') } as DimensionStyleDefinition
   })
 }
 

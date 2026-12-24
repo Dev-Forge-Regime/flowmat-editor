@@ -66,7 +66,7 @@ export function chainDimension(
   const vertex = base.vertex ? level(base.vertex) : undefined
   if (Math.hypot(to.x - from.x, to.y - from.y) === 0 || (vertex && Math.hypot(to.x - vertex.x, to.y - vertex.y) === 0)) return null
 
-  const out = mode === 'baseline' ? step * BASELINE_SPACING * base.style.fontSize : 0
+  const out = mode === 'baseline' ? step * (base.style.baselineSpacing ?? BASELINE_SPACING * base.style.fontSize) : 0
   const away = base.offset < 0 ? -1 : 1
   let offset = base.offset + away * out
   if (base.kind !== 'angular') {
@@ -103,5 +103,6 @@ export function chainDimension(
       ...(base.anchors?.vertex ? { vertex: base.anchors.vertex } : null),
     },
   })
-  return base.rotation === 0 ? made : (rotateElementsAbout([made], { x: 0, y: 0 }, base.rotation)[0] as DimensionElement)
+  const styled = base.styleId === undefined ? made : { ...made, styleId: base.styleId }
+  return base.rotation === 0 ? styled : (rotateElementsAbout([styled], { x: 0, y: 0 }, base.rotation)[0] as DimensionElement)
 }

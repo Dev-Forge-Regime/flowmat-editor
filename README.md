@@ -211,6 +211,16 @@ stay. Both say what would go before doing it, leave locked and hidden elements a
 `OVERKILL` compares lines that are near one another, so crowded drawings take longer: about 1.4 s for 6,000 closely
 spaced parallel lines (an exploded hatch) and over a minute for 20,000 lines fanning out from one point.
 
+## Dimension styles
+
+`DIMSTYLE` (`D`) makes named styles: text height, arrow size and kind (arrow, tick, dot, none), extension line gap and
+overrun, text gap, baseline spacing, decimals and colours, lengths in millimetres on paper. New dimensions and leaders
+are drawn in the chosen style, and it can be applied to the selection. What a style says is written on each element, so
+the drawing looks the same to readers that know nothing of styles. Changing a style says first how many elements it
+will change: those still having the old value; one set by hand to the same value cannot be told apart. The document
+version is not raised. Styles are not yet read from or written to DXF (dimensions export as they look, except that DXF
+`DIMENSION` entities name the `Standard` style).
+
 ## Object snap and tracking
 
 `F3` turns object snap on and off, and `osnap` (`os`) chooses the kinds. Typing `end`, `int`, `mid`, `cen`, `qua`,

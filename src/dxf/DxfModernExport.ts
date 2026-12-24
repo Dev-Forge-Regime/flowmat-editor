@@ -5,7 +5,7 @@ import { getElementPath } from '../edit/Path'
 import type { PolylineVertex } from '../geometry/Arc'
 import { getElementBounds } from '../geometry/Bounds'
 import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
-import { getDimensionGeometry, getDimensionLine } from '../geometry/Dimension'
+import { getDimensionGeometry, triangles, getDimensionLine } from '../geometry/Dimension'
 import { getLeaderGeometry } from '../geometry/Leader'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
@@ -345,8 +345,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       const [center, from, to] = arcToAngles({ ...arc, center: place(arc.center), startAngle: arc.startAngle + (element.rotation * Math.PI) / 180 })
       head(drawn, 'ARC', look, 'AcDbCircle').point(center).pair(40, arc.radius).pair(100, 'AcDbArc').pair(50, from).pair(51, to)
     }
-    for (const corners of geometry.arrows) {
-      const [a, b, c] = corners.map(place)
+    for (const [a, b, c] of geometry.arrows.flatMap((corners) => triangles(corners.map(place)))) {
       head(drawn, 'SOLID', look, 'AcDbTrace').point(a).point(b, 11).point(c, 12).point(c, 13)
     }
     const at = place(geometry.textAt)

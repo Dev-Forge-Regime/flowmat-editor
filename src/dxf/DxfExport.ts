@@ -2,7 +2,7 @@ import { placeElements } from '../edit/Transforms'
 import { explodeTable } from '../model/Table'
 import { getElementPath } from '../edit/Path'
 import { arcFromBulge, type Arc, type PolylineVertex } from '../geometry/Arc'
-import { getDimensionGeometry } from '../geometry/Dimension'
+import { getDimensionGeometry, triangles } from '../geometry/Dimension'
 import { getLeaderGeometry } from '../geometry/Leader'
 import { toCanvasPoint } from '../geometry/Placement'
 import { isTextBlock, layoutText } from '../elements/TextLayout'
@@ -247,8 +247,7 @@ function writeDimension(out: Writer, element: Extract<EditorElement, { type: 'di
     const turned = { ...arc, center: place(arc.center), startAngle: arc.startAngle + (element.rotation * Math.PI) / 180 }
     writeArc(out, turned, look)
   }
-  for (const corners of arrows) {
-    const [a, b, c] = corners.map(place)
+  for (const [a, b, c] of arrows.flatMap((corners) => triangles(corners.map(place)))) {
     head(out, 'SOLID', solid).point(a).point(b, 11).point(c, 12).point(c, 13)
   }
   const at = place(textAt)
@@ -266,8 +265,7 @@ function writeLeader(out: Writer, element: Extract<EditorElement, { type: 'leade
   const place = toCanvasPoint(element)
   const { path, arrow, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
   path.slice(1).forEach((point, index) => head(out, 'LINE', look).point(place(path[index])).point(place(point), 11))
-  if (arrow) {
-    const [a, b, c] = arrow.map(place)
+  for (const [a, b, c] of arrow ? triangles(arrow.map(place)) : []) {
     head(out, 'SOLID', { ...look, lineType: 'CONTINUOUS' }).point(a).point(b, 11).point(c, 12).point(c, 13)
   }
   const radians = (textAngle * Math.PI) / 180
