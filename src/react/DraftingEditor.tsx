@@ -2,6 +2,7 @@ import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
+import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
@@ -11,7 +12,7 @@ import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
 import { isCells, TableFields, type TableAction } from './TableFields'
-import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId, useLayoutEffect } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -485,12 +486,23 @@ const STYLE = `
 .flowmat-drafting { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
 .flowmat-drafting [role="toolbar"], .flowmat-drafting-options { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
 .flowmat-drafting-group { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
-.flowmat-drafting button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+/* Heavier without being wider: a row that wrapped anew would move the drawing. */
+.flowmat-drafting button[aria-pressed="true"] { text-shadow: 0 0 0.5px currentColor; text-decoration: underline; }
 .flowmat-drafting [hidden] { display: none; }
 .flowmat-drafting-group--select { padding-inline-end: 8px; }
 .flowmat-drafting-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
-.flowmat-drafting-tabs [aria-selected="true"] { font-weight: 600; border-bottom: 2px solid var(--flowmat-selection, #0f766e); }
-.flowmat-drafting [role="toolbar"] > [role="group"]:not([data-group="common"]) { flex-basis: 100%; }
+.flowmat-drafting-tabs [aria-selected="true"] { text-shadow: 0 0 0.5px currentColor; border-bottom: 2px solid var(--flowmat-selection, #0f766e); }
+/* The tabs' panels lie on one another, so that the toolbar is as tall as the tallest whichever is shown. */
+.flowmat-drafting-tabpanels { display: grid; flex-basis: 100%; min-width: 0; }
+.flowmat-drafting-tabpanels > * { grid-area: 1 / 1; align-content: start; }
+.flowmat-drafting-tabpanels > [hidden] { display: flex; visibility: hidden; }
+/* Over the top of the drawing: what appears for a selection or a command does not move it. */
+.flowmat-drafting-options { position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 1; box-sizing: border-box; max-width: 100%; max-height: 60%; overflow: auto; padding: 2px 4px; background: var(--flowmat-background, #ffffff); }
+.flowmat-drafting-options:empty { display: none; }
+.flowmat-drafting-options--below { inset-block: auto 0; }
+.flowmat-drafting-stage:has(.flowmat-drafting-panels:not(:empty)) .flowmat-drafting-options { max-width: calc(100% - min(20rem, 60%)); }
+/* One line, there whether or not it says anything. */
+.flowmat-drafting output { display: block; block-size: 1.5em; line-height: 1.5; white-space: nowrap; overflow: auto hidden; }
 .flowmat-drafting-stage { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .flowmat-drafting-canvas { flex: 1; min-height: 0; }
 /* Over the side of the drawing, which therefore neither moves nor changes size when one opens. As tall as what it holds,
@@ -1872,6 +1884,27 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const cellPlace = editedTable && cell?.id === editedTable.id && cell.row < editedTable.rows.length && cell.col < editedTable.columns.length ? cell : null
   const chosenElements = selected.length > 0 ? pickable().filter((element) => selected.includes(element.id)) : []
   const hatchable = chosenElements.filter(canHatch)
+  // Decided as something is chosen, not while it is dragged: whether its fields go below, out of its way.
+  const [optionsBelow, setOptionsBelow] = useState(false)
+  useLayoutEffect(() => {
+    const stage = root.current?.querySelector('.flowmat-drafting-stage')
+    const row = stage?.querySelector('.flowmat-drafting-options')?.getBoundingClientRect()
+    const wanted = new Set<string>(selected)
+    const boxes = [...(stage?.querySelectorAll('.flowmat-editor-surface [data-element-id]') ?? [])]
+      .filter((drawn) => wanted.has(drawn.getAttribute('data-element-id')!))
+      .map((drawn) => drawn.getBoundingClientRect())
+    if (!row || boxes.length === 0) return setOptionsBelow(false)
+    const frame = stage!.getBoundingClientRect()
+    const x = Math.min(...boxes.map((box) => box.left))
+    const y = Math.min(...boxes.map((box) => box.top))
+    const chosen = {
+      x: x - frame.left,
+      y: y - frame.top,
+      width: Math.max(...boxes.map((box) => box.right)) - x,
+      height: Math.max(...boxes.map((box) => box.bottom)) - y,
+    }
+    setOptionsBelow(optionsPlace(chosen, row, frame) === 'bottom')
+  }, [selected.join(' '), tool])
   const sizedDimension =
     chosenElements.find((element) => element.type === 'dimension') ?? chosenElements.find((element) => element.type === 'leader')
   /** Takes the typed lettering height for the chosen dimensions. */
@@ -1916,416 +1949,418 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             </button>
           ))}
         </div>
-        {!readOnly && (
-          <div id={`${tabsId}-draw`} role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw" data-group="draw" hidden={tab !== 'draw'}>
-            {DRAWING_TOOLS.filter((name) => !ANNOTATION_TOOLS.includes(name) && !BLOCK_TOOLS.includes(name)).map((name) => (
-              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-                {text[name]}
-              </button>
-            ))}
-          </div>
-        )}
-        {!readOnly && (
-          <div id={`${tabsId}-dimension`} role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension" data-group="dimension" hidden={tab !== 'dimension'}>
-            {[...ANNOTATION_TOOLS, ...DIMENSIONING_TOOLS].map((name) => (
-              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-                {text[name]}
-              </button>
-            ))}
-          </div>
-        )}
-        {!readOnly && (
-          <div id={`${tabsId}-modify`} role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify" data-group="modify" hidden={tab !== 'modify'}>
-            {MODIFY_TOOLS.map((name) => (
-              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-                {text[name]}
-              </button>
-            ))}
-            <button type="button" disabled={selected.length < 2} onClick={join}>{text.join}</button>
-            <button type="button" disabled={selected.length === 0} onClick={() => commit(bringToFront(history.current.current, selected))}>{text['to-front']}</button>
-            <button type="button" disabled={selected.length === 0} onClick={() => commit(sendToBack(history.current.current, selected))}>{text['to-back']}</button>
-            <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>{text.array}</button>
-          </div>
-        )}
-        {!readOnly && (
-          <div id={`${tabsId}-blocks`} role="group" aria-label={text['group-blocks']} className="flowmat-drafting-group flowmat-drafting-group--blocks" data-group="blocks" hidden={tab !== 'blocks'}>
-            {BLOCK_TOOLS.map((name) => (
-              <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
-                {text[name]}
-              </button>
-            ))}
-          </div>
-        )}
-        {!readOnly && (
-          <div id={`${tabsId}-clipboard`} role="group" aria-label={text['group-clipboard']} className="flowmat-drafting-group flowmat-drafting-group--clipboard" data-group="clipboard" hidden={tab !== 'clipboard'}>
-            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('cutclip')}>{text['clip-cut']}</button>
-            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('copyclip')}>{text['clip-copy']}</button>
-            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('copybase')}>{text['clip-base']}</button>
-            <button type="button" onClick={() => runCommand('pasteclip')}>{text['clip-paste']}</button>
-          </div>
-        )}
-        <div id={`${tabsId}-view`} role="group" aria-label={text['group-view']} className="flowmat-drafting-group flowmat-drafting-group--view" data-group="view" hidden={tab !== 'view'}>
-          <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
-          <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
-          <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
-          <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
-          <button type="button" aria-pressed={showSnap} onClick={() => setShowSnap(!showSnap)}>{text.osnap}</button>
-          <label>
-            <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
-            {text.ortho}
-          </label>
-          <label>
-            <input type="checkbox" checked={grid.snap} onChange={(event) => changeGrid({ ...grid, snap: event.target.checked })} />
-            {text['grid-snap']}
-          </label>
-          <label>
-            {text['grid-spacing']}{' '}
-            <input
-              // Made anew when the spacing changes from elsewhere.
-              key={grid.spacing}
-              size={4}
-              defaultValue={grid.spacing}
-              onBlur={(event) => spaceGrid(event.currentTarget)}
-              onKeyDown={(event) => event.key === 'Enter' && spaceGrid(event.currentTarget)}
-            />
-          </label>
-        </div>
-        <div id={`${tabsId}-inspect`} role="group" aria-label={text['group-inspect']} className="flowmat-drafting-group flowmat-drafting-group--inspect" data-group="inspect" hidden={tab !== 'inspect'}>
-          <button type="button" aria-pressed={tool === 'measure'} onClick={() => choose('measure')}>{text.measure}</button>
-          <button type="button" disabled={selected.length === 0} onClick={() => runCommand('selectsimilar')}>{text['select-similar']}</button>
-          <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
-          <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
+        <div className="flowmat-drafting-tabpanels">
           {!readOnly && (
-            <>
-              <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
-              <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>
-            </>
+            <div id={`${tabsId}-draw`} role="group" aria-label={text['group-draw']} className="flowmat-drafting-group flowmat-drafting-group--draw" data-group="draw" hidden={tab !== 'draw'}>
+              {DRAWING_TOOLS.filter((name) => !ANNOTATION_TOOLS.includes(name) && !BLOCK_TOOLS.includes(name)).map((name) => (
+                <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                  {text[name]}
+                </button>
+              ))}
+            </div>
           )}
-        </div>
-        <div id={`${tabsId}-file`} role="group" aria-label={text['group-file']} className="flowmat-drafting-group flowmat-drafting-group--file" data-group="file" hidden={tab !== 'file'}>
-          <button
-            type="button"
-            aria-pressed={sheet !== null}
-            onClick={() => setSheet(sheet ? null : { paper: 'A4', landscape: true, scale: '', title: '' })}
-          >
-            {text.print}
-          </button>
           {!readOnly && (
+            <div id={`${tabsId}-dimension`} role="group" aria-label={text['group-dimension']} className="flowmat-drafting-group flowmat-drafting-group--dimension" data-group="dimension" hidden={tab !== 'dimension'}>
+              {[...ANNOTATION_TOOLS, ...DIMENSIONING_TOOLS].map((name) => (
+                <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                  {text[name]}
+                </button>
+              ))}
+            </div>
+          )}
+          {!readOnly && (
+            <div id={`${tabsId}-modify`} role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify" data-group="modify" hidden={tab !== 'modify'}>
+              {MODIFY_TOOLS.map((name) => (
+                <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                  {text[name]}
+                </button>
+              ))}
+              <button type="button" disabled={selected.length < 2} onClick={join}>{text.join}</button>
+              <button type="button" disabled={selected.length === 0} onClick={() => commit(bringToFront(history.current.current, selected))}>{text['to-front']}</button>
+              <button type="button" disabled={selected.length === 0} onClick={() => commit(sendToBack(history.current.current, selected))}>{text['to-back']}</button>
+              <button type="button" aria-pressed={showArray} disabled={selected.length === 0} onClick={() => setShowArray(!showArray)}>{text.array}</button>
+            </div>
+          )}
+          {!readOnly && (
+            <div id={`${tabsId}-blocks`} role="group" aria-label={text['group-blocks']} className="flowmat-drafting-group flowmat-drafting-group--blocks" data-group="blocks" hidden={tab !== 'blocks'}>
+              {BLOCK_TOOLS.map((name) => (
+                <button key={name} type="button" aria-pressed={tool === name} onClick={() => choose(name)}>
+                  {text[name]}
+                </button>
+              ))}
+            </div>
+          )}
+          {!readOnly && (
+            <div id={`${tabsId}-clipboard`} role="group" aria-label={text['group-clipboard']} className="flowmat-drafting-group flowmat-drafting-group--clipboard" data-group="clipboard" hidden={tab !== 'clipboard'}>
+              <button type="button" disabled={selected.length === 0} onClick={() => runCommand('cutclip')}>{text['clip-cut']}</button>
+              <button type="button" disabled={selected.length === 0} onClick={() => runCommand('copyclip')}>{text['clip-copy']}</button>
+              <button type="button" disabled={selected.length === 0} onClick={() => runCommand('copybase')}>{text['clip-base']}</button>
+              <button type="button" onClick={() => runCommand('pasteclip')}>{text['clip-paste']}</button>
+            </div>
+          )}
+          <div id={`${tabsId}-view`} role="group" aria-label={text['group-view']} className="flowmat-drafting-group flowmat-drafting-group--view" data-group="view" hidden={tab !== 'view'}>
+            <button type="button" onClick={() => view.zoomBy(1.25)}>{text['zoom-in']}</button>
+            <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
+            <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
+            <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
+            <button type="button" aria-pressed={showSnap} onClick={() => setShowSnap(!showSnap)}>{text.osnap}</button>
             <label>
-              {text['open-dxf']}{' '}
+              <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
+              {text.ortho}
+            </label>
+            <label>
+              <input type="checkbox" checked={grid.snap} onChange={(event) => changeGrid({ ...grid, snap: event.target.checked })} />
+              {text['grid-snap']}
+            </label>
+            <label>
+              {text['grid-spacing']}{' '}
               <input
-                type="file"
-                accept=".dxf"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  // Cleared, so that the same file can be opened again.
-                  event.target.value = ''
-                  if (file) void openDxf(file)
-                }}
+                // Made anew when the spacing changes from elsewhere.
+                key={grid.spacing}
+                size={4}
+                defaultValue={grid.spacing}
+                onBlur={(event) => spaceGrid(event.currentTarget)}
+                onKeyDown={(event) => event.key === 'Enter' && spaceGrid(event.currentTarget)}
               />
             </label>
-          )}
-        </div>
-      </div>
-      <div className="flowmat-drafting-options">
-        {!readOnly && tool === 'select' && selected.length > 0 && (
-          <>
-            <label>
-              {text['line-type']}{' '}
-              <select
-                value=""
-                onChange={(event) =>
-                  commit(setLineStyle(history.current.current, selected, { lineType: event.target.value as StrokeStyle }))
-                }
-              >
-                <option value="" disabled />
-                {(['solid', 'dashed', 'dotted', 'dashdot'] as const).map((type) => (
-                  <option key={type} value={type}>{text[type]}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {text['line-width']}{' '}
-              <select
-                value=""
-                onChange={(event) =>
-                  commit(
-                    setLineStyle(history.current.current, selected, {
-                      lineWeight: event.target.value === 'default' ? null : Number(event.target.value),
-                    }),
-                  )
-                }
-              >
-                <option value="" disabled />
-                <option value="default">{text['default-width']}</option>
-                {LINE_WEIGHTS.map((weight) => (
-                  <option key={weight} value={weight}>{weight}</option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
-        {!readOnly && tool === 'select' && selected.length > 0 && showArray && (
-          <>
-            {(['rows', 'columns', 'row-spacing', 'column-spacing'] as const).map((field) => (
-              <label key={field}>
-                {text[field]} <input size={4} value={array[field]} onChange={(event) => setArray({ ...array, [field]: event.target.value })} />
-              </label>
-            ))}
-            <button type="button" onClick={makeArray}>{text['make-array']}</button>
-          </>
-        )}
-        {([
-          ['add-vertex', grips.addVertex],
-          ['remove-vertex', grips.removeVertex],
-          ['to-arc', grips.toArc],
-          ['to-straight', grips.toStraight],
-        ] as const).map(
-          ([name, run]) =>
-            run && (
-              <button key={name} type="button" onClick={run}>{text[name]}</button>
-            ),
-        )}
-        {!readOnly && tool === 'select' && sizedDimension && (
-          <label>
-            {paperTextHeight(document, 1) === null
-              ? text[`${sizedDimension.type}-text${sizedDimension.type === 'leader' ? '-size' : ''}` as 'dimension-text' | 'leader-text-size']
-              : text[`${sizedDimension.type}-paper-text`]}{' '}
-            <input
-              // Made anew when the size changes from elsewhere.
-              key={`${selected.join()} ${sizedDimension.style.fontSize}`}
-              size={5}
-              defaultValue={Number((paperTextHeight(document, sizedDimension.style.fontSize) ?? sizedDimension.style.fontSize).toFixed(3))}
-              onBlur={(event) => sizeText(event.currentTarget)}
-              onKeyDown={(event) => event.key === 'Enter' && sizeText(event.currentTarget)}
-            />
-          </label>
-        )}
-        {!readOnly && tool === 'select' && hatchable.length > 0 && (
-          <HatchFields
-            key={selected.join()}
-            hatch={hatchable[0].style.hatch}
-            // 3 mm apart on paper; without a scale, ten units.
-            spacing={fromPaper(document, 3) ?? 10}
-            stroke={hatchable[0].style.stroke}
-            units={document.units}
-            text={text}
-            onApply={(hatch) => commit(setHatch(history.current.current, hatchable.map((element) => element.id), hatch))}
-          />
-        )}
-        {!readOnly && tool === 'hatch-area' && (
-          <HatchFields
-            key="area"
-            hatch={areaHatch.current ?? undefined}
-            spacing={fromPaper(document, 3) ?? 10}
-            stroke="#111827"
-            units={document.units}
-            text={text}
-            onSettings={(hatch) => (areaHatch.current = hatch)}
-          />
-        )}
-        {modify.step === 'align-scale' && (
-          <>
-            <button type="button" onClick={() => modify.submit('y')}>{text['align-scale-yes']}</button>
-            <button type="button" onClick={() => modify.submit('n')}>{text['align-scale-no']}</button>
-          </>
-        )}
-        {!readOnly && tool === 'mtext' && textBox?.done && (
-          <TextFields
-            value={{ text: '', wrapWidth: Math.abs(textBox.to.x - textBox.from.x) }}
-            units={document.units}
-            labels={text}
-            autoFocus
-            onSubmit={(values) => {
-              addTextBlock(values)
-              toInput()
-            }}
-            onCancel={() => {
-              setTextBox(null)
-              toInput()
-            }}
-          />
-        )}
-        {tool === 'array-path' && (
-          <>
-            <label>
-              {text['path-method']}{' '}
-              <select value={pathArray.by} onChange={(event) => setPathArray({ ...pathArray, by: event.target.value as 'count' | 'distance' })}>
-                <option value="count">{text['path-count']}</option>
-                <option value="distance">{text['path-distance']}</option>
-              </select>
-            </label>
-            <label>
-              {text[`path-${pathArray.by}`]}{' '}
-              <input size={5} value={pathArray[pathArray.by]} onChange={(event) => setPathArray({ ...pathArray, [pathArray.by]: event.target.value })} />
-            </label>
-            <label>
-              <input type="checkbox" checked={pathArray.align} onChange={(event) => setPathArray({ ...pathArray, align: event.target.checked })} />{' '}
-              {text['place-align']}
-            </label>
-          </>
-        )}
-        {(tool === 'divide' || tool === 'measure-place') && (
-          <>
-            <label>
-              {text[tool === 'divide' ? 'place-count' : 'place-length']}{' '}
-              <input
-                size={5}
-                value={tool === 'divide' ? along.count : along.length}
-                onChange={(event) => setAlong({ ...along, [tool === 'divide' ? 'count' : 'length']: event.target.value })}
-              />
-            </label>
-            <label>
-              {text['place-block']}{' '}
-              <select value={along.block} onChange={(event) => setAlong({ ...along, block: event.target.value })}>
-                <option value="">{text['place-points']}</option>
-                {document.blocks?.map((block) => (
-                  <option key={block.id} value={block.id}>{block.name}</option>
-                ))}
-              </select>
-            </label>
-            {along.block !== '' && (
+          </div>
+          <div id={`${tabsId}-inspect`} role="group" aria-label={text['group-inspect']} className="flowmat-drafting-group flowmat-drafting-group--inspect" data-group="inspect" hidden={tab !== 'inspect'}>
+            <button type="button" aria-pressed={tool === 'measure'} onClick={() => choose('measure')}>{text.measure}</button>
+            <button type="button" disabled={selected.length === 0} onClick={() => runCommand('selectsimilar')}>{text['select-similar']}</button>
+            <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
+            <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
+            {!readOnly && (
+              <>
+                <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
+                <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>
+              </>
+            )}
+          </div>
+          <div id={`${tabsId}-file`} role="group" aria-label={text['group-file']} className="flowmat-drafting-group flowmat-drafting-group--file" data-group="file" hidden={tab !== 'file'}>
+            <button
+              type="button"
+              aria-pressed={sheet !== null}
+              onClick={() => setSheet(sheet ? null : { paper: 'A4', landscape: true, scale: '', title: '' })}
+            >
+              {text.print}
+            </button>
+            {!readOnly && (
               <label>
-                <input type="checkbox" checked={along.align} onChange={(event) => setAlong({ ...along, align: event.target.checked })} /> {text['place-align']}
+                {text['open-dxf']}{' '}
+                <input
+                  type="file"
+                  accept=".dxf"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    // Cleared, so that the same file can be opened again.
+                    event.target.value = ''
+                    if (file) void openDxf(file)
+                  }}
+                />
               </label>
             )}
-          </>
-        )}
-        {tool === 'lengthen' && (
-          <>
-            <label>
-              {text['lengthen-by']}{' '}
-              <select value={along.by} onChange={(event) => setAlong({ ...along, by: event.target.value as Lengthening['type'] })}>
-                {(['delta', 'percent', 'total'] as const).map((by) => (
-                  <option key={by} value={by}>{text[`lengthen-${by}`]}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {text['lengthen-value']}{' '}
-              <input size={6} value={along.value} onChange={(event) => setAlong({ ...along, value: event.target.value })} />
-            </label>
-          </>
-        )}
-        {tool === 'table' && (
-          <>
-            {(['rows', 'columns'] as const).map((field) => (
-              <label key={field}>
-                {text[`table-${field}`]}{' '}
-                <input size={3} value={tableSize[field]} onChange={(event) => setTableSize({ ...tableSize, [field]: event.target.value })} />
-              </label>
-            ))}
-          </>
-        )}
-        {editedTable && (
-          <TableFields
-            key={editedTable.id}
-            element={editedTable}
-            place={cellPlace ?? { row: 0, col: 0 }}
-            focus={cellPlace?.focus}
-            onHistory={(redo) => (redo ? history.redo() : history.undo())}
-            labels={text}
-            onText={(at, value) => changeTable(editedTable.id, (table) => setCellText(table, at, value), 'table-text-too-long')}
-            onPlace={(at) => setCell({ id: editedTable.id, ...at, focus: (focusCount.current += 1) })}
-            onPaste={(at, pasted) => changeTable(editedTable.id, (table) => pasteCells(table, at, parseCellText(pasted)))}
-            onDone={() => toInput()}
-            range={rangeEnd(cellPlace ?? { row: 0, col: 0, id: editedTable.id, focus: 0 })}
-            onRange={(end) => {
-              const from = cellPlace ?? { row: 0, col: 0 }
-              setReach({ id: editedTable.id, from: `${from.row} ${from.col}`, ...end })
-            }}
-            onAction={(action) => tableAction(editedTable.id, action, cellPlace ?? { row: 0, col: 0 }, rangeEnd(cellPlace ?? { row: 0, col: 0 }))}
-          />
-        )}
-        {!readOnly && leader && (
-          <LeaderFields
-            value={{ text: '', arrow: true }}
-            labels={text}
-            autoFocus
-            onSubmit={(values) => {
-              endLeader(values)
-              toInput()
-            }}
-            onCancel={() => {
-              setLeader(null)
-              toInput()
-            }}
-          />
-        )}
-        {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'leader' && (
-          <LeaderFields
-            key={JSON.stringify(chosenElements[0])}
-            value={{ text: chosenElements[0].text ?? '', arrow: chosenElements[0].arrow !== 'none' }}
-            labels={text}
-            onSubmit={(values) => {
-              changeLeader(chosenElements[0].id, values)
-              toInput()
-            }}
-            onCancel={() => {
-              cancel()
-              toInput()
-            }}
-          />
-        )}
-        {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'text' && (
-          <TextFields
-            // Made anew when the text changes from elsewhere.
-            key={JSON.stringify(chosenElements[0])}
-            value={chosenElements[0]}
-            units={document.units}
-            labels={text}
-            onSubmit={(values) => {
-              changeText(chosenElements[0].id, values)
-              toInput()
-            }}
-            onCancel={() => {
-              cancel()
-              toInput()
-            }}
-          />
-        )}
-        {tool === 'array-polar' && (
-          <label>
-            {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
-          </label>
-        )}
-        {usesDistance && (
-          <label>
-            {text.distance} <input size={6} value={distance} onChange={(event) => setDistance(event.target.value)} />
-          </label>
-        )}
-        {tool === 'polygon' && (
-          <label>
-            {text.sides} <input size={3} value={sides} onChange={(event) => setSides(event.target.value)} />
-          </label>
-        )}
-        {(tool === 'text' || tool === 'mtext' || (tool === 'leader' && paperFontSize(document) === null)) && (
-          <label>
-            {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
-          </label>
-        )}
-        {tool === 'spline' && draw.state.points.length > 0 && (
-          <>
-            <button type="button" onClick={() => draw.finish(true)}>{text.close}</button>
-            <button type="button" onClick={() => draw.finish()}>{text.finish}</button>
-          </>
-        )}
-        {tool === 'polyline' && draw.state.points.length > 0 && (
-          <>
-            <button type="button" aria-pressed={draw.state.arcMode} onClick={() => draw.submit(draw.state.arcMode ? 'l' : 'a')}>
-              {text['arc-segment']}
-            </button>
-            <button type="button" onClick={() => draw.finish(true)}>{text.close}</button>
-            <button type="button" onClick={() => draw.finish()}>{text.finish}</button>
-          </>
-        )}
-        {tool === 'fillet' && (
-          <label>
-            {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
-          </label>
-        )}
+          </div>
+        </div>
       </div>
       <div className="flowmat-drafting-stage">
+        <div className={`flowmat-drafting-options${optionsBelow ? ' flowmat-drafting-options--below' : ''}`}>
+          {!readOnly && tool === 'select' && selected.length > 0 && (
+            <>
+              <label>
+                {text['line-type']}{' '}
+                <select
+                  value=""
+                  onChange={(event) =>
+                    commit(setLineStyle(history.current.current, selected, { lineType: event.target.value as StrokeStyle }))
+                  }
+                >
+                  <option value="" disabled />
+                  {(['solid', 'dashed', 'dotted', 'dashdot'] as const).map((type) => (
+                    <option key={type} value={type}>{text[type]}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {text['line-width']}{' '}
+                <select
+                  value=""
+                  onChange={(event) =>
+                    commit(
+                      setLineStyle(history.current.current, selected, {
+                        lineWeight: event.target.value === 'default' ? null : Number(event.target.value),
+                      }),
+                    )
+                  }
+                >
+                  <option value="" disabled />
+                  <option value="default">{text['default-width']}</option>
+                  {LINE_WEIGHTS.map((weight) => (
+                    <option key={weight} value={weight}>{weight}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          {!readOnly && tool === 'select' && selected.length > 0 && showArray && (
+            <>
+              {(['rows', 'columns', 'row-spacing', 'column-spacing'] as const).map((field) => (
+                <label key={field}>
+                  {text[field]} <input size={4} value={array[field]} onChange={(event) => setArray({ ...array, [field]: event.target.value })} />
+                </label>
+              ))}
+              <button type="button" onClick={makeArray}>{text['make-array']}</button>
+            </>
+          )}
+          {([
+            ['add-vertex', grips.addVertex],
+            ['remove-vertex', grips.removeVertex],
+            ['to-arc', grips.toArc],
+            ['to-straight', grips.toStraight],
+          ] as const).map(
+            ([name, run]) =>
+              run && (
+                <button key={name} type="button" onClick={run}>{text[name]}</button>
+              ),
+          )}
+          {!readOnly && tool === 'select' && sizedDimension && (
+            <label>
+              {paperTextHeight(document, 1) === null
+                ? text[`${sizedDimension.type}-text${sizedDimension.type === 'leader' ? '-size' : ''}` as 'dimension-text' | 'leader-text-size']
+                : text[`${sizedDimension.type}-paper-text`]}{' '}
+              <input
+                // Made anew when the size changes from elsewhere.
+                key={`${selected.join()} ${sizedDimension.style.fontSize}`}
+                size={5}
+                defaultValue={Number((paperTextHeight(document, sizedDimension.style.fontSize) ?? sizedDimension.style.fontSize).toFixed(3))}
+                onBlur={(event) => sizeText(event.currentTarget)}
+                onKeyDown={(event) => event.key === 'Enter' && sizeText(event.currentTarget)}
+              />
+            </label>
+          )}
+          {!readOnly && tool === 'select' && hatchable.length > 0 && (
+            <HatchFields
+              key={selected.join()}
+              hatch={hatchable[0].style.hatch}
+              // 3 mm apart on paper; without a scale, ten units.
+              spacing={fromPaper(document, 3) ?? 10}
+              stroke={hatchable[0].style.stroke}
+              units={document.units}
+              text={text}
+              onApply={(hatch) => commit(setHatch(history.current.current, hatchable.map((element) => element.id), hatch))}
+            />
+          )}
+          {!readOnly && tool === 'hatch-area' && (
+            <HatchFields
+              key="area"
+              hatch={areaHatch.current ?? undefined}
+              spacing={fromPaper(document, 3) ?? 10}
+              stroke="#111827"
+              units={document.units}
+              text={text}
+              onSettings={(hatch) => (areaHatch.current = hatch)}
+            />
+          )}
+          {modify.step === 'align-scale' && (
+            <>
+              <button type="button" onClick={() => modify.submit('y')}>{text['align-scale-yes']}</button>
+              <button type="button" onClick={() => modify.submit('n')}>{text['align-scale-no']}</button>
+            </>
+          )}
+          {!readOnly && tool === 'mtext' && textBox?.done && (
+            <TextFields
+              value={{ text: '', wrapWidth: Math.abs(textBox.to.x - textBox.from.x) }}
+              units={document.units}
+              labels={text}
+              autoFocus
+              onSubmit={(values) => {
+                addTextBlock(values)
+                toInput()
+              }}
+              onCancel={() => {
+                setTextBox(null)
+                toInput()
+              }}
+            />
+          )}
+          {tool === 'array-path' && (
+            <>
+              <label>
+                {text['path-method']}{' '}
+                <select value={pathArray.by} onChange={(event) => setPathArray({ ...pathArray, by: event.target.value as 'count' | 'distance' })}>
+                  <option value="count">{text['path-count']}</option>
+                  <option value="distance">{text['path-distance']}</option>
+                </select>
+              </label>
+              <label>
+                {text[`path-${pathArray.by}`]}{' '}
+                <input size={5} value={pathArray[pathArray.by]} onChange={(event) => setPathArray({ ...pathArray, [pathArray.by]: event.target.value })} />
+              </label>
+              <label>
+                <input type="checkbox" checked={pathArray.align} onChange={(event) => setPathArray({ ...pathArray, align: event.target.checked })} />{' '}
+                {text['place-align']}
+              </label>
+            </>
+          )}
+          {(tool === 'divide' || tool === 'measure-place') && (
+            <>
+              <label>
+                {text[tool === 'divide' ? 'place-count' : 'place-length']}{' '}
+                <input
+                  size={5}
+                  value={tool === 'divide' ? along.count : along.length}
+                  onChange={(event) => setAlong({ ...along, [tool === 'divide' ? 'count' : 'length']: event.target.value })}
+                />
+              </label>
+              <label>
+                {text['place-block']}{' '}
+                <select value={along.block} onChange={(event) => setAlong({ ...along, block: event.target.value })}>
+                  <option value="">{text['place-points']}</option>
+                  {document.blocks?.map((block) => (
+                    <option key={block.id} value={block.id}>{block.name}</option>
+                  ))}
+                </select>
+              </label>
+              {along.block !== '' && (
+                <label>
+                  <input type="checkbox" checked={along.align} onChange={(event) => setAlong({ ...along, align: event.target.checked })} /> {text['place-align']}
+                </label>
+              )}
+            </>
+          )}
+          {tool === 'lengthen' && (
+            <>
+              <label>
+                {text['lengthen-by']}{' '}
+                <select value={along.by} onChange={(event) => setAlong({ ...along, by: event.target.value as Lengthening['type'] })}>
+                  {(['delta', 'percent', 'total'] as const).map((by) => (
+                    <option key={by} value={by}>{text[`lengthen-${by}`]}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {text['lengthen-value']}{' '}
+                <input size={6} value={along.value} onChange={(event) => setAlong({ ...along, value: event.target.value })} />
+              </label>
+            </>
+          )}
+          {tool === 'table' && (
+            <>
+              {(['rows', 'columns'] as const).map((field) => (
+                <label key={field}>
+                  {text[`table-${field}`]}{' '}
+                  <input size={3} value={tableSize[field]} onChange={(event) => setTableSize({ ...tableSize, [field]: event.target.value })} />
+                </label>
+              ))}
+            </>
+          )}
+          {editedTable && (
+            <TableFields
+              key={editedTable.id}
+              element={editedTable}
+              place={cellPlace ?? { row: 0, col: 0 }}
+              focus={cellPlace?.focus}
+              onHistory={(redo) => (redo ? history.redo() : history.undo())}
+              labels={text}
+              onText={(at, value) => changeTable(editedTable.id, (table) => setCellText(table, at, value), 'table-text-too-long')}
+              onPlace={(at) => setCell({ id: editedTable.id, ...at, focus: (focusCount.current += 1) })}
+              onPaste={(at, pasted) => changeTable(editedTable.id, (table) => pasteCells(table, at, parseCellText(pasted)))}
+              onDone={() => toInput()}
+              range={rangeEnd(cellPlace ?? { row: 0, col: 0, id: editedTable.id, focus: 0 })}
+              onRange={(end) => {
+                const from = cellPlace ?? { row: 0, col: 0 }
+                setReach({ id: editedTable.id, from: `${from.row} ${from.col}`, ...end })
+              }}
+              onAction={(action) => tableAction(editedTable.id, action, cellPlace ?? { row: 0, col: 0 }, rangeEnd(cellPlace ?? { row: 0, col: 0 }))}
+            />
+          )}
+          {!readOnly && leader && (
+            <LeaderFields
+              value={{ text: '', arrow: true }}
+              labels={text}
+              autoFocus
+              onSubmit={(values) => {
+                endLeader(values)
+                toInput()
+              }}
+              onCancel={() => {
+                setLeader(null)
+                toInput()
+              }}
+            />
+          )}
+          {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'leader' && (
+            <LeaderFields
+              key={JSON.stringify(chosenElements[0])}
+              value={{ text: chosenElements[0].text ?? '', arrow: chosenElements[0].arrow !== 'none' }}
+              labels={text}
+              onSubmit={(values) => {
+                changeLeader(chosenElements[0].id, values)
+                toInput()
+              }}
+              onCancel={() => {
+                cancel()
+                toInput()
+              }}
+            />
+          )}
+          {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'text' && (
+            <TextFields
+              // Made anew when the text changes from elsewhere.
+              key={JSON.stringify(chosenElements[0])}
+              value={chosenElements[0]}
+              units={document.units}
+              labels={text}
+              onSubmit={(values) => {
+                changeText(chosenElements[0].id, values)
+                toInput()
+              }}
+              onCancel={() => {
+                cancel()
+                toInput()
+              }}
+            />
+          )}
+          {tool === 'array-polar' && (
+            <label>
+              {text.count} <input size={4} value={array.count} onChange={(event) => setArray({ ...array, count: event.target.value })} />
+            </label>
+          )}
+          {usesDistance && (
+            <label>
+              {text.distance} <input size={6} value={distance} onChange={(event) => setDistance(event.target.value)} />
+            </label>
+          )}
+          {tool === 'polygon' && (
+            <label>
+              {text.sides} <input size={3} value={sides} onChange={(event) => setSides(event.target.value)} />
+            </label>
+          )}
+          {(tool === 'text' || tool === 'mtext' || (tool === 'leader' && paperFontSize(document) === null)) && (
+            <label>
+              {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
+            </label>
+          )}
+          {tool === 'spline' && draw.state.points.length > 0 && (
+            <>
+              <button type="button" onClick={() => draw.finish(true)}>{text.close}</button>
+              <button type="button" onClick={() => draw.finish()}>{text.finish}</button>
+            </>
+          )}
+          {tool === 'polyline' && draw.state.points.length > 0 && (
+            <>
+              <button type="button" aria-pressed={draw.state.arcMode} onClick={() => draw.submit(draw.state.arcMode ? 'l' : 'a')}>
+                {text['arc-segment']}
+              </button>
+              <button type="button" onClick={() => draw.finish(true)}>{text.close}</button>
+              <button type="button" onClick={() => draw.finish()}>{text.finish}</button>
+            </>
+          )}
+          {tool === 'fillet' && (
+            <label>
+              {text.radius} <input size={6} value={radius} onChange={(event) => setRadius(event.target.value)} />
+            </label>
+          )}
+        </div>
         <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
           <SvgEditorSurface
             document={drawn}

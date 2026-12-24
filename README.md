@@ -228,6 +228,10 @@ command shows its tab. The toolbar is one stop for Tab; the arrows, Home and End
 overkill, purge, layers, blocks and print open in one panel over the side of the drawing (`.flowmat-drafting-panels`).
 A selection shows the block panel only while the `blocks` tab is open.
 
+The drawing stays where it is while you work: the fields for a selection or a command (`.flowmat-drafting-options`) lie
+over its top (or its bottom, when a selection is
+under the top), the toolbar is as tall as its tallest tab, and the prompt below is always one line.
+
 ## Tables
 
 A `table` element has `columns` (widths), `rows` (heights), `cells` (`row`, `col`, `text`, `rowSpan?`, `colSpan?`,

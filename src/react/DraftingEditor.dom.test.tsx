@@ -1591,7 +1591,7 @@ describe('the FIND and QSELECT panels and the keyboard', () => {
 
 describe('the toolbar', () => {
   const tabs = () => all<HTMLButtonElement>('[role="tab"]')
-  const shown = () => all('[role="toolbar"] > [data-group]:not([hidden])').map((group) => group.getAttribute('data-group'))
+  const shown = () => all('[role="toolbar"] [data-group]:not([hidden]):not([role="tab"])').map((group) => group.getAttribute('data-group'))
   const press = (name: string) =>
     act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })))
   const typed = (word: string) => {
@@ -1783,5 +1783,17 @@ describe('object snap settings and tracking', () => {
     key('Tab')
     key('Tab')
     expect(where()).toBe(first)
+  })
+})
+
+describe('what comes and goes beside the drawing', () => {
+  // jsdom lays nothing out; this holds the arrangement that keeps the drawing still.
+  it('is laid over it, or has its place kept', () => {
+    show()
+    key('a', { ctrlKey: true })
+    const stage = host.querySelector('.flowmat-drafting-stage')!
+    expect(stage.querySelector('.flowmat-drafting-options')!.childElementCount).toBeGreaterThan(0)
+    expect(host.querySelectorAll('.flowmat-drafting > .flowmat-drafting-options')).toHaveLength(0)
+    expect(all('.flowmat-drafting-tabpanels > [data-group]')).toHaveLength(8)
   })
 })
