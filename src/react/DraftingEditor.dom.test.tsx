@@ -1493,6 +1493,18 @@ describe('ARRAYPATH in the editor', () => {
     shown.again({ document: latest, onChange })
     point(95, 100)
     click(button('Path array')!)
+    // One is no array: said, and nothing made.
+    const count = all<HTMLLabelElement>('label').find((entry) => entry.textContent!.startsWith('Count'))!.querySelector('input')!
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(count, value)
+        count.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    type('1')
+    point(200, 200)
+    expect(said()).toContain('Parts are 2 or more')
+    expect(latest.elements).toHaveLength(2)
+    type('5')
     point(200, 200)
     expect(latest.elements.slice(2).map((element) => element.x)).toEqual([195, 295, 395, 495])
   })

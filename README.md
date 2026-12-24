@@ -186,7 +186,8 @@ the same parts. `measure` now names MEASURE, as in AutoCAD; the distance between
 
 `ARRAYPATH` (`ARP`) takes what is selected and a click on a line, arc, circle, polyline or spline: copies go along it by
 a count over the whole path, or a distance apart, from the end nearer the click, turned with the path or not. The
-originals stay as the first item and stand for the path's start. The copies are ordinary elements, not tied to the path.
+originals stay as the first item and stand for the path's start; an item that lands on a corner is turned the way the path
+came into it. The copies are ordinary elements, not tied to the path.
 `arrayPath` is the same part.
 
 ## Tables

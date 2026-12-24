@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { createLineElement } from '../elements/LineElement'
-import { createPolylineElement } from '../elements/PolylineElement'
+import { createArcElement, createPolylineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
 import type { DimensionElement, EditorElement } from '../model/EditorElement'
@@ -41,6 +41,29 @@ describe('ARRAYPATH', () => {
     expect(arrayPath([mark], path, { spacing: 500 }, next)).toBeNull()
     expect(arrayPath([mark], path, { count: 1 }, next)).toBeNull()
     expect(arrayPath([mark], path, {}, next)).toBeNull()
+  })
+
+  it('walks arcs, closed paths and vertices on top of each other', () => {
+    const half = createArcElement({ id: id('a'), start: { x: 0, y: 0 }, through: { x: 50, y: -50 }, end: { x: 100, y: 0 } })
+    // The mark stands for the start, heading up; at the top of the arc the path heads right.
+    expect(middles(arrayPath([mark], measuredPath(half)!, { count: 3 }, next)!)).toEqual([[50, -50, 90], [100, 0, 180]])
+
+    const square = createRectangleElement({ id: id('s'), x: 0, y: 0, width: 100, height: 100 })
+    // Closed: four places in all, none of them on the start again. On a corner the path runs the way it came in.
+    expect(middles(arrayPath([mark], measuredPath(square)!, { count: 4 }, next)!)).toEqual([[100, 0, 0], [100, 100, 90], [0, 100, 180]])
+    expect(arrayPath([mark], measuredPath(square)!, { spacing: 100 }, next)).toHaveLength(3)
+
+    const doubled = createPolylineElement({
+      id: id('q'), points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 100, y: 100 }],
+    })
+    expect(middles(arrayPath([mark], measuredPath(doubled)!, { count: 3 }, next)!)).toEqual([[100, 0, 0], [100, 100, 90]])
+    const document: EditorDocument = { ...createEmptyEditorDocument(), elements: [mark, { ...doubled, order: 2 }] }
+    for (const [x, y] of [[0, 0], [100, 100]]) {
+      const done = modifyAt(startModify({ type: 'array-path', count: 3 }, [id('m')]), document, { x, y }, { tolerance: 3 })
+      const numbers = done.document.elements.flatMap((element) => [element.x, element.y, element.rotation])
+      expect(done.document.elements).toHaveLength(4)
+      expect(numbers.every(Number.isFinite)).toBe(true)
+    }
   })
 
   it('is run by selecting, then clicking the path, and copies dimensions with their shapes', () => {
