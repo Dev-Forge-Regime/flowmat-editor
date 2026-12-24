@@ -482,6 +482,7 @@ const STYLE = `
    so the drawing under the rest can still be clicked. */
 .flowmat-drafting-panels { position: absolute; inset-block-start: 0; inset-inline-end: 0; max-height: 100%; box-sizing: border-box; width: min(20rem, 60%); overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--flowmat-background, #ffffff); border-inline-start: 1px solid currentColor; border-block-end: 1px solid currentColor; }
 /* As wide as the layer table, so that every column of it shows. */
+.flowmat-drafting-panels .flowmat-drafting-layers, .flowmat-drafting-panels .flowmat-drafting-blocks { display: block; }
 .flowmat-drafting-panels:has(.flowmat-drafting-layers) { width: max-content; max-width: min(44rem, 100%); }
 .flowmat-drafting-panels:empty { display: none; }
 .flowmat-drafting-panels fieldset { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; }
