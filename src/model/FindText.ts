@@ -58,10 +58,10 @@ function throughTexts(element: EditorElement, change: (text: string) => { text: 
     }
   } else if ((element.type === 'dimension' || element.type === 'leader') && element.text !== undefined) {
     const made = changed(element.text)
-    // Emptied, a dimension shows its measure again and a leader is a line without a note.
+    // Left with nothing but spaces or breaks, a dimension shows its measure again and a leader is a line without a note.
     if (made.places > 0) {
       const { text: _, ...rest } = element
-      next = (made.text === '' ? rest : { ...element, text: made.text }) as EditorElement
+      next = (made.text.trim() === '' ? rest : { ...element, text: made.text }) as EditorElement
     }
   } else if (element.type === 'table') {
     let table = element

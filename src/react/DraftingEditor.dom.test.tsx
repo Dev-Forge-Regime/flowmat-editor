@@ -1538,7 +1538,22 @@ describe('FIND in the editor', () => {
     click(button('Replace all')!)
     expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['fan', 'fan'])
     expect(said()).toContain('2 replaced')
-    key('z', { ctrlKey: true })
+    // The button is off now; the command line has the keyboard, so undo works at once.
+    expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
     expect(latest.elements.map((element) => (element as { text: string }).text)).toEqual(['pump', 'pump'])
+  })
+})
+
+describe('the FIND and QSELECT panels and the keyboard', () => {
+  it('take the focus when opened and give it back on Escape', () => {
+    show()
+    for (const [name, first] of [['Find and replace', 'input'], ['Quick select', 'select']]) {
+      click(button(name)!)
+      expect(document.activeElement).toBe(host.querySelector(`.flowmat-drafting-find ${first}`))
+      act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+      expect(host.querySelector('.flowmat-drafting-find')).toBeNull()
+      expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting-input input'))
+    }
   })
 })
