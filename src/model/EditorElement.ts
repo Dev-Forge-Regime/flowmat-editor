@@ -63,9 +63,17 @@ export interface DimensionStyle {
   /** Text colour. */
   color: string
   fontFamily: string
-  /** In drawing units. Arrowheads and gaps are sized from it. */
+  /** In drawing units. Arrowheads and gaps are sized from it where they are not said. */
   fontSize: number
   opacity: number
+  /** These are written by a dimension style; lengths in drawing units. */
+  arrowSize?: number
+  /** At the ends of a dimension line and at a leader's point; an arrow when left out. */
+  arrow?: 'arrow' | 'tick' | 'dot' | 'none'
+  extensionOffset?: number
+  extensionBeyond?: number
+  textGap?: number
+  baselineSpacing?: number
 }
 
 export interface BaseElement {
@@ -176,6 +184,8 @@ export interface DimensionElement extends BaseElement {
    * centre of a circle.
    */
   anchors?: { from?: DimensionAnchor; to?: DimensionAnchor; vertex?: DimensionAnchor }
+  /** The `DimensionStyleDefinition` it was drawn in, whose values are written in `style` too. */
+  styleId?: string
   style: DimensionStyle
 }
 
@@ -212,6 +222,7 @@ export interface LeaderElement extends BaseElement {
   text?: string
   /** At the first point; an arrow when left out. */
   arrow?: 'arrow' | 'none'
+  styleId?: string
   style: DimensionStyle
 }
 

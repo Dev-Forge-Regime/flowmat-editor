@@ -4,6 +4,7 @@ import type { EditorElement } from './EditorElement'
 import type { ElementId } from './ElementId'
 import { renameElementIds } from './ElementRefs'
 import type { BlockDefinition } from './Block'
+import type { DimensionStyleDefinition } from './DimensionStyles'
 import type { EditorLayer } from './EditorLayer'
 
 /** The real-world length of one canvas unit. */
@@ -42,6 +43,7 @@ export function requiredSchemaVersion(doc: EditorDocument): number {
     doc.drawingScale !== undefined ||
     (doc.layers?.length ?? 0) > 0 ||
     (doc.blocks?.length ?? 0) > 0 ||
+    (doc.dimensionStyles?.length ?? 0) > 0 ||
     doc.elements.some(
       (element) =>
         element.type === 'dimension' || element.type === 'polyline' || element.type === 'insert' || element.layerId != null || element.byLayer !== undefined ||
@@ -63,6 +65,7 @@ export interface EditorDocument {
   drawingScale?: number
   layers?: readonly EditorLayer[]
   blocks?: readonly BlockDefinition[]
+  dimensionStyles?: readonly DimensionStyleDefinition[]
   /** Fields of a read document that this version does not know. They are written back unchanged. */
   extra?: Readonly<Record<string, unknown>>
 }

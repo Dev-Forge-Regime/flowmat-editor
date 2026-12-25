@@ -4,6 +4,7 @@ import { unionBoxes } from '../geometry/Box2'
 import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
 import type { BlockDefinition } from './Block'
+import { DIMENSION_STYLE_LOOK, isAnnotation, keepPaperSize, type DimensionStyleDefinition } from './DimensionStyles'
 import { createEmptyEditorDocument, type EditorDocument, type LengthUnit } from './EditorDocument'
 import { fromSerializedEditorDocument, toSerializedEditorDocument } from './EditorDocumentSerializer'
 import type { EditorElement } from './EditorElement'
@@ -11,7 +12,7 @@ import type { EditorLayer } from './EditorLayer'
 import { createElementId, type ElementId } from './ElementId'
 import { renameElementIds } from './ElementRefs'
 
-/** What was copied: a drawing of just those elements with the layers and blocks they use, and the point to place by. */
+/** What was copied: a drawing of just those elements with the layers, blocks and dimension styles they use, and the point to place by. */
 export interface ClipboardContent {
   document: EditorDocument
   base: Vec2
@@ -67,6 +68,8 @@ export function copyElements(document: EditorDocument, ids: readonly ElementId[]
   const blocks = blocksUsed(elements, document.blocks ?? []).map((block) => ({ ...block, elements: block.elements.filter(whole) }))
   const layerIds = new Set([...elements, ...blocks.flatMap((block) => block.elements)].map((element) => element.layerId))
   const layers = (document.layers ?? []).filter((layer) => layerIds.has(layer.id))
+  const styleIds = new Set([...elements, ...blocks.flatMap((block) => block.elements)].map((element) => (isAnnotation(element) ? element.styleId : undefined)))
+  const styles = (document.dimensionStyles ?? []).filter((style) => styleIds.has(style.id))
   const box = unionBoxes(elements.filter((element) => element.type !== 'group').map(getElementBounds))
   return {
     base: base ?? (box ? { x: box.x, y: box.y + box.height } : { x: 0, y: 0 }),
@@ -76,6 +79,8 @@ export function copyElements(document: EditorDocument, ids: readonly ElementId[]
       ...(document.units === undefined ? null : { units: document.units }),
       ...(layers.length ? { layers } : null),
       ...(blocks.length ? { blocks } : null),
+      // The scale says how large on paper what a style wrote is.
+      ...(styles.length ? { dimensionStyles: styles, ...(document.drawingScale === undefined ? null : { drawingScale: document.drawingScale }) } : null),
     },
   }
 }
@@ -136,8 +141,9 @@ function freeKey(prefix: string, wanted: string, taken: readonly string[]): stri
 
 /**
  * The document with a copy's elements placed so that its base point is at `at`, under new ids, and the ids of what was
- * added. Layers and blocks come along; one that has a name the document uses for something else is given a new name.
- * Between drawings with different units the copy keeps its real size.
+ * added. Layers, blocks and dimension styles come along; one that has a name the document uses for something else is
+ * given a new name. Between drawings with different units the copy keeps its real size, and what was drawn in a
+ * dimension style keeps the size of its lettering and arrowheads on paper.
  */
 export function pasteClipboard(
   document: EditorDocument,
@@ -167,12 +173,33 @@ export function pasteClipboard(
     return rest as T
   }
 
+  const styles = [...(document.dimensionStyles ?? [])]
+  const styleIds = new Map<string, string>()
+  const styleLook = (style: DimensionStyleDefinition) => written(DIMENSION_STYLE_LOOK.map((key) => style[key] ?? null))
+  for (const style of source.dimensionStyles ?? []) {
+    const same = styles.find((entry) => namedFor(entry.name, style.name) && styleLook(entry) === styleLook(style))
+    if (same) {
+      styleIds.set(style.id, same.id)
+      continue
+    }
+    const id = freeKey('dimstyle', style.id, styles.map((entry) => entry.id))
+    styles.push({ ...style, id, name: freeName(style.name, styles.map((entry) => entry.name)) })
+    styleIds.set(style.id, id)
+  }
+  // A style the copy does not bring is let go of, not taken for whatever has its id here.
+  const inStyle = <T extends EditorElement>(element: T): T => {
+    if (!isAnnotation(element) || element.styleId === undefined) return element
+    const { styleId, ...rest } = element
+    const id = styleIds.get(styleId)
+    return (id === undefined ? rest : { ...rest, styleId: id }) as T
+  }
+
   const blocks = [...(document.blocks ?? [])]
   const blockIds = new Map<string, string>()
   const inBlocks = <T extends EditorElement>(element: T): T =>
     element.type === 'insert' ? ({ ...element, blockId: blockIds.get(element.blockId) ?? element.blockId } as T) : element
   for (const block of blocksUsed(source.elements, source.blocks ?? [])) {
-    const moved = { ...block, elements: block.elements.map((element) => inBlocks(onLayer(element))) }
+    const moved = { ...block, elements: block.elements.map((element) => inStyle(inBlocks(onLayer(element)))) }
     const body = ({ base, elements, attributeDefinitions }: BlockDefinition) => written({ base, elements, attributeDefinitions })
     const same = blocks.find((entry) => namedFor(entry.name, block.name) && body(entry) === body(moved))
     if (same) {
@@ -196,7 +223,10 @@ export function pasteClipboard(
 
   // A unit of the source in units of the document; drawings that do not say are taken as they are.
   const factor = source.units && document.units ? MILLIMETRES[source.units] / MILLIMETRES[document.units] : 1
-  let elements: EditorElement[] = source.elements.map((element) => inBlocks(onLayer(renameElementIds(element, (id) => renamed.get(id) ?? null))))
+  let elements: EditorElement[] = source.elements.map((element) => {
+    const taken = inBlocks(onLayer(renameElementIds(element, (id) => renamed.get(id) ?? null)))
+    return isAnnotation(taken) && taken.styleId !== undefined ? inStyle(keepPaperSize(taken, source, document)) : inStyle(taken)
+  })
   if (factor !== 1) {
     elements = scaleElementsAbout(elements, content.base, factor).map((element) =>
       'style' in element && 'hatch' in element.style && element.style.hatch
@@ -218,6 +248,7 @@ export function pasteClipboard(
       elements: [...document.elements, ...placed],
       ...(layers.length ? { layers } : null),
       ...(blocks.length ? { blocks } : null),
+      ...(styles.length ? { dimensionStyles: styles } : null),
       nextElementSeq: sequence,
     },
   }

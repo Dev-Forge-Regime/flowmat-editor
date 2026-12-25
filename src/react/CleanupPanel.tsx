@@ -7,7 +7,7 @@ import { usePanel } from './FindPanel'
 
 export type CleanupLabel =
   | 'overkill' | 'overkill-tolerance' | 'overkill-touching' | 'overkill-selected' | 'overkill-found' | 'overkill-show' | 'overkill-apply'
-  | 'purge' | 'purge-layers' | 'purge-blocks' | 'purge-none' | 'purge-apply'
+  | 'purge' | 'purge-layers' | 'purge-blocks' | 'purge-styles' | 'purge-none' | 'purge-apply'
 
 /** OVERKILL: what would go is said, and can be shown, before anything is done. */
 export function OverkillPanel({ document, selected, labels, onShow, onApply, onClose, onDone }: {
@@ -61,27 +61,29 @@ export function OverkillPanel({ document, selected, labels, onShow, onApply, onC
 }
 
 /** PURGE: the unused layers and blocks by name, then taken out together. */
-export function PurgePanel({ document, currentLayer, labels, onApply, onClose, onDone }: {
+export function PurgePanel({ document, currentLayer, currentStyle, labels, onApply, onClose, onDone }: {
   document: EditorDocument
   currentLayer: string | null
+  currentStyle: string | null
   labels: Record<CleanupLabel, string>
   onApply: (next: EditorDocument) => void
   onClose: () => void
   onDone: () => void
 }) {
   const panel = usePanel(true, onClose)
-  const { layers, blocks } = findUnused(document, currentLayer)
-  const nothing = layers.length === 0 && blocks.length === 0
+  const { layers, blocks, styles } = findUnused(document, currentLayer, currentStyle)
+  const nothing = layers.length === 0 && blocks.length === 0 && styles.length === 0
   return (
     <fieldset className="flowmat-drafting-find" {...panel}>
       <legend>{labels.purge}</legend>
       <span role="status">
         {nothing && labels['purge-none']}
         {layers.length > 0 && `${labels['purge-layers']}: ${layers.map((layer) => layer.name).join(', ')}. `}
-        {blocks.length > 0 && `${labels['purge-blocks']}: ${blocks.map((block) => block.name).join(', ')}.`}
+        {blocks.length > 0 && `${labels['purge-blocks']}: ${blocks.map((block) => block.name).join(', ')}. `}
+        {styles.length > 0 && `${labels['purge-styles']}: ${styles.map((style) => style.name).join(', ')}.`}
       </span>
       <button type="button" disabled={nothing} onClick={() => {
-          onApply(purge(document, currentLayer))
+          onApply(purge(document, currentLayer, currentStyle))
           onDone()
         }}>{labels['purge-apply']}</button>
     </fieldset>

@@ -55,11 +55,13 @@ export function getDimensionGeometry(element: DimensionShape): DimensionGeometry
   // Extension lines leave a gap at the measured point and run a little past the dimension line.
   const extensions = ([[element.from, start], [element.to, end]] as const).flatMap(([point, foot]) => {
     const length = Math.hypot(foot.x - point.x, foot.y - point.y)
-    if (!(length > size * 0.15)) return []
+    const gap = element.style.extensionOffset ?? size * 0.15
+    const beyond = element.style.extensionBeyond ?? size * 0.25
+    if (!(length > gap)) return []
     const unit = { x: (foot.x - point.x) / length, y: (foot.y - point.y) / length }
     return [[
-      { x: point.x + unit.x * size * 0.15, y: point.y + unit.y * size * 0.15 },
-      { x: foot.x + unit.x * size * 0.25, y: foot.y + unit.y * size * 0.25 },
+      { x: point.x + unit.x * gap, y: point.y + unit.y * gap },
+      { x: foot.x + unit.x * beyond, y: foot.y + unit.y * beyond },
     ] as const]
   })
 
@@ -69,20 +71,44 @@ export function getDimensionGeometry(element: DimensionShape): DimensionGeometry
     line,
     arc: null,
     extensions,
-    arrows: value > 0 ? [arrowhead(start, along, size), arrowhead(end, { x: -along.x, y: -along.y }, size)] : [],
-    ...placeText({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }, along, size, element.rotation),
+    arrows: value > 0 ? [...heads(start, along, element.style), ...heads(end, { x: -along.x, y: -along.y }, element.style)] : [],
+    ...placeText({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }, along, element.style, element.rotation),
   }
 }
 
-/** An arrowhead with its tip at `tip`, its back towards `back`. */
-export function arrowhead(tip: Vec2, back: Vec2, size: number): Vec2[] {
-  const base = { x: tip.x + back.x * size * 0.7, y: tip.y + back.y * size * 0.7 }
-  const side = { x: -back.y * size * 0.18, y: back.x * size * 0.18 }
-  return [tip, { x: base.x + side.x, y: base.y + side.y }, { x: base.x - side.x, y: base.y - side.y }]
+type HeadStyle = Pick<DimensionElement['style'], 'fontSize' | 'arrow' | 'arrowSize'>
+
+/**
+ * What stands at `tip`, towards `back` along the line: an arrowhead, a slanted tick, a dot or nothing, as filled
+ * corners.
+ */
+export function heads(tip: Vec2, back: Vec2, style: HeadStyle): Vec2[][] {
+  const length = style.arrowSize ?? style.fontSize * 0.7
+  if (style.arrow === 'none' || !(length > 0)) return []
+  const at = (along: number, across: number) => ({ x: tip.x + back.x * along - back.y * across, y: tip.y + back.y * along + back.x * across })
+  if (style.arrow === 'dot') {
+    const radius = length / 4
+    return [Array.from({ length: 12 }, (_, index) => {
+      const angle = (index * Math.PI) / 6
+      return at(Math.cos(angle) * radius, Math.sin(angle) * radius)
+    })]
+  }
+  if (style.arrow === 'tick') {
+    // Half its length either way at 45 degrees to the line, and a tenth as thick.
+    const half = length / (2 * Math.SQRT2)
+    const thick = length / (20 * Math.SQRT2)
+    return [[at(-half - thick, -half + thick), at(-half + thick, -half - thick), at(half + thick, half - thick), at(half - thick, half + thick)]]
+  }
+  const side = (length * 0.18) / 0.7
+  return [[tip, at(length, side), at(length, -side)]]
 }
 
+/** A filled shape of `heads` as triangles, for formats that fill no more than that. */
+export const triangles = (corners: readonly Vec2[]): [Vec2, Vec2, Vec2][] =>
+  corners.slice(2).map((corner, index) => [corners[0], corners[index + 1], corner])
+
 /** Text lifted off a dimension line that runs `along` through `middle`. */
-function placeText(middle: Vec2, along: Vec2, size: number, rotation = 0): { textAt: Vec2; textAngle: number } {
+function placeText(middle: Vec2, along: Vec2, style: { fontSize: number; textGap?: number }, rotation = 0): { textAt: Vec2; textAngle: number } {
   let textAngle = (Math.atan2(along.y, along.x) * 180) / Math.PI
   if (textAngle >= 90) textAngle -= 180
   if (textAngle < -90) textAngle += 180
@@ -90,7 +116,7 @@ function placeText(middle: Vec2, along: Vec2, size: number, rotation = 0): { tex
   const seen = ((((textAngle + rotation + 90) % 360) + 360) % 360) - 90
   if (seen >= 90) textAngle = textAngle > 0 ? textAngle - 180 : textAngle + 180
   const radians = (textAngle * Math.PI) / 180
-  const lift = size * 0.3
+  const lift = style.textGap ?? style.fontSize * 0.3
   return { textAt: { x: middle.x + Math.sin(radians) * lift, y: middle.y - Math.cos(radians) * lift }, textAngle }
 }
 
@@ -104,8 +130,8 @@ function getRadiusGeometry(element: DimensionShape): DimensionGeometry {
     line: [center, to],
     arc: null,
     extensions: [],
-    arrows: value > 0 ? [arrowhead(to, { x: -along.x, y: -along.y }, style.fontSize)] : [],
-    ...placeText({ x: (center.x + to.x) / 2, y: (center.y + to.y) / 2 }, along, style.fontSize, element.rotation),
+    arrows: value > 0 ? heads(to, { x: -along.x, y: -along.y }, style) : [],
+    ...placeText({ x: (center.x + to.x) / 2, y: (center.y + to.y) / 2 }, along, style, element.rotation),
   }
 }
 
@@ -128,8 +154,9 @@ function getAngularGeometry(element: DimensionShape): DimensionGeometry {
   // Extension lines only where the arc lies beyond the point given.
   const extensions = ([[from, first], [to, second]] as const).flatMap(([point, angle]) => {
     const reach = Math.hypot(point.x - vertex.x, point.y - vertex.y)
-    return radius > reach + size * 0.15
-      ? [[at(angle, reach + size * 0.15), at(angle, radius + size * 0.25)] as const]
+    const gap = style.extensionOffset ?? size * 0.15
+    return radius > reach + gap
+      ? [[at(angle, reach + gap), at(angle, radius + (style.extensionBeyond ?? size * 0.25))] as const]
       : []
   })
   const turn = Math.sign(sweep)
@@ -143,9 +170,9 @@ function getAngularGeometry(element: DimensionShape): DimensionGeometry {
     arc,
     extensions,
     arrows: arc
-      ? [arrowhead(at(first, radius), tangent(first, turn), size), arrowhead(at(second, radius), tangent(second, -turn), size)]
+      ? [...heads(at(first, radius), tangent(first, turn), style), ...heads(at(second, radius), tangent(second, -turn), style)]
       : [],
-    ...placeText(at(middle, radius), tangent(middle, 1), size, element.rotation),
+    ...placeText(at(middle, radius), tangent(middle, 1), style, element.rotation),
   }
 }
 

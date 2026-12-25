@@ -1,7 +1,7 @@
 import type { LeaderElement } from '../model/EditorElement'
 import { estimateTextWidth } from '../elements/TextLayout'
 import { boxFromPoints, type Box2 } from './Box2'
-import { arrowhead } from './Dimension'
+import { heads } from './Dimension'
 import type { Vec2 } from './Vec2'
 
 /** From one baseline to the next, the height of a capital and the gap beside the landing, as shares of the font size. */
@@ -62,7 +62,7 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
 
   return {
     path: lines.length > 0 ? [...points, end] : points,
-    arrow: element.arrow === 'none' ? null : leaderArrow(points, size),
+    arrow: element.arrow === 'none' ? null : leaderArrow(points, style),
     lines,
     textAt,
     textAngle,
@@ -72,10 +72,10 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
   }
 }
 
-function leaderArrow(points: readonly Vec2[], size: number): Vec2[] | null {
+function leaderArrow(points: readonly Vec2[], style: LeaderShape['style']): Vec2[] | null {
   const [tip, next] = points
   const length = next ? Math.hypot(next.x - tip.x, next.y - tip.y) : 0
-  return length > 0 ? arrowhead(tip, { x: (next.x - tip.x) / length, y: (next.y - tip.y) / length }, size) : null
+  return length > 0 ? (heads(tip, { x: (next.x - tip.x) / length, y: (next.y - tip.y) / length }, style)[0] ?? null) : null
 }
 
 /** The box round all a leader draws, in its local coordinates. */
