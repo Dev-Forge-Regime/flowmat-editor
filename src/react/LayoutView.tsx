@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { EditorDocument } from '../model/EditorDocument'
 import { addLayout, LAYOUT_LIMITS, sameName, LAYOUT_PAPERS, paperSizeOf, removeLayout, type Layout } from '../model/Layout'
 import { LayoutSheet, type ViewportLabel } from './LayoutSheet'
@@ -8,7 +8,7 @@ import { useToolbarKeys } from './useToolbarKeys'
 export type LayoutLabel =
   | ViewportLabel
   | 'layout-model' | 'layout-tabs' | 'layout-new' | 'layout-default' | 'layout-name' | 'layout-delete' | 'layout-preview'
-  | 'layout-custom' | 'layout-taken' | 'paper' | 'landscape' | 'undo' | 'redo'
+  | 'layout-custom' | 'layout-taken' | 'layout-draw' | 'layout-draw-done' | 'paper' | 'landscape' | 'undo' | 'redo'
 
 /** The tabs under the drawing: the model and each layout, and a button for a new one. */
 export function LayoutTabs({ document, current, onCurrent, labels, readOnly, onChange }: {
@@ -91,7 +91,7 @@ function NameField({ name, others, label, takenText, onName }: {
 }
 
 /** A layout as it will be printed, with what can be said about its sheet. */
-export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRedo, onUndo, onRedo, onChange }: {
+export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRedo, onUndo, onRedo, onChange, drawing }: {
   document: EditorDocument
   layout: Layout
   labels: Record<LayoutLabel, string>
@@ -101,10 +101,24 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
   onUndo: () => void
   onRedo: () => void
   onChange: (next: EditorDocument) => void
+  /** The editor on this layout's paper. */
+  drawing: () => ReactNode
 }) {
   const size = paperSizeOf(layout)
+  /** The id of the layout being drawn on; another layout is looked at first. */
+  const [drawingOn, setDrawingOn] = useState<string | null>(null)
   const change = (changes: Partial<Layout>) =>
     onChange({ ...document, layouts: document.layouts!.map((entry) => (entry.id === layout.id ? { ...entry, ...changes } : entry)) })
+  if (!readOnly && drawingOn === layout.id) {
+    return (
+      <div className="flowmat-drafting-paper">
+        <div className="flowmat-drafting-paper-fields">
+          <button type="button" onClick={() => setDrawingOn(null)}>{labels['layout-draw-done']}</button>
+        </div>
+        {drawing()}
+      </div>
+    )
+  }
   return (
     <div className="flowmat-drafting-paper">
       {!readOnly && (
@@ -138,6 +152,7 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
               <input type="checkbox" checked={layout.landscape} onChange={(event) => change(onPaper(document, layout, { landscape: event.target.checked }))} /> {labels.landscape}
             </label>
           )}
+          <button type="button" onClick={() => setDrawingOn(layout.id)}>{labels['layout-draw']}</button>
           <button type="button" onClick={() => onChange(removeLayout(document, layout.id))}>{labels['layout-delete']}</button>
         </div>
       )}

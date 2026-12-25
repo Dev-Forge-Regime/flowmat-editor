@@ -3,6 +3,9 @@ import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
 import { LayoutPaper, LayoutTabs } from './LayoutView'
+import { paperSizeOf } from '../model/Layout'
+import { paperDocument, paperHistory, paperView, type PaperSpace } from './paperSpace'
+import { toSvgLayout } from '../renderer/svg/SvgLayout'
 import { DimensionStylePanel } from './DimensionStylePanel'
 import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
@@ -327,6 +330,8 @@ const DEFAULT_LABELS = {
   'layout-lock': 'Lock the view',
   'layout-hidden': 'Hidden in this viewport:',
   'layout-show-all': 'Show all',
+  'layout-draw': 'Draw on the paper',
+  'layout-draw-done': 'Back to the sheet',
   'layout-no-units': 'The drawing has no unit, so this is not a true scale. Set the unit first.',
   'group-clipboard': 'Clipboard',
   'group-inspect': 'Check and clean',
@@ -558,6 +563,7 @@ const STYLE = `
 /* On a layout everything of the model is out of sight. */
 .flowmat-drafting.flowmat-drafting--paper > :not(style, .flowmat-drafting-paper, .flowmat-drafting-sheets) { display: none; }
 .flowmat-drafting-paper, .flowmat-drafting-sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
+.flowmat-drafting-paper > .flowmat-drafting { flex: 1; min-height: 0; height: auto; }
 .flowmat-drafting-paper-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .flowmat-drafting-paper-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: rgba(127, 127, 127, 0.15); padding: 8px; position: relative; }
 .flowmat-drafting-paper-stack { position: relative; width: 100%; height: 100%; }
@@ -683,9 +689,11 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, layouts: withLayouts = false, children }: DraftingEditorProps) {
+export function DraftingEditor({ paperSpace, document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, layouts: withLayouts = false, children }: DraftingEditorProps & { /** @internal Set where the editor draws on a layout's paper. */ paperSpace?: PaperSpace }) {
   const text = { ...DEFAULT_LABELS, ...labels }
-  const history = useDocumentHistory(given, onChange, readOnly)
+  const own = useDocumentHistory(given, onChange, readOnly)
+  const history = paperSpace?.history ?? own
+  if (paperSpace) ({ width, height } = paperSpace)
   useImperativeHandle(historyRef, () => ({ commit: history.commit, merge: history.merge, undo: history.undo, redo: history.redo }))
   // A large drawing takes longer to draw than a frame lasts.
   const view = useViewport(given.camera, width, height, { defer: given.elements.length > 1000 })
@@ -732,7 +740,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [radius, setRadius] = useState('10')
   const [sides, setSides] = useState('6')
   const [array, setArray] = useState({ rows: '2', columns: '3', 'row-spacing': '50', 'column-spacing': '50', count: '6' })
-  const [textSize, setTextSize] = useState('14')
+  // Millimetres on paper.
+  const [textSize, setTextSize] = useState(paperSpace ? '3.5' : '14')
   const [showLayers, setShowLayers] = useState(false)
   const [showFind, setShowFind] = useState(false)
   const [tab, setTab] = useState<Tab>(readOnly ? 'view' : 'draw')
@@ -1519,6 +1528,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (name === 'layers') setShowLayers(!showLayers)
     else if (name === 'find') setShowFind(!showFind)
     else if (name === 'qselect') setShowQuick(!showQuick)
+    else if (paperSpace && (name === 'print' || name === 'purge')) return
     else if (name === 'osnap') setShowSnap(!showSnap)
     else if (name === 'dimstyle') setShowStyles(!showStyles)
     else if (name === 'overkill') setShowOverkill(!showOverkill)
@@ -2059,7 +2069,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           {children}
         </div>
         <div role="tablist" aria-label={text.tabs} className="flowmat-drafting-tabs">
-          {TABS.filter((name) => !readOnly || name === 'view' || name === 'inspect' || name === 'file').map((name) => (
+          {TABS.filter((name) => (!readOnly || name === 'view' || name === 'inspect' || name === 'file') && !(paperSpace && name === 'file')).map((name) => (
             <button key={name} type="button" role="tab" aria-selected={tab === name} aria-controls={`${tabsId}-${name}`} data-group={name} onClick={() => setTab(name)}>
               {text[`group-${name}`]}
             </button>
@@ -2149,7 +2159,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
             {!readOnly && (
               <>
                 <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
-                <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>
+                {!paperSpace && <button type="button" aria-pressed={showPurge} onClick={() => setShowPurge(!showPurge)}>{text.purge}</button>}
               </>
             )}
           </div>
@@ -2480,6 +2490,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         </div>
         <div className="flowmat-drafting-canvas" ref={view.ref} {...view.gestures} onAuxClick={(event) => event.detail === 2 && zoomExtents()}>
           <SvgEditorSurface
+            underlay={paperSpace?.underlay}
             document={drawn}
             width={width}
             height={height}
@@ -2753,6 +2764,40 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onRedo={history.redo}
           onChange={(next) => {
             if (!readOnly && next !== document) commit(next)
+          }}
+          drawing={() => {
+            const view = paperView(paper)
+            const size = paperSizeOf(paper)
+            // What the windows show, without what is on the paper itself: that is drawn by the editor.
+            const under = toSvgLayout({ ...document, layouts: [{ ...paper, elements: [] }] }, paper.id)!
+            return (
+              <DraftingEditor
+                key={paper.id}
+                document={paperDocument(document, paper.id)}
+                onChange={() => {}}
+                paperSpace={{
+                  history: paperHistory(history, paper.id),
+                  width: view.width,
+                  height: view.height,
+                  underlay: (
+                    <g className="flowmat-drafting-underlay" pointerEvents="none">
+                      <rect width={size.width} height={size.height} fill="#ffffff" stroke="#64748b" vectorEffect="non-scaling-stroke" />
+                      <image href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(under.svg)}`} width={size.width} height={size.height} />
+                    </g>
+                  ),
+                }}
+                labels={labels}
+                prompt={prompt}
+                layerLabels={layerLabels}
+                blockLabels={blockLabels}
+                symbolNames={symbolNames}
+                theme={theme}
+                commandLine={commandLine}
+                grid={givenGrid}
+                onGridChange={onGridChange}
+                nextId={hostId}
+              />
+            )
           }}
         />
       )}
