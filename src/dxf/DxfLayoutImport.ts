@@ -1,6 +1,6 @@
 import { scaleElementsAbout } from '../edit/Transforms'
 import { translateElement } from '../geometry/Transform'
-import { formatDimensionValue, getDimensionGeometry } from '../geometry/Dimension'
+import { getDimensionGeometry } from '../geometry/Dimension'
 import type { EditorElement } from '../model/EditorElement'
 import { LAYOUT_LIMITS, LAYOUT_PAPERS, type Layout, type Viewport } from '../model/Layout'
 
@@ -140,7 +140,7 @@ function onSheet(elements: EditorElement[], sheet: DxfSheet<DxfRecord>): EditorE
       // A dimension keeps the number it showed, which was in the paper's units.
       const text =
         element.type === 'dimension' && element.text === undefined && element.kind !== 'angular' && was.type === 'dimension'
-          ? { text: formatDimensionValue(getDimensionGeometry(was).value, was.precision) }
+          ? { text: getDimensionGeometry(was).text }
           : null
       return { ...element, ...text, style }
     })

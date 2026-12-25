@@ -1,3 +1,4 @@
+import { inWording } from '../model/DimensionStyles'
 import { dividePlaces, lengthenElement, lengthenProblem, measuredPath, measurePlaces, shareAlong, type Lengthening, type PlacingProblem } from '../edit/Divide'
 import { placeAlong, type PlacingOptions } from '../model/PathPlacing'
 import { chamferLines, filletCorners, filletLines } from '../edit/Fillet'
@@ -467,7 +468,10 @@ function pick(state: ModifyState, document: EditorDocument, point: Vec2, toleran
     if (!picked) return { state: { ...state, picked: { id: target.id, point } }, document }
     const source = byId(picked.id)
     if (!source) return { state: finished(state), document }
-    const made = matchProperties(source, target)
+    let made = matchProperties(source, target)
+    // A leader has no wording of its own to hand on: the style it brings says it.
+    const brought = source.type === 'leader' ? document.dimensionStyles?.find((style) => style.id === source.styleId) : undefined
+    if (brought && made.type === 'dimension') made = inWording(made, brought)
     return made === target
       ? unchanged
       : { state, document: { ...document, elements: document.elements.map((element) => (element === target ? made : element)) } }

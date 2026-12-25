@@ -41,9 +41,11 @@ function saysOtherNumbers(doc: EditorDocument): boolean {
       .filter((style) => ['factor', 'prefix', 'suffix'].some((key) => (style as unknown as Record<string, unknown>)[key] !== undefined))
       .map((style) => style.id),
   )
-  if (styles.size === 0) return false
   return [...doc.elements, ...(doc.blocks?.flatMap((block) => block.elements) ?? [])].some(
-    (element) => (element.type === 'dimension' || element.type === 'leader') && styles.has(element.styleId ?? ''),
+    (element) =>
+      // A dimension keeps what its style wrote when the style is taken out.
+      (element.type === 'dimension' && ['factor', 'prefix', 'suffix'].some((key) => (element.style as unknown as Record<string, unknown>)?.[key] !== undefined)) ||
+      ((element.type === 'dimension' || element.type === 'leader') && styles.has(element.styleId ?? '')),
   )
 }
 

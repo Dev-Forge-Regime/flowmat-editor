@@ -16,6 +16,11 @@ export interface DimensionStyleDefinition {
   textGap?: number
   baselineSpacing?: number
   precision?: number
+  /** Multiplies a measured length before it is written (DIMLFAC). Angles and leaders' notes are left as they are. */
+  factor?: number
+  /** Written before and after a measured length (DIMPOST). */
+  prefix?: string
+  suffix?: string
   color?: string
   textColor?: string
 }
@@ -26,6 +31,9 @@ export const isAnnotation = (element: EditorElement): element is Annotation =>
   element.type === 'dimension' || element.type === 'leader'
 
 const LENGTHS = ['arrowSize', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing'] as const
+
+/** What a style says about the number itself: only a dimension takes these. */
+export const DIMENSION_WORDING = ['factor', 'prefix', 'suffix'] as const
 
 type Scaled = Pick<EditorDocument, 'drawingScale' | 'units'>
 
@@ -38,6 +46,7 @@ function values(document: Scaled, definition: DimensionStyleDefinition): Map<str
     const length = definition[key]
     made.set(key, length === undefined ? undefined : fromPaper(scaled, length))
   }
+  for (const key of DIMENSION_WORDING) made.set(key, definition[key])
   if (definition.color !== undefined) made.set('stroke', definition.color)
   if (definition.textColor !== undefined) made.set('color', definition.textColor)
   return made
@@ -57,6 +66,14 @@ function withValues(element: Annotation, changes: Iterable<readonly [string, unk
   return { ...element, style: style as unknown as DimensionStyle }
 }
 
+/** The values of a style that this kind of element takes. */
+const fitting = (element: Annotation, made: Map<string, unknown>) =>
+  element.type === 'dimension' ? made : new Map([...made].filter(([key]) => !(DIMENSION_WORDING as readonly string[]).includes(key)))
+
+/** A dimension writing its number as the style says. */
+export const inWording = (element: DimensionElement, definition: DimensionStyleDefinition): DimensionElement =>
+  withValues(element, DIMENSION_WORDING.map((key) => [key, definition[key]] as const)) as DimensionElement
+
 /** Every length a dimension or leader has written on it. */
 const WRITTEN = ['fontSize', ...LENGTHS] as const
 
@@ -75,11 +92,11 @@ export function keepPaperSize(element: Annotation, from: Scaled, to: Scaled): An
 }
 
 /** What makes a style, its own id and name aside. */
-export const DIMENSION_STYLE_LOOK = ['textHeight', ...LENGTHS, 'arrow', 'precision', 'color', 'textColor'] as const
+export const DIMENSION_STYLE_LOOK = ['textHeight', ...LENGTHS, 'arrow', 'precision', ...DIMENSION_WORDING, 'color', 'textColor'] as const
 
 /** The element drawn in a style, naming it. */
 export function inDimensionStyle(document: Scaled, element: Annotation, definition: DimensionStyleDefinition): Annotation {
-  const next = withValues(element, values(document, definition))
+  const next = withValues(element, fitting(element, values(document, definition)))
   return {
     ...next,
     styleId: definition.id,
@@ -134,7 +151,7 @@ export function saveDimensionStyle(
   const elements = document.elements.map((element) => {
     if (!isAnnotation(element) || element.styleId !== definition.id || !open.has(element.id)) return element
     const changes: [string, unknown][] = []
-    for (const key of new Set([...before.keys(), ...after.keys()])) {
+    for (const key of fitting(element, new Map([...before, ...after])).keys()) {
       const value = written(element.style, key)
       // A colour a style only now speaks of is taken over; one it no longer speaks of stays.
       if (!after.has(key) || (before.has(key) && !same(value, before.get(key))) || same(value, after.get(key))) continue

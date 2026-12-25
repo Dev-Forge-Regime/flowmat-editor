@@ -144,6 +144,10 @@ function xdataPieces(value: string): string[] | null {
 /** MTEXT reads braces and backslashes as formatting. */
 const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${char}`)
 
+/** DIMPOST: `<>` marks where the value goes. Empty where there is nothing to add. */
+const dimensionPost = ({ prefix, suffix }: { prefix?: string; suffix?: string }) =>
+  prefix || suffix ? `${prefix ?? ''}<>${suffix ?? ''}` : ''
+
 /**
  * The document as an AutoCAD 2007 drawing (AC1021), UTF-8: layers, blocks and their attributes, hatching and fills, line weights,
  * true colours and dimensions that stay dimensions.
@@ -182,6 +186,13 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       if (value !== undefined || element.styleId !== undefined) out.pair(1070, code).pair(1040, value ?? usual)
     }
     // Said where the element has a dot or nothing, or a usual arrow where its style has one of those.
+    const named = document.dimensionStyles?.find((entry) => entry.id === element.styleId)
+    if (element.type === 'dimension' && element.kind !== 'angular') {
+      // Said where the style says otherwise too, or a reader would take the style's.
+      if (element.style.factor !== undefined || named?.factor !== undefined) out.pair(1070, 144).pair(1040, element.style.factor ?? 1)
+      const post = dimensionPost(element.style)
+      if (post || (named && dimensionPost(named))) out.pair(1070, 3).pair(1000, text(post))
+    }
     const own = headHandle(style.arrow)
     const inStyle = headHandle(document.dimensionStyles?.find((entry) => entry.id === element.styleId)?.arrow)
     if (own !== '0' || inStyle !== '0') out.pair(1070, element.type === 'leader' ? 341 : 342).pair(1005, own)
@@ -851,7 +862,8 @@ function writeTables(
           .pair(70, 0).pair(40, document.drawingScale ?? 1).pair(41, arrow)
           .pair(42, length(style.extensionOffset, size * 0.15)).pair(43, length(style.baselineSpacing, 1.5 * height))
           .pair(44, length(style.extensionBeyond, size * 0.25)).pair(140, height).pair(142, style.arrow === 'tick' ? arrow : 0)
-          .pair(144, 1).pair(147, length(style.textGap, size * 0.3)).pair(78, 8)
+          .pair(144, style.factor ?? 1).pair(147, length(style.textGap, size * 0.3)).pair(78, 8)
+        if (dimensionPost(style)) out.pair(3, text(dimensionPost(style)))
         if (style.precision !== undefined) out.pair(271, style.precision)
         if (style.color !== undefined) out.pair(176, colorIndex(style.color))
         if (style.textColor !== undefined) out.pair(178, colorIndex(style.textColor))

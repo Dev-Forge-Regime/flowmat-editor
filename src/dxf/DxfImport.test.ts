@@ -326,7 +326,10 @@ describe('a dimension with settings of its own', () => {
   it('takes them over its style', () => {
     const { document, approximated } = dimension(own, '\\A1;10,0')
     const [element] = document.elements
-    expect(element).toMatchObject({ type: 'dimension', text: '10', precision: 1 })
+    // The length factor is kept, so that the number follows the dimension when it is changed.
+    expect(element).toMatchObject({ type: 'dimension', precision: 1, style: { factor: 0.1 } })
+    expect(element.type === 'dimension' && element.text).toBeUndefined()
+    expect(element.type === 'dimension' && getDimensionGeometry(element).text).toBe('10')
     expect(element.type === 'dimension' && element.style.fontSize).toBeCloseTo(15 / 0.72, 6)
     expect(approximated).toEqual({})
   })
