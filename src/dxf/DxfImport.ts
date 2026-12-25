@@ -745,7 +745,6 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
       }),
   )
   if (asLayouts) for (let extra = LAYOUT_LIMITS.layouts; extra < sheets.length; extra += 1) skip('LAYOUT (too many)')
-  // A sheet with nothing that could be read is no layout, and does not make the drawing a newer version.
   const layouts = asLayouts
     ? sheets
         .slice(0, LAYOUT_LIMITS.layouts)
@@ -758,7 +757,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
             approximate,
           }),
         )
-        .filter((layout) => layout.viewports.length > 0 || layout.elements.length > 0)
+        .filter((layout) => layout !== null)
     : []
   const document: EditorDocument = {
     ...createEmptyEditorDocument({ nextElementSeq: sequence + 1 }),

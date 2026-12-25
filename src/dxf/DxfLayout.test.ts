@@ -128,6 +128,34 @@ describe('reading layouts back', () => {
     expect(fromDxf(empty, { layouts: true }).document.layouts).toBeUndefined()
   })
 
+  /** Our file with the pairs of every viewport put through `change`; null drops a pair. */
+  const viewportsWith = (change: (code: string, value: string) => string | null) => {
+    const lines = dxf.split(/\r?\n/)
+    const out: string[] = []
+    let inside = false
+    for (let index = 0; index + 1 < lines.length; index += 2) {
+      const [code, value] = [lines[index].trim(), lines[index + 1].trim()]
+      if (code === '0') inside = value === 'VIEWPORT'
+      const next = inside && code !== '0' ? change(code, value) : lines[index + 1]
+      if (next !== null) out.push(lines[index], next)
+    }
+    return fromDxf(out.join('\n'), { layouts: true })
+  }
+  const counts = (result: ReturnType<typeof fromDxf>) => result.document.layouts!.map((layout) => layout.viewports.length)
+
+  // As AutoCAD writes a layout it has not opened: numbers and statuses all 0.
+  it('reads the windows of a layout whose viewports all say number and status 0', () => {
+    const result = viewportsWith((code, value) => (code === '68' || code === '69' ? '0' : value))
+    // The third sheet has no window of its own.
+    expect(counts(result)).toEqual([2, 1, 0])
+    expect(result.skipped).toEqual({})
+  })
+
+  it('asks the status only where a viewport has no flags', () => {
+    const bare = viewportsWith((code, value) => (code === '90' ? null : code === '68' ? '0' : value))
+    expect(bare.skipped['VIEWPORT (off)']).toBe(3)
+  })
+
   it('is only done where asked', () => {
     const { document, skipped } = fromDxf(dxf)
     expect(document.layouts).toBeUndefined()
@@ -145,7 +173,7 @@ describe('reading layouts back', () => {
       lines[index + 1] = value
       return fromDxf(lines.join('\n'), { layouts: true })
     }
-    for (const [code, value, what] of [['51', '30', 'rotated'], ['90', '65536', 'clipped'], ['90', '131072', 'off'], ['68', '0', 'off'], ['16', '1', '3D view']]) {
+    for (const [code, value, what] of [['51', '30', 'rotated'], ['90', '65536', 'clipped'], ['90', '131072', 'off'], ['16', '1', '3D view']]) {
       const result = changed(code, value)
       expect(result.skipped[`VIEWPORT (${what})`]).toBe(1)
       // Three are asked for in all.
@@ -204,12 +232,46 @@ describe('page setups of another library’s file', () => {
   })
 
   it('turns the margins with the paper', () => {
-    // Turned a quarter: the sheet lies 420 by 297, its left is the paper's bottom margin and its bottom the right one.
     expect([sheetOf('Turned').paper, sheetOf('Turned').landscape]).toEqual(['A3', true])
-    expect(window_('Turned')).toEqual([30, 297 - 15 - 40 - 30, 80, 60, 10])
+    // Turned a quarter counter-clockwise, the layout's left is the paper's top margin (10) and its bottom the left (25).
+    expect(window_('Turned')).toEqual([20, 297 - 25 - 40 - 30, 80, 60, 10])
   })
 
   it('reads frozen layers under the old code too', () => {
     expect(sheetOf('Old').viewports[0].hiddenLayerIds).toEqual([document.layers!.find((layer) => layer.name === 'PIPES')!.id])
+  })
+})
+
+// Values as AutoCAD writes them for a turned Letter sheet measured in inches, put together by hand: margins a little
+// apart at each side and limits that are the sheet as it lies.
+describe('a turned sheet as AutoCAD writes it', () => {
+  const pairs = (...values: (string | number)[]) => values.map(String)
+  const file = (limits: boolean) => [
+    pairs(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'BLOCK_RECORD', 0, 'BLOCK_RECORD', 5, '1F', 2, '*Paper_Space', 0, 'ENDTAB', 0, 'ENDSEC'),
+    pairs(0, 'SECTION', 2, 'ENTITIES'),
+    pairs(0, 'LINE', 67, 1, 10, 0, 20, 0, 11, 1, 21, 0),
+    pairs(0, 'VIEWPORT', 67, 1, 10, 5, 20, 4, 40, 9, 41, 7, 68, 0, 69, 0, 90, 32800),
+    pairs(0, 'VIEWPORT', 67, 1, 10, 5.25, 20, 4, 40, 2, 41, 2, 45, 100, 68, 0, 69, 0, 90, 32864),
+    pairs(0, 'ENDSEC', 0, 'SECTION', 2, 'OBJECTS', 0, 'LAYOUT'),
+    pairs(100, 'AcDbPlotSettings', 40, 6.35, 41, 6.35, 42, 6.350006, 43, 6.350006, 44, 215.9, 45, 279.4, 72, 0, 73, 1),
+    pairs(100, 'AcDbLayout', 1, 'Turned'),
+    limits ? pairs(10, -0.25000024, 20, -0.25, 11, 10.74999976, 21, 8.25) : [],
+    pairs(71, 1, 330, '1F', 0, 'ENDSEC', 0, 'EOF'),
+  ].flat().join('\n')
+
+  it('stands by its limits, and by the turned margins without them', () => {
+    for (const limits of [true, false]) {
+      const [layout] = fromDxf(file(limits), { layouts: true }).document.layouts!
+      const [view] = layout.viewports
+      expect(layout.viewports).toHaveLength(1)
+      expect([layout.paper, layout.landscape]).toEqual([{ width: 279.4, height: 215.9 }, true])
+      // 5.25 inches from 0,0, which stands a quarter inch in: the middle of the sheet.
+      expect([view.x + view.width / 2, view.y + view.height / 2].map((value) => Number(value.toFixed(2)))).toEqual([139.7, 107.95])
+    }
+  })
+
+  it('counts an inch sheet only where it is kept', () => {
+    const empty = file(true).replace(/0\nLINE[\s\S]*?(?=\n0\nENDSEC)/, '0\nVIEWPORT\n67\n1\n69\n1')
+    expect(fromDxf(empty, { layouts: true }).approximated).toEqual({})
   })
 })

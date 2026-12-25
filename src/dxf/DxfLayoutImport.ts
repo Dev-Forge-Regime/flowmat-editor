@@ -35,13 +35,19 @@ const number = (record: DxfRecord, code: number, fallback: number) => {
   return first(record, code) !== undefined && Number.isFinite(value) ? value : fallback
 }
 
-/** The first viewport of a paper space shows the paper itself. */
-const isPaperItself = (viewport: DxfRecord) => number(viewport, 69, 0) === 1
+/**
+ * The viewport of a paper space that shows the paper itself: the one numbered 1, else the first. AutoCAD writes a layout
+ * it has not opened since with every viewport's number (69) and status (68) at 0.
+ */
+function paperItself<Entity extends DxfRecord>(entities: readonly Entity[]): Entity | undefined {
+  const viewports = entities.filter((entity) => entity.type === 'VIEWPORT')
+  return viewports.find((viewport) => number(viewport, 69, 0) === 1) ?? viewports[0]
+}
 
 /**
- * Where the paper space's 0,0 stands from the lower left of the sheet as it lies, in millimetres: inside the margins,
- * moved by the plot origin (46, 47). On a turned plot the layout's left and lower edges are other sides of the paper;
- * there the layout's own limits (10, 20 to 11, 21) are taken where they are the size of the sheet.
+ * Where the paper space's 0,0 stands from the lower left of the sheet as it lies, in millimetres. The layout's limits
+ * (10, 20 to 11, 21) say it where they are the size of the sheet; else it is inside the margins, turned with the plot,
+ * moved by the plot origin (46, 47).
  */
 function cornerOf(
   plot: DxfRecord,
@@ -49,15 +55,13 @@ function cornerOf(
   rotation: number,
   sheet: { width: number; height: number; unit: number },
 ): { x: number; y: number } {
-  if (rotation === 1 || rotation === 3) {
-    const [left, bottom] = [number(own, 10, 0) * sheet.unit, number(own, 20, 0) * sheet.unit]
-    const fits = (from: number, to: number, size: number) => Math.abs(to - from - size) < 1
-    if (fits(left, number(own, 11, 0) * sheet.unit, sheet.width) && fits(bottom, number(own, 21, 0) * sheet.unit, sheet.height)) {
-      return { x: -left + 0, y: -bottom + 0 }
-    }
+  const [left, bottom] = [number(own, 10, 0) * sheet.unit, number(own, 20, 0) * sheet.unit]
+  const fits = (from: number, to: number, size: number) => Math.abs(to - from - size) < 1
+  if (fits(left, number(own, 11, 0) * sheet.unit, sheet.width) && fits(bottom, number(own, 21, 0) * sheet.unit, sheet.height)) {
+    return { x: -left + 0, y: -bottom + 0 }
   }
   // The margins are the paper's: left 40, bottom 41, right 42, top 43. 73 turns the plot a quarter at a time.
-  const [x, y] = ([[40, 41], [41, 42], [42, 43], [43, 40]] as const)[rotation] ?? [40, 41]
+  const [x, y] = ([[40, 41], [43, 40], [42, 43], [41, 42]] as const)[rotation] ?? [40, 41]
   return { x: number(plot, x, 0) + number(plot, 46, 0), y: number(plot, y, 0) + number(plot, 47, 0) }
 }
 
@@ -83,7 +87,8 @@ export function readSheets<Entity extends DxfRecord>(
       const name = (first(own, 1) ?? '').trim()
       if (!block || /^\*model_space$/i.test(block) || !name) return []
       const all = entitiesOf(block.toUpperCase())
-      const viewports = all.filter((entity) => entity.type === 'VIEWPORT' && !isPaperItself(entity))
+      const paper = paperItself(all)
+      const viewports = all.filter((entity) => entity.type === 'VIEWPORT' && entity !== paper)
       const entities = all.filter((entity) => entity.type !== 'VIEWPORT')
       // An untouched tab is in every file.
       if (entities.length === 0 && viewports.length === 0 && /^(layout|배치)\s*\d+$/i.test(name)) return []
@@ -155,12 +160,14 @@ export interface SheetContext<Entity extends DxfRecord> {
   skip: (what: string) => void
 }
 
-/** The layout a sheet becomes. A viewport that cannot be shown as it is, is left out and named. */
-export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: string, context: SheetContext<Entity>): Layout {
+/** The layout a sheet becomes, or null for one left empty. A viewport that cannot be shown as it is, is left out and named. */
+export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: string, context: SheetContext<Entity>): Layout | null {
   const viewports = sheet.viewports.flatMap((record): Viewport[] => {
     const flags = number(record, 90, 0)
+    // The status (68) is only asked where there are no flags: it is 0 too in a layout that has not been opened.
+    const off = first(record, 90) === undefined ? number(record, 68, 1) === 0 : (flags & 0x20000) !== 0
     const why =
-      (flags & 0x20000) !== 0 || number(record, 68, 1) === 0 ? 'off'
+      off ? 'off'
         : Math.abs(number(record, 51, 0)) > 1e-9 ? 'rotated'
           : (flags & 0x10000) !== 0 || Number.parseInt(first(record, 340) ?? '0', 16) > 0 ? 'clipped'
             : Math.hypot(number(record, 16, 0), number(record, 26, 0)) > 1e-9 || number(record, 36, 1) < 0 ? '3D view'
@@ -189,6 +196,9 @@ export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: 
     }]
   })
   for (let extra = LAYOUT_LIMITS.viewports; extra < viewports.length; extra += 1) context.skip('VIEWPORT (too many)')
+  const elements = onSheet(context.convert(sheet.entities), sheet)
+  // A sheet with nothing that could be read is no layout, and does not make the drawing a newer version.
+  if (viewports.length === 0 && elements.length === 0) return null
   // Kept as millimetres, and said so.
   if (sheet.inch) context.approximate('LAYOUT (inch paper)')
   if (sheet.scaled) context.approximate('LAYOUT (plot scale)')
@@ -198,6 +208,6 @@ export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: 
     name: sheet.name,
     ...paperOf(sheet.width, sheet.height),
     viewports: viewports.slice(0, LAYOUT_LIMITS.viewports).map((viewport, index) => ({ ...viewport, id: `viewport-${index + 1}` })),
-    elements: onSheet(context.convert(sheet.entities), sheet),
+    elements,
   }
 }
