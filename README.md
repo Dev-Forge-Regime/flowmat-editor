@@ -82,6 +82,11 @@ objects first, then follows ortho or polar tracking, then the grid; `resolveDraw
 tangent of a quarter of the arc's angle, positive counterclockwise on screen) curves the segment after it.
 `createArcElement({ id, start, through, end })` makes a single arc. Uneven resizing keeps arcs circular.
 
+`BEDIT` (`be`), or "Edit block" with one insert chosen, opens the block's definition in the editor with its base point
+at (0, 0), with its own undo. "Save and close" puts it in place as one step of the drawing's undo: every insert of it,
+on the layouts too and inside other blocks, keeps its base point where it was. "Cancel" leaves the drawing as it was. A
+block cannot be placed inside itself, directly or through others.
+
 ## Editing
 
 `rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;

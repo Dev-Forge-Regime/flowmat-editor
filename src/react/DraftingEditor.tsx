@@ -4,6 +4,7 @@ import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
 import { LayoutPaper, LayoutTabs } from './LayoutView'
 import { paperSizeOf } from '../model/Layout'
+import { openBlock, saveBlock } from '../model/BlockEdit'
 import { paperDocument, paperHistory, paperView, type PaperSpace } from './paperSpace'
 import { toSvgLayout } from '../renderer/svg/SvgLayout'
 import { DimensionStylePanel } from './DimensionStylePanel'
@@ -17,7 +18,7 @@ import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
 import { isCells, TableFields, type TableAction } from './TableFields'
-import { useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId, useLayoutEffect } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId, useLayoutEffect } from 'react'
 import { createLineElement } from '../elements/LineElement'
 import { normalizeBox, type Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
@@ -26,6 +27,7 @@ import { deleteElements, insertElement, type EditorDocument } from '../model/Edi
 import { cleanupEmptyEditorGroups, expandGroupSelection } from '../model/EditorGroupOperations'
 import { applyLayers, setLineStyle } from '../model/EditorLayer'
 import { fitCamera } from '../model/Camera'
+import { unionBoxes } from '../geometry/Box2'
 import type { LeaderElement, StrokeStyle } from '../model/EditorElement'
 import { createInsertElement, explodeInsert, getBlockById, setAttributeDefinitions, toBlockPoint, type AttributeDefinition, getDrawnElements, makeBlock, pickElement, setAttributes, type BlockDefinition } from '../model/Block'
 import { BUILT_IN_SYMBOLS, createSymbolBlock, symbolBlockId, type SymbolName } from '../model/Symbols'
@@ -87,6 +89,12 @@ const DEFAULT_LABELS = {
   line: 'Line',
   polyline: 'Polyline',
   arc: 'Arc',
+  'block-edit-title': 'Editing block: {name}',
+  'block-edit-save': 'Save and close',
+  'block-edit-cancel': 'Cancel',
+  'block-edit-changed': 'This block was changed by another in the meantime: saving puts yours in its place.',
+  'block-edit-empty': 'Not saved: a block needs something in it.',
+  'block-edit-choose': 'Choose one block first.',
   circle: 'Circle',
   polygon: 'Polygon',
   rectangle: 'Rectangle',
@@ -436,7 +444,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'bedit' | `block-edit-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -576,6 +584,9 @@ const STYLE = `
 .flowmat-drafting-sheets [aria-selected="true"] { text-shadow: 0 0 0.5px currentColor; border-top: 2px solid var(--flowmat-selection, #0f766e); }
 /* On a layout everything of the model is out of sight. */
 .flowmat-drafting.flowmat-drafting--paper > :not(style, .flowmat-drafting-paper, .flowmat-drafting-sheets) { display: none; }
+.flowmat-drafting.flowmat-drafting--block > :not(style, .flowmat-drafting-block-editor) { display: none; }
+.flowmat-drafting-block-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
+.flowmat-drafting-block-editor > .flowmat-drafting { flex: 1; min-height: 0; }
 .flowmat-drafting-paper, .flowmat-drafting-sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
 .flowmat-drafting-paper > .flowmat-drafting { flex: 1; min-height: 0; height: auto; }
 .flowmat-drafting-paper-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
@@ -758,7 +769,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   const [sides, setSides] = useState('6')
   const [array, setArray] = useState({ rows: '2', columns: '3', 'row-spacing': '50', 'column-spacing': '50', count: '6' })
   // Millimetres on paper.
-  const [textSize, setTextSize] = useState(paperSpace ? '3.5' : '14')
+  const [textSize, setTextSize] = useState(paperSpace?.textSize ?? '14')
   const [showLayers, setShowLayers] = useState(false)
   const [showFind, setShowFind] = useState(false)
   const [tab, setTab] = useState<Tab>(readOnly ? 'view' : 'draw')
@@ -1364,7 +1375,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function copied(event: ClipboardEvent, cut: boolean) {
-    if (paper || event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
+    if (paper || editing || event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
     const made = copy(cut)
     if (made === null) return
     event.preventDefault()
@@ -1375,7 +1386,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function pasted(event: ClipboardEvent) {
-    if (paper) return
+    if (paper || editing) return
     if (event.defaultPrevented || readOnly || !clipboardForDrawing(event)) return
     const found = event.clipboardData.getData('text/plain')
     // Other text pasted into the input line, such as a point, is the line's; cells of a spreadsheet are a table's.
@@ -1557,6 +1568,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     else if (paperSpace && (name === 'print' || name === 'purge')) return
     else if (name === 'osnap') setShowSnap(!showSnap)
     else if (name === 'dimstyle') setShowStyles(!showStyles)
+    else if (name === 'bedit') editBlock()
     else if (name === 'overkill') setShowOverkill(!showOverkill)
     else if (name === 'purge') setShowPurge(!showPurge)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
@@ -1914,6 +1926,42 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     shownSheet.current = paper?.id ?? null
   })
 
+  /** The block whose definition is open, as it was when opened. */
+  const [blockOpen, setBlockOpen] = useState<BlockDefinition | null>(null)
+  const editing = blockOpen ? (document.blocks?.find((block) => block.id === blockOpen.id) ?? null) : null
+  // Gone with what another did, the block's editor goes too: the keyboard stays with this one, if it had it.
+  const blockGone = blockOpen !== null && !editing
+  const heldInBlock = blockGone && Boolean(root.current?.contains(window.document.activeElement))
+  useLayoutEffect(() => {
+    if (!blockGone) return
+    setBlockOpen(null)
+    if (heldInBlock) root.current?.focus()
+  })
+  // Closed by its buttons, the keyboard goes back to the drawing once that is shown again.
+  const [closedBlock, setClosedBlock] = useState(0)
+  useLayoutEffect(() => {
+    if (closedBlock > 0) toInput()
+  }, [closedBlock])
+
+  /** BEDIT: opens the definition of the one block chosen. */
+  function editBlock() {
+    if (readOnly || paperSpace) return
+    const insert = selected.length === 1 ? document.elements.find((element) => element.id === selected[0]) : undefined
+    const block = insert?.type === 'insert' ? getBlockById(document.blocks, insert.blockId) : undefined
+    if (!block) {
+      setNotice(text['block-edit-choose'])
+      return
+    }
+    // The selection stays, for when the block is closed.
+    setNotice(null)
+    setBlockOpen(block)
+  }
+
+  function closeBlock() {
+    setBlockOpen(null)
+    setClosedBlock((count) => count + 1)
+  }
+
   /** To the model or a layout; what was under way on the one does not go on to the other. */
   function showSheet(id: string | null) {
     cancel()
@@ -1921,6 +1969,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function keyDown(event: KeyboardEvent) {
+    // The drawing is out of sight while a block is edited: its keys are not for it.
+    if (editing) return
     // On a layout the model is out of sight: only undo and redo reach the drawing.
     if (paper) {
       const letter = event.key.toLowerCase()
@@ -2083,7 +2133,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
-    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}${paper ? ' flowmat-drafting--paper' : ''}`} tabIndex={0}
+    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}${paper ? ' flowmat-drafting--paper' : ''}${editing ? ' flowmat-drafting--block' : ''}`} tabIndex={0}
       onKeyDown={keyDown}
       onCopy={(event) => copied(event, false)}
       onCut={(event) => copied(event, true)}
@@ -2731,6 +2781,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
               onRotation={(rotation) => setPlacing({ ...placing, rotation })}
               onMakeBlock={tool === 'select' ? makeSelectionBlock : undefined}
               insert={selectedInsert}
+              onEditBlock={paperSpace ? undefined : editBlock}
               onExplode={() => {
                 const apart = explodeInsert(history.current.current, selected[0])
                 if (!apart) return
@@ -2825,6 +2876,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
                 onChange={() => {}}
                 paperSpace={{
                   history: paperHistory(history, paper.id),
+                  textSize: '3.5',
                   width: view.width,
                   height: view.height,
                   underlay: (
@@ -2865,6 +2917,40 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           }}
         />
       )}
+      {editing && (
+        <BlockEditor
+          key={editing.id}
+          document={document}
+          opened={blockOpen!}
+          block={editing}
+          labels={text}
+          onClose={closeBlock}
+          onSave={(edited) => {
+            const saved = saveBlock(history.current.current, editing.id, edited)
+            if (!saved) return false
+            commit(saved)
+            closeBlock()
+            return true
+          }}
+          editor={(space) => (
+            <DraftingEditor
+              {...space}
+              labels={labels}
+              prompt={prompt}
+              layerLabels={layerLabels}
+              blockLabels={blockLabels}
+              symbolNames={symbolNames}
+              theme={theme}
+              commandLine={commandLine}
+              grid={givenGrid}
+              onGridChange={onGridChange}
+              nextId={hostId}
+            />
+          )}
+          width={width}
+          height={height}
+        />
+      )}
       {withLayouts && (
         <LayoutTabs
           document={document}
@@ -2877,6 +2963,68 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           }}
         />
       )}
+    </div>
+  )
+}
+
+/**
+ * A block's definition open in an editor of its own, with its own undo, until it is saved to the drawing or left.
+ */
+function BlockEditor({ document, opened, block, labels, width, height, onSave, onClose, editor }: {
+  document: EditorDocument
+  opened: BlockDefinition
+  block: BlockDefinition
+  labels: Record<`block-edit-${'title' | 'save' | 'cancel' | 'changed' | 'empty'}`, string>
+  width: number
+  height: number
+  /** False where what was drawn cannot be the block's definition. */
+  onSave: (edited: EditorDocument) => boolean
+  onClose: () => void
+  editor: (space: Pick<DraftingEditorProps, 'document' | 'onChange'> & { paperSpace: PaperSpace }) => ReactNode
+}) {
+  const [first] = useState(() => {
+    const open = openBlock(document, block.id)!
+    const { bounds } = toSvgFragment(open.elements, { blocks: open.blocks })
+    // The base point stays in sight with what is drawn.
+    const all = unionBoxes([bounds ?? { x: -100, y: -60, width: 200, height: 120 }, { x: 0, y: 0, width: 0, height: 0 }])
+    return { ...open, camera: fitCamera(all, width, height) }
+  })
+  const [drawn, setDrawn] = useState(first)
+  const history = useDocumentHistory(drawn, setDrawn)
+  const [refused, setRefused] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => root.current?.querySelector<HTMLElement>('.flowmat-drafting')?.focus(), [])
+  // A cross at the base point, a fixed size on the screen as first shown.
+  const arm = 12 / first.camera.zoom
+  return (
+    <div ref={root} className="flowmat-drafting-block-editor">
+      <div className="flowmat-drafting-paper-fields">
+        <strong>{labels['block-edit-title'].replace('{name}', block.name)}</strong>
+        <button
+          type="button"
+          onClick={() => {
+            if (history.current.current === first) onClose()
+            else setRefused(!onSave(history.current.current))
+          }}
+        >
+          {labels['block-edit-save']}
+        </button>
+        <button type="button" onClick={onClose}>{labels['block-edit-cancel']}</button>
+        {JSON.stringify(block) !== JSON.stringify(opened) && <span role="note">{labels['block-edit-changed']}</span>}
+        {refused && <span role="alert">{labels['block-edit-empty']}</span>}
+      </div>
+      {editor({
+        document: drawn,
+        onChange: () => {},
+        paperSpace: {
+          history,
+          width,
+          height,
+          underlay: (
+            <path className="flowmat-drafting-base-point" d={`M${-arm} 0H${arm}M0 ${-arm}V${arm}`} stroke="#0f766e" fill="none" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+          ),
+        },
+      })}
     </div>
   )
 }

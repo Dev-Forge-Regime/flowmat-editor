@@ -10,6 +10,7 @@ const DEFAULT_BLOCK_LABELS = {
   'block-name': 'Block name',
   'make-block': 'Make block',
   explode: 'Explode',
+  'edit-block': 'Edit block',
   attribute: 'Attribute',
   value: 'Value',
   'add-attribute': 'Add attribute',
@@ -44,6 +45,8 @@ export interface BlockPanelProps {
   /** The one selected insert, for its attributes and to take it apart. */
   insert?: InsertElement
   onExplode: () => void
+  /** Opens the selected insert's block to be edited. Left out, it cannot be. */
+  onEditBlock?: () => void
   onAttributes: (attributes: Record<string, string>) => void
   labels?: Partial<BlockLabels>
   /** The attribute definitions of the selected insert's block. */
@@ -120,6 +123,7 @@ export function BlockPanel(props: BlockPanelProps) {
       {insert && (
         <div>
           <button type="button" onClick={props.onExplode}>{text.explode}</button>
+          {props.onEditBlock && <button type="button" onClick={props.onEditBlock}>{text['edit-block']}</button>}
           {fields.map((key) => {
             const definition = definitions.find((each) => each.tag === key)
             const value = attributes[key] ?? definition?.default ?? ''
