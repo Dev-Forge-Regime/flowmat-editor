@@ -87,6 +87,11 @@ reaches: a point, or its half length typed. After `a` two more, points or degree
 ends, counterclockwise from the first end given. An elliptical arc is kept as a polyline of circular arcs, a sixteenth
 of a turn or less each, so it is written to DXF as `LWPOLYLINE`; a whole ellipse is written as `ELLIPSE`.
 
+`PROPERTIES` (`pr`) opens a window on what is chosen: layer, colour, and by kind the place, length, radius, angle,
+size, turn, scale and text height, with y going up and angles counterclockwise as they are typed. With several chosen it
+shows what all have, and "Several values" where they differ; a value typed goes to all of them as one step. What is on a
+locked layer is only read. A dimension's and a leader's points are moved on the drawing, not here.
+
 ## Editing
 
 `rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;
@@ -224,9 +229,17 @@ are drawn in the chosen style, and it can be applied to the selection. What a st
 the drawing looks the same to readers that know nothing of styles. Changing a style says first how many elements it
 will change: those still having the old value; one set by hand to the same value cannot be told apart. Copy and paste
 brings the styles along (under a new name where the drawing has another by that name), keeping lettering and arrowheads
-as large on paper; MATCHPROP carries a dimension's style and what it wrote to another dimension or leader. The document
-version is not raised. A drawing without a scale takes a style's paper millimetres at 1:1, so a dimension pasted from a 1:100 drawing into
+as large on paper; MATCHPROP carries a dimension's style and what it wrote to another dimension or leader. A drawing without a scale takes a style's paper millimetres at 1:1, so a dimension pasted from a 1:100 drawing into
 one without a scale comes out a hundredth of the size in drawing units.
+
+A style may also multiply the measured length (`DIMLFAC`) and put a prefix and a suffix round it (`DIMPOST`): 100 drawn
+reads `L=1000 mm` with a factor of 10, `L=` and ` mm`. Linear, aligned and radius dimensions take them, a prefix standing
+in place of a radius's `R`; angles and leaders' notes are left as they are. Words typed for a dimension's text are written
+exactly as typed: neither the factor nor the prefix or suffix is added to them. Like the other values these are written
+on each dimension (80 characters of prefix and suffix together; DXF reads `%%c`, `%%d` and `%%p` in them as `⌀`, `°`
+and `±`), and a dimension keeps them when its style is removed. A drawing where a dimension has them, or names a
+style that does, is written with `schemaVersion` 6, so that a reader that would show the plain number refuses it; other
+styles do not raise the version.
 
 In DXF (not R12) each style is a `DIMSTYLE` that dimensions and leaders name, and is read back; a file's own named styles
 become styles of the drawing, and where they agree on a `DIMSCALE` it becomes the drawing scale (a drawing without a
@@ -234,11 +247,12 @@ scale is written with `DIMSCALE` 1). A dot and no arrowhead are the `_DOT` and `
 `DIMSTYLE`, and from what a dimension or leader sets over it (`DSTYLE`):
 
 - kept: `DIMTXT`, `DIMSCALE`, `DIMASZ`, `DIMEXO`, `DIMEXE`, `DIMGAP`, `DIMDLI`, `DIMTSZ`, `DIMDEC`, `DIMCLRD`,
-  `DIMCLRT`, and `DIMBLK`, `DIMBLK1`, `DIMBLK2`, `DIMLDRBLK`, `DIMSAH` as far as they name `_ARCHTICK` or `_OBLIQUE`
+  `DIMCLRT`, `DIMLFAC` (above 0; a negative one, which AutoCAD keeps for dimensions on paper space, counts as 1),
+  `DIMPOST` (without its `<>` mark it is a suffix; `\X`, the line under the dimension line, goes on the same line),
+  and `DIMBLK`, `DIMBLK1`, `DIMBLK2`, `DIMLDRBLK`, `DIMSAH` as far as they name `_ARCHTICK` or `_OBLIQUE`
   (tick), `_DOT`, `_DOTSMALL` or `_DOTBLANK` (dot) or `_NONE`. Another block, or two different ends, is drawn as a usual
   arrow and reported;
-- used once: `DIMLFAC`, which multiplies the number read for a dimension but is not part of a style;
-- dropped: everything else, among it `DIMPOST`, `DIMTAD`, `DIMTIH`/`DIMTOH`, `DIMTXSTY`, `DIMZIN`, `DIMLUNIT`,
+- dropped: everything else, among it `DIMTAD`, `DIMTIH`/`DIMTOH`, `DIMTXSTY`, `DIMZIN`, `DIMLUNIT`,
   `DIMADEC`, `DIMCLRE`, line weights and tolerances. Writing the drawing again does not bring them back.
 
 ## Layouts

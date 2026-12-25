@@ -11,6 +11,9 @@ import type { ElementId } from '../model/ElementId'
 import { usePanel } from './FindPanel'
 
 const LENGTHS = ['textHeight', 'arrowSize', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing', 'precision'] as const
+const WORDING = ['factor', 'prefix', 'suffix'] as const
+/** Characters of a prefix and a suffix together. */
+const MOST_WORDING = 80
 const HEADS = ['arrow', 'tick', 'dot', 'none'] as const
 
 export type DimensionStyleLabel =
@@ -18,8 +21,9 @@ export type DimensionStyleLabel =
   | 'dimstyle-save' | 'dimstyle-apply' | 'dimstyle-delete' | 'dimstyle-changes' | 'dimstyle-refused'
   | `dimstyle-${(typeof LENGTHS)[number]}`
   | `head-${(typeof HEADS)[number]}`
+  | `dimstyle-${(typeof WORDING)[number]}`
 
-type Draft = Record<(typeof LENGTHS)[number] | 'name' | 'arrow' | 'color' | 'textColor', string>
+type Draft = Record<(typeof LENGTHS)[number] | (typeof WORDING)[number] | 'name' | 'arrow' | 'color' | 'textColor', string>
 
 const draftOf = (style: DimensionStyleDefinition | undefined): Draft => ({
   name: style?.name ?? '',
@@ -31,6 +35,9 @@ const draftOf = (style: DimensionStyleDefinition | undefined): Draft => ({
   textGap: String(style?.textGap ?? ''),
   baselineSpacing: String(style?.baselineSpacing ?? ''),
   precision: String(style?.precision ?? ''),
+  factor: String(style?.factor ?? ''),
+  prefix: style?.prefix ?? '',
+  suffix: style?.suffix ?? '',
   color: style?.color ?? '',
   textColor: style?.textColor ?? '',
 })
@@ -44,6 +51,16 @@ function styleOf(draft: Draft, id: string): DimensionStyleDefinition | null {
     if (value === null || value < 0) return null
     made[key] = key === 'precision' ? Math.min(8, Math.round(value)) : value
   }
+  if (draft.factor.trim() !== '') {
+    const factor = Number(draft.factor)
+    if (!(factor > 0 && Number.isFinite(factor))) return null
+    // Times 1 says nothing, and is not worth the newer document version.
+    if (factor !== 1) made.factor = factor
+  }
+  // DXF holds the two in one string of 255 bytes.
+  if (draft.prefix.length + draft.suffix.length > MOST_WORDING) return null
+  // As typed: a space before a unit is meant.
+  for (const key of ['prefix', 'suffix'] as const) if (draft[key] !== '') made[key] = draft[key]
   for (const key of ['arrow', 'color', 'textColor'] as const) if (draft[key].trim() !== '') made[key] = draft[key].trim()
   const style = made as unknown as DimensionStyleDefinition
   return style.name && style.textHeight > 0 ? style : null
@@ -99,6 +116,7 @@ export function DimensionStylePanel({ document, current, onCurrent, selected, la
         <>
           {field('name', labels['dimstyle-name'])}
           {LENGTHS.map((key) => field(key, labels[`dimstyle-${key}`]))}
+          {WORDING.map((key) => field(key, labels[`dimstyle-${key}`]))}
           <label>
             {labels['dimstyle-arrow']}{' '}
             <select value={draft.arrow} onChange={(event) => setDraft({ ...draft, arrow: event.target.value })}>

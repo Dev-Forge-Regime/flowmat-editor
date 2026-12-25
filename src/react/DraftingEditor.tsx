@@ -7,6 +7,7 @@ import { paperSizeOf } from '../model/Layout'
 import { paperDocument, paperHistory, paperView, type PaperSpace } from './paperSpace'
 import { toSvgLayout } from '../renderer/svg/SvgLayout'
 import { DimensionStylePanel } from './DimensionStylePanel'
+import { PropertiesPanel } from './PropertiesPanel'
 import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
 import type { Lengthening } from '../edit/Divide'
@@ -87,6 +88,30 @@ const DEFAULT_LABELS = {
   line: 'Line',
   polyline: 'Polyline',
   arc: 'Arc',
+  properties: 'Properties',
+  'prop-none': 'Nothing is chosen.',
+  'prop-count': '{count} chosen',
+  'prop-several': 'Several values',
+  'prop-locked': 'On a locked layer: to be read only.',
+  'prop-layer': 'Layer',
+  'prop-no-layer': 'None',
+  'prop-color': 'Colour',
+  'prop-bylayer': 'By layer',
+  'prop-x': 'X',
+  'prop-y': 'Y',
+  'prop-x2': 'End X',
+  'prop-y2': 'End Y',
+  'prop-length': 'Length',
+  'prop-angle': 'Angle',
+  'prop-radius': 'Radius',
+  'prop-radius-x': 'Half width',
+  'prop-radius-y': 'Half height',
+  'prop-width': 'Width',
+  'prop-height': 'Height',
+  'prop-rotation': 'Rotation',
+  'prop-scale': 'Scale',
+  'prop-text-height': 'Text height',
+  'prop-area': 'Area',
   circle: 'Circle',
   ellipse: 'Ellipse',
   'ellipse-by-center': 'By centre (c)',
@@ -272,6 +297,9 @@ const DEFAULT_LABELS = {
   'dimstyle-textGap': 'Text gap (mm)',
   'dimstyle-baselineSpacing': 'Baseline spacing (mm)',
   'dimstyle-precision': 'Decimals',
+  'dimstyle-factor': 'Measured value times',
+  'dimstyle-prefix': 'Prefix',
+  'dimstyle-suffix': 'Suffix',
   'dimstyle-arrow': 'Arrowhead',
   'dimstyle-color': 'Line color',
   'dimstyle-text-color': 'Text color',
@@ -436,7 +464,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'properties' | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -477,6 +505,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
   gridsnap: 'view',
   osnap: 'view',
   dimstyle: 'dimension',
+  properties: 'inspect',
   measure: 'inspect',
   selectsimilar: 'inspect',
   find: 'inspect',
@@ -586,6 +615,10 @@ const STYLE = `
 .flowmat-drafting-paper, .flowmat-drafting-sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
 .flowmat-drafting-paper > .flowmat-drafting { flex: 1; min-height: 0; height: auto; }
 .flowmat-drafting-paper-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+/* Everything flows along the rows there is room for, one group set a little apart from the one before it. */
+.flowmat-drafting-paper-bar { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.flowmat-drafting-paper-bar > .flowmat-drafting-paper-fields { display: contents; }
+.flowmat-drafting-paper-bar > .flowmat-drafting-paper-fields:not(:first-child) > :first-child { margin-inline-start: 20px; }
 .flowmat-drafting-paper-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: rgba(127, 127, 127, 0.15); padding: 8px; position: relative; }
 .flowmat-drafting-paper-stack { position: relative; width: 100%; height: 100%; }
 .flowmat-drafting-paper-stack > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -619,6 +652,8 @@ const STYLE = `
 .flowmat-drafting-panels .flowmat-drafting-layers, .flowmat-drafting-panels .flowmat-drafting-blocks { display: block; }
 .flowmat-drafting-panels:has(.flowmat-drafting-layers) { width: max-content; max-width: min(44rem, 100%); }
 .flowmat-drafting-panels:empty { display: none; }
+.flowmat-drafting-properties { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 0; }
+.flowmat-drafting-properties input, .flowmat-drafting-properties select { max-width: 100%; }
 .flowmat-drafting-panels fieldset { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; }
 .flowmat-drafting svg { touch-action: none; user-select: none; }
 .flowmat-drafting .flowmat-editor-selection { fill: none; stroke: var(--flowmat-selection, #0f766e); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
@@ -755,6 +790,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   const snapping = useSnapping()
   const [showSnap, setShowSnap] = useState(false)
   const [showStyles, setShowStyles] = useState(false)
+  const [showProperties, setShowProperties] = useState(false)
   /** The layout being looked at; null for the model. A setting of the view. */
   const [sheetId, setSheetId] = useState<string | null>(null)
   /** The dimension style new dimensions and leaders are drawn in; a setting of the view, like the current layer. */
@@ -1564,6 +1600,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     else if (paperSpace && (name === 'print' || name === 'purge')) return
     else if (name === 'osnap') setShowSnap(!showSnap)
     else if (name === 'dimstyle') setShowStyles(!showStyles)
+    else if (name === 'properties') setShowProperties(!showProperties)
     else if (name === 'overkill') setShowOverkill(!showOverkill)
     else if (name === 'purge') setShowPurge(!showPurge)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
@@ -1880,6 +1917,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
    */
   function forDrawing(event: KeyboardEvent): boolean {
     const field = event.target
+    // A field that says what the drawing has passes undo and redo on.
+    if (field instanceof HTMLInputElement && 'settled' in field.dataset) return (event.ctrlKey || event.metaKey) && !event.altKey && /^[zy]$/i.test(event.key)
     if (!(field instanceof HTMLInputElement) || !field.parentElement?.classList.contains('flowmat-drafting-input') || field.value !== '') {
       return false
     }
@@ -2204,6 +2243,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
             <button type="button" disabled={selected.length === 0} onClick={() => runCommand('selectsimilar')}>{text['select-similar']}</button>
             <button type="button" aria-pressed={showFind} onClick={() => setShowFind(!showFind)}>{text.find}</button>
             <button type="button" aria-pressed={showQuick} onClick={() => setShowQuick(!showQuick)}>{text.quick}</button>
+            <button type="button" aria-pressed={showProperties} onClick={() => setShowProperties(!showProperties)}>{text.properties}</button>
             {!readOnly && (
               <>
                 <button type="button" aria-pressed={showOverkill} onClick={() => setShowOverkill(!showOverkill)}>{text.overkill}</button>
@@ -2620,6 +2660,20 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           </SvgEditorSurface>
         </div>
         <div className="flowmat-drafting-panels">
+          {showProperties && (
+            <PropertiesPanel
+              document={document}
+              selected={selected}
+              labels={text}
+              readOnly={readOnly}
+              autoFocus
+              onChange={(next) => commit(next)}
+              onClose={() => {
+                setShowProperties(false)
+                toInput()
+              }}
+            />
+          )}
           {showStyles && (
             <DimensionStylePanel
               document={document}
