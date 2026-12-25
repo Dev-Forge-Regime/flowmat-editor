@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { createDimensionElement } from '../elements/DimensionElement'
 import { createLineElement } from '../elements/LineElement'
 import { applyStep } from './DocumentSteps'
 import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
+import type { EditorElement } from './EditorElement'
 import { createLayer } from './EditorLayer'
 import { toElementId } from './ElementId'
+import type { Layout } from './Layout'
 import { createSymbolBlock } from './Symbols'
 import { createInsertElement } from './Block'
 
@@ -56,5 +59,56 @@ describe('a step on a document others have changed', () => {
     const without = doc({ blocks: [block] })
     const gone = theirs(doc({ blocks: [] }))
     expect(applyStep(gone, without, doc({ blocks: [block], elements: [placed] })).elements).toEqual([])
+  })
+})
+
+describe('a step with dimension styles and layouts', () => {
+  const style = (id: string) => ({ id, name: id, textHeight: 2.5 })
+  const layout = (id: string, elements: EditorElement[] = []): Layout => ({ id, name: id, paper: 'A4', landscape: true, viewports: [], elements })
+  const before = doc({ elements: [line('a', 1), line('b', 2)], dimensionStyles: [style('s1')] })
+  const after = doc({ ...before, dimensionStyles: [style('s1'), style('s2')], layouts: [layout('l1')] })
+
+  it('takes them back after another’s change, and brings them again', () => {
+    const now = theirs({ ...after, elements: [line('a', 1)] })
+    const undone = applyStep(now, after, before)
+    expect(undone.dimensionStyles).toEqual([style('s1')])
+    expect('layouts' in undone).toBe(false)
+    expect(ys(undone)).toEqual({ a: 1 })
+    expect(applyStep(undone, before, after)).toMatchObject({ dimensionStyles: [style('s1'), style('s2')], layouts: [layout('l1')] })
+  })
+
+  it('tells no layouts from an empty list after taking a step back', () => {
+    const none = doc({ elements: [line('a', 1)] })
+    const emptied = doc({ elements: [line('a', 1)], layouts: [] })
+    const moved = (document: EditorDocument) => theirs({ ...document, elements: [line('a', 9)] })
+    expect('layouts' in applyStep(moved(emptied), emptied, none)).toBe(false)
+    expect(applyStep(moved(none), none, emptied).layouts).toEqual([])
+    const one = doc({ elements: [line('a', 1)], layouts: [layout('l1')] })
+    // Removing the last layout leaves an empty list; taking that back restores it, and doing it again empties.
+    const back = applyStep(moved(emptied), emptied, one)
+    expect(back.layouts).toEqual([layout('l1')])
+    expect(applyStep(back, one, emptied).layouts).toEqual([])
+  })
+
+  it('keeps what is still used: a style of a dimension, a layer and block used on a layout alone', () => {
+    const pump = createSymbolBlock('pump')
+    const mine = doc({
+      layers: [createLayer({ id: 'w', name: 'W' })],
+      blocks: [pump],
+      dimensionStyles: [style('s1')],
+    })
+    const none = doc({ layers: [], blocks: [], dimensionStyles: [] })
+    const placed = createInsertElement(pump, { id: toElementId('p'), at: { x: 0, y: 0 } })
+    const dimension = { ...createDimensionElement({ id: toElementId('d'), from: { x: 0, y: 0 }, to: { x: 9, y: 0 }, offset: 1 }), styleId: 's1' }
+    // Another put them to use on a layout of their own.
+    const now = theirs({ ...mine, layouts: [layout('theirs', [line('x', 0, 'w'), placed, dimension])] })
+    const undone = applyStep(now, mine, none)
+    expect([undone.layers!.length, undone.blocks!.length, undone.dimensionStyles!.length]).toEqual([1, 1, 1])
+    expect(undone.layouts).toHaveLength(1)
+  })
+
+  it('leaves a layout another has changed since', () => {
+    const now = theirs({ ...after, layouts: [{ ...layout('l1'), name: 'renamed' }] })
+    expect(applyStep(now, after, before).layouts![0].name).toBe('renamed')
   })
 })
