@@ -812,7 +812,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
         // A file opened since takes this one's place.
         if (!yes || asked !== opening.current) return
         const now = latest.current.document()
-        if ((['elements', 'layers', 'blocks', 'units', 'drawingScale'] as const).some((key) => now[key] !== was[key])) {
+        if ((['elements', 'layers', 'blocks', 'units', 'drawingScale', 'dimensionStyles'] as const).some((key) => now[key] !== was[key])) {
           setNotice(text['open-changed'])
           return
         }

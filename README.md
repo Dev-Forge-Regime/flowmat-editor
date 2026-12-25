@@ -220,8 +220,10 @@ the drawing looks the same to readers that know nothing of styles. Changing a st
 will change: those still having the old value; one set by hand to the same value cannot be told apart. Copy and paste
 brings the styles along (under a new name where the drawing has another by that name), keeping lettering and arrowheads
 as large on paper; MATCHPROP carries a dimension's style and what it wrote to another dimension or leader. The document
-version is not raised. Styles are not yet read from or written to DXF (dimensions export as they look, except that DXF
-`DIMENSION` entities name the `Standard` style).
+version is not raised. In DXF (not R12) each style is a `DIMSTYLE` that dimensions and leaders name, and is read
+back; a file's own named styles become styles of the drawing, and where they agree on a `DIMSCALE` it becomes the
+drawing scale. DXF has no plain variable for a dot or no arrowhead: the dimension is drawn so, but a program that
+regenerates it shows an arrow (reported as `arrowhead-approximated`).
 
 ## Object snap and tracking
 

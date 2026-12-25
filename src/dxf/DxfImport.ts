@@ -1,3 +1,4 @@
+import type { DimensionStyleDefinition } from '../model/DimensionStyles'
 import { createTableElement, tableProblem } from '../elements/TableElement'
 import { blockShows, readAcadTable, tableFromXdata } from './DxfTable'
 import { createSplineElement } from '../elements/PolylineElement'
@@ -51,6 +52,7 @@ interface DimensionSettings {
   precision?: number
 }
 
+const MILLIMETRES: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }
 const DEFAULT_LIMITS = { characters: 30_000_000, entities: 50_000 }
 /** The height of a capital letter as a share of the font size; DXF sizes text by it. */
 const CAP_HEIGHT = 0.72
@@ -132,6 +134,59 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
 
   const dimensionStyles = readDimensionStyles(sections.HEADER ?? [], sections.TABLES ?? [])
   const units = readUnits(sections.HEADER ?? [])
+  // The named styles the dimensions and leaders use become styles of the drawing. `Standard` is what files have anyway.
+  const usedStyles = new Set(
+    [...(sections.ENTITIES ?? []), ...(sections.BLOCKS ?? [])]
+      .filter((entity) => entity.type === 'DIMENSION' || entity.type === 'LEADER')
+      .map((entity) => (first(entity, 3) ?? '').toUpperCase())
+      .filter((name) => name !== 'STANDARD' && name !== '' && dimensionStyles.has(name)),
+  )
+  // Where they agree on a scale, it is the drawing's.
+  const scales = new Set([...usedStyles].map((name) => dimensionStyles.get(name)!.scale))
+  const [scale] = scales
+  const drawingScale = scales.size === 1 && scale > 0 && scale !== 1 ? scale : undefined
+  const millimetres = units ? MILLIMETRES[units] : 25.4 / 96
+  const madeStyles = new Map(
+    [...usedStyles].map((name, index) => {
+      const values = dimensionStyles.get(name)!
+      // Paper millimetres for one unit of the style's variables.
+      const unit = (values.scale > 0 ? values.scale : 1) / (drawingScale ?? 1) * millimetres
+      const color = (own: string | undefined, index: number | undefined) =>
+        own ?? (index !== undefined && index >= 1 && index <= 255 ? indexedColor(index) : undefined)
+      const [stroke, textColor] = [color(values.color, values.clrd), color(values.textColor, values.clrt)]
+      const definition: DimensionStyleDefinition = {
+        id: `dimstyle-${index + 1}`,
+        name: values.name || name,
+        textHeight: (values.txt > 0 ? values.txt : 2.5) * unit,
+        ...beyondUsual(values, unit),
+        ...(values.dec !== undefined && values.dec >= 0 ? { precision: Math.min(8, Math.round(values.dec)) } : null),
+        ...(stroke ? { color: stroke } : null),
+        ...(textColor ? { textColor } : null),
+      }
+      return [name, definition] as const
+    }),
+  )
+
+  /** A dimension or leader read, in its file's style, with what the file sets on it alone. */
+  function styled<T extends EditorElement>(made: T, entity: Entity): T {
+    if (made.type !== 'dimension' && made.type !== 'leader') return made
+    const name = (first(entity, 3) ?? '').toUpperCase()
+    const definition = madeStyles.get(name)
+    const marks = ownMarks(entity)
+    if (!definition) return marks.arrow ? { ...made, style: { ...made.style, arrow: marks.arrow } } : made
+    const values = { ...dimensionStyles.get(name)!, ...ownDimensionStyle(entity), ...marks }
+    const looks = beyondUsual(values, values.scale > 0 ? values.scale : 1)
+    return {
+      ...made,
+      styleId: definition.id,
+      style: {
+        ...made.style,
+        ...looks,
+        ...(definition.color ? { stroke: definition.color } : null),
+        ...(definition.textColor ? { color: definition.textColor } : null),
+      },
+    }
+  }
   const layers = readLayers(sections.TABLES ?? [])
   const layerIds = new Map(layers.map((layer) => [layer.name.toUpperCase(), layer]))
   const blockSources = readBlocks(sections.BLOCKS ?? [])
@@ -424,7 +479,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         if (shown?.trim() && made.type === 'dimension' && !sameText(shown, getDimensionGeometry(made).text)) {
           approximate('DIMENSION (text differs from the file)')
         }
-        return [made]
+        return [styled(made, entity)]
       }
       case 'HATCH': {
         const hatch = readHatch(entity, style.color)
@@ -606,7 +661,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
           color: style.color,
           noteColor: note ? looksOf(note, layerOf(note), depth).color : style.color,
         })
-        return made ? [made] : (skip(type), [])
+        return made ? [styled(made, entity)] : (skip(type), [])
       }
       case 'MULTILEADER':
       case 'MLEADER': {
@@ -634,6 +689,8 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     ...(units ? { units } : null),
     ...(layers.length ? { layers } : null),
     ...(blocks.length ? { blocks } : null),
+    ...(drawingScale === undefined ? null : { drawingScale }),
+    ...(madeStyles.size ? { dimensionStyles: [...madeStyles.values()] } : null),
   }
   const blockBytes = blocks.length ? new TextEncoder().encode(JSON.stringify(blocks)).length : 0
   return { document, skipped, approximated, blockBytes }
@@ -898,6 +955,55 @@ interface DimensionStyleValues {
   scale: number
   lfac: number
   dec?: number
+  asz?: number
+  exo?: number
+  dli?: number
+  exe?: number
+  gap?: number
+  tsz?: number
+  /** Colour indices of the lines and the text. */
+  clrd?: number
+  clrt?: number
+  /** As the file writes it. */
+  name?: string
+  /** What this editor adds in extended data. */
+  arrow?: 'dot' | 'none'
+  color?: string
+  textColor?: string
+}
+
+/** The variables of a style that are lengths, by group code. */
+const STYLE_LENGTHS = { 41: 'asz', 42: 'exo', 43: 'dli', 44: 'exe', 147: 'gap', 142: 'tsz' } as const
+
+/** What this editor wrote of its own about a dimension, a leader or a style. */
+function ownMarks(entity: Entity): Pick<DimensionStyleValues, 'arrow' | 'color' | 'textColor'> {
+  const marks: Record<string, string> = {}
+  const start = entity.groups.findIndex((group) => group.code === 1001 && group.value.trim() === APP_ID)
+  for (let index = start + 1; start >= 0 && entity.groups[index]?.code === 1000; index += 1) {
+    const [, key, value] = /^(arrow|color|textColor):(.+)$/.exec(entity.groups[index].value.trim()) ?? []
+    if (key && (key !== 'arrow' || value === 'dot' || value === 'none')) marks[key] = value
+  }
+  return marks as Pick<DimensionStyleValues, 'arrow' | 'color' | 'textColor'>
+}
+
+/**
+ * What a style or a dimension's variables add to the usual look of lettering of this height, in the units of `values`:
+ * only what differs from it.
+ */
+function beyondUsual(values: DimensionStyleValues, unit: number) {
+  const height = values.txt > 0 ? values.txt : 2.5
+  const size = height / CAP_HEIGHT
+  const tick = values.tsz !== undefined && values.tsz > 0
+  const usual = { arrowSize: size * 0.7, extensionOffset: size * 0.15, extensionBeyond: size * 0.25, textGap: size * 0.3, baselineSpacing: 1.5 * height }
+  const given = { arrowSize: tick ? values.tsz : values.asz, extensionOffset: values.exo, extensionBeyond: values.exe, textGap: values.gap, baselineSpacing: values.dli }
+  const made: Partial<Record<keyof typeof usual, number>> & { arrow?: 'tick' | 'dot' | 'none' } = {}
+  for (const key of Object.keys(usual) as (keyof typeof usual)[]) {
+    const value = given[key]
+    if (value !== undefined && value >= 0 && Math.abs(value - usual[key]) > 1e-6 * size) made[key] = value * unit
+  }
+  const arrow = tick ? 'tick' : values.arrow
+  if (arrow) made.arrow = arrow
+  return made
 }
 
 function dimensionSettings({ txt, scale, lfac, dec }: DimensionStyleValues): DimensionSettings {
@@ -925,6 +1031,14 @@ function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[
       scale: numberOf(entry, 40, 1),
       lfac: numberOf(entry, 144, 1),
       ...(precision === undefined ? null : { dec: toNumber(precision) }),
+      ...Object.fromEntries(
+        Object.entries({ ...STYLE_LENGTHS, 176: 'clrd', 178: 'clrt' }).flatMap(([code, key]) => {
+          const value = first(entry, Number(code))
+          return value === undefined ? [] : [[key, toNumber(value)]]
+        }),
+      ),
+      name: plainText(first(entry, 2) ?? '').trim(),
+      ...ownMarks(entry),
     })
   }
   return styles
@@ -939,7 +1053,7 @@ function ownDimensionStyle(entity: Entity): Partial<DimensionStyleValues> {
   const start = groups.findIndex((group) => group.code === 1000 && group.value.trim() === 'DSTYLE')
   const own: Partial<DimensionStyleValues> = {}
   if (start < 0) return own
-  const names: Record<number, keyof DimensionStyleValues> = { 40: 'scale', 140: 'txt', 144: 'lfac', 271: 'dec' }
+  const names: Record<number, 'scale' | 'txt' | 'lfac' | 'dec' | (typeof STYLE_LENGTHS)[keyof typeof STYLE_LENGTHS]> = { 40: 'scale', 140: 'txt', 144: 'lfac', 271: 'dec', ...STYLE_LENGTHS }
   for (let index = start + 2; groups[index]?.code === 1070 && groups[index + 1]; index += 2) {
     const name = names[toNumber(groups[index].value)]
     if (name) own[name] = toNumber(groups[index + 1].value)
