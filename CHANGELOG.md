@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- DXF writes layouts. Paper space in a read file is no longer mixed into the model.
 - Undo after others’ changes now takes dimension styles and layouts back too.
 - Layouts (paper space) in the document model and `toSvgLayout`; not yet in the editor. A drawing with layouts is
   schemaVersion 6.

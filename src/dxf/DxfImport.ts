@@ -703,7 +703,13 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     }
   }
 
-  const elements = convert(sections.ENTITIES ?? [], 0)
+  // What lies on a paper space does not belong in the model, so it is left out where there is a model to show. A file
+  // drawn on paper alone is read as it is.
+  const onPaper = (entity: Entity) => numberOf(entity, 67, 0) === 1
+  const found = sections.ENTITIES ?? []
+  const model = found.filter((entity) => !onPaper(entity))
+  if (model.length > 0) for (const entity of found.filter(onPaper)) skip(`${entity.type} (paper space)`)
+  const elements = convert(model.length > 0 ? model : found, 0)
   const document: EditorDocument = {
     ...createEmptyEditorDocument({ nextElementSeq: sequence + 1 }),
     elements,
