@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Undo after others’ changes now takes dimension styles and layouts back too.
 - Layouts (paper space) in the document model and `toSvgLayout`; not yet in the editor. A drawing with layouts is
   schemaVersion 6.
 - Dimension commands take typed points.

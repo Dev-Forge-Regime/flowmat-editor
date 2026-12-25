@@ -1,4 +1,5 @@
 import type { EditorDocument } from './EditorDocument'
+import type { EditorElement } from './EditorElement'
 
 /** Whether two values of a document say the same, whatever order their keys are in. */
 function same(a: unknown, b: unknown): boolean {
@@ -49,6 +50,25 @@ function applyItems<T extends Item>(
   return changed ? result : current
 }
 
+/**
+ * The document with a list that may be left out altogether. Where nothing is in it, it is there or not as the step
+ * says, as long as that is still as `from` has it.
+ */
+function withList<K extends 'dimensionStyles' | 'layouts'>(
+  document: EditorDocument,
+  key: K,
+  was: readonly Item[],
+  list: readonly Item[],
+  from: EditorDocument,
+  to: EditorDocument,
+): EditorDocument {
+  const turned = (from[key] === undefined) !== (to[key] === undefined) && (document[key] === undefined) === (from[key] === undefined)
+  if (list === was && !(turned && list.length === 0)) return document
+  const next = { ...document, [key]: list }
+  if (list.length === 0 && to[key] === undefined) delete next[key]
+  return next
+}
+
 const SETTINGS = ['units', 'drawingScale', 'extra'] as const
 
 /**
@@ -69,17 +89,22 @@ export function applyStep(current: EditorDocument, from: EditorDocument, to: Edi
   const blocksBack = added(currentBlocks, from.blocks ?? [], to.blocks ?? [])
 
   const blockIds = new Set(blocksBack.map((block) => block.id))
-  const elements = applyItems(current.elements, from.elements, to.elements, undefined, (element) =>
-    element.type !== 'insert' || blockIds.has(element.blockId),
-  )
+  const placeable = (element: EditorElement) => element.type !== 'insert' || blockIds.has(element.blockId)
+  const currentStyles = current.dimensionStyles ?? []
+  const stylesBack = added(currentStyles, from.dimensionStyles ?? [], to.dimensionStyles ?? [])
+  const elements = applyItems(current.elements, from.elements, to.elements, undefined, placeable)
+  const currentLayouts = current.layouts ?? []
+  const layouts = applyItems(currentLayouts, from.layouts ?? [], to.layouts ?? [], undefined, (layout) => layout.elements.every(placeable))
 
-  // Then what the step takes away goes, unless something still there uses it.
-  const usedLayers = new Set(elements.map((element) => element.layerId))
-  const usedBlocks = new Set(
-    [...elements, ...blocksBack.flatMap((block) => block.elements)].flatMap((element) =>
-      element.type === 'insert' ? [element.blockId] : [],
-    ),
+  // Then what the step takes away goes, unless something still there uses it, on a layout too.
+  const drawn = [...elements, ...layouts.flatMap((layout) => layout.elements)]
+  const inBlocks = blocksBack.flatMap((block) => block.elements)
+  const usedLayers = new Set(drawn.map((element) => element.layerId))
+  const usedBlocks = new Set([...drawn, ...inBlocks].flatMap((element) => (element.type === 'insert' ? [element.blockId] : [])))
+  const usedStyles = new Set(
+    [...drawn, ...inBlocks].map((element) => (element.type === 'dimension' || element.type === 'leader' ? element.styleId : undefined)),
   )
+  const styles = applyItems(stylesBack, from.dimensionStyles ?? [], to.dimensionStyles ?? [], (style) => usedStyles.has(style.id))
   const layers = applyItems(layersBack, from.layers ?? [], to.layers ?? [], (layer) => usedLayers.has(layer.id))
   const blocks = applyItems(blocksBack, from.blocks ?? [], to.blocks ?? [], (block) => usedBlocks.has(block.id))
 
@@ -87,6 +112,9 @@ export function applyStep(current: EditorDocument, from: EditorDocument, to: Edi
   if (elements !== current.elements) next = { ...next, elements }
   if (layers !== currentLayers) next = { ...next, layers }
   if (blocks !== currentBlocks) next = { ...next, blocks }
+  next = withList(next, 'dimensionStyles', currentStyles, styles, from, to)
+  // For layouts, none at all and an empty list are told apart, so that has to come back too.
+  next = withList(next, 'layouts', currentLayouts, layouts, from, to)
   for (const key of SETTINGS) {
     if (same(from[key], to[key]) || !same(current[key], from[key])) continue
     next = { ...next, [key]: to[key] }
