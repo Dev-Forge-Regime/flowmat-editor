@@ -9,19 +9,22 @@ import { createTextElement } from '../elements/TextElement'
 import { arcFromBulge, type PolylineVertex } from '../geometry/Arc'
 import { normalizeBox } from '../geometry/Box2'
 import { unitVector } from '../geometry/Direction'
+import { ellipseBase, ellipsePoint, ellipseStep, ellipseThrough, type EllipseStep, type EllipseWay } from './EllipseDraw'
 import type { Vec2 } from '../geometry/Vec2'
 import { parseLength, parsePointInput } from '../input/PointInput'
 import type { LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
-export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'text' | 'leader' | 'xline' | 'ray' | 'point' | 'spline'
+export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'ellipse' | 'text' | 'leader' | 'xline' | 'ray' | 'point' | 'spline'
 
 export interface DrawState {
   shape: DrawShape
   points: readonly PolylineVertex[]
   /** Polyline only: the next segment is an arc that leaves along the last one. */
   arcMode: boolean
+  /** Ellipse only: how it is being said; a full one by its axis' ends as usual. */
+  ellipse?: EllipseWay
 }
 
 /** What the tool waits for. */
@@ -44,6 +47,7 @@ export type DrawStep =
   | 'point-position'
   | 'fit-first'
   | 'fit-next'
+  | EllipseStep
 
 export interface DrawOptions {
   /** The id and place of the element to make. */
@@ -65,6 +69,13 @@ export interface DrawResult {
 
 export function startDraw(shape: DrawShape): DrawState {
   return { shape, points: [], arcMode: false }
+}
+
+const wayOf = (state: DrawState): EllipseWay => state.ellipse ?? { byCenter: false, arc: false }
+
+/** The point that relative input, a typed distance and ORTHO are measured from. */
+export function drawBase(state: DrawState): Vec2 | undefined {
+  return state.shape === 'ellipse' ? ellipseBase(state.points, wayOf(state)) : state.points[state.points.length - 1]
 }
 
 export function getDrawStep(state: DrawState): DrawStep {
@@ -91,6 +102,8 @@ export function getDrawStep(state: DrawState): DrawStep {
       return 'point-position'
     case 'spline':
       return first ? 'fit-first' : 'fit-next'
+    case 'ellipse':
+      return ellipseStep(points, wayOf(state))
   }
 }
 
@@ -100,6 +113,7 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
   const more = { state: { ...state, points: [...points, { x: point.x, y: point.y }] }, element: null }
   if (shape === 'text') return { state: { ...state, points: [point] }, element: null }
   if (shape === 'point') return { state, element: createPointElement({ ...place(options), at: point }) }
+  if (shape === 'ellipse') return ellipseAt(state, point, options)
   if (!last) return more
   // A point on top of the previous one gives nothing to draw.
   if (last.x === point.x && last.y === point.y) return { state, element: null }
@@ -120,6 +134,18 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
 
   const element = build(state, point, options)
   return element ? { state: startDraw(shape), element } : { state, element: null }
+}
+
+function ellipseAt(state: DrawState, point: Vec2, options: DrawOptions): DrawResult {
+  const way = wayOf(state)
+  const points = [...state.points, { x: point.x, y: point.y }]
+  const base = drawBase(state)
+  // An axis of no length, or a half-axis or angle from nowhere, is not taken.
+  if (base && base.x === point.x && base.y === point.y) return { state, element: null }
+  if (points.length < (way.arc ? 5 : 3)) return { state: { ...state, points }, element: null }
+  const element = ellipseThrough(points, way, place(options))
+  // The way of saying it stays for the next one.
+  return element ? { state: { ...startDraw('ellipse'), ellipse: way }, element } : { state, element: null }
 }
 
 /** Ends a polyline, closed or not, or a leader's line. Null element when it has no segment yet. */
@@ -166,6 +192,16 @@ export function drawTyped(
   }
 
   const word = input.trim().toLowerCase()
+  if (state.shape === 'ellipse') {
+    const way = wayOf(state)
+    // Said before the first point; said again, taken back.
+    if (state.points.length === 0 && (word === 'c' || word === 'a')) {
+      const next = word === 'c' ? { ...way, byCenter: !way.byCenter } : { ...way, arc: !way.arc }
+      return { state: { ...state, ellipse: next }, element: null }
+    }
+    const at = ellipsePoint(input, state.points, way, cursor, units)
+    return at ? drawAt(state, at, options) : null
+  }
   if (state.shape === 'polyline' && state.points.length > 0) {
     if (word === 'a' || word === 'l') return { state: { ...state, arcMode: word === 'a' }, element: null }
     if (word === 'c') return state.points.length > 2 || state.points[0].bulge ? drawFinish(state, options, true) : null
@@ -195,6 +231,18 @@ export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions
     return next.length < 2 ? null : createPolylineElement({ ...place(options), points: next })
   }
   if (shape === 'spline') return splineThrough([...points, cursor], options, false)
+  if (shape === 'ellipse') {
+    const way = wayOf(state)
+    if (points.length === 1) {
+      // The axis so far; about the centre it goes both ways.
+      const [first] = points
+      const from = way.byCenter ? { x: 2 * first.x - cursor.x, y: 2 * first.y - cursor.y } : first
+      return from.x === cursor.x && from.y === cursor.y ? null : createPolylineElement({ ...place(options), points: [from, cursor] })
+    }
+    // While the arc's start is chosen, the whole ellipse shows where it can be.
+    const known = points.length === 3 ? [...points] : [...points, cursor]
+    return ellipseThrough(known, way, place(options))
+  }
   if (shape === 'leader') {
     const last = points[points.length - 1]
     const next = last.x === cursor.x && last.y === cursor.y ? points : [...points, cursor]

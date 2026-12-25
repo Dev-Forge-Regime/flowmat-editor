@@ -82,6 +82,11 @@ objects first, then follows ortho or polar tracking, then the grid; `resolveDraw
 tangent of a quarter of the arc's angle, positive counterclockwise on screen) curves the segment after it.
 `createArcElement({ id, start, through, end })` makes a single arc. Uneven resizing keeps arcs circular.
 
+`ELLIPSE` (`el`) takes the two ends of an axis, or after `c` the centre and one end, and then how far the other axis
+reaches: a point, or its half length typed. After `a` two more, points or degrees, say where an arc of it starts and
+ends, counterclockwise from the first end given. An elliptical arc is kept as a polyline of circular arcs, a sixteenth
+of a turn or less each, so it is written to DXF as `LWPOLYLINE`; a whole ellipse is written as `ELLIPSE`.
+
 ## Editing
 
 `rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;
@@ -132,7 +137,7 @@ const [document, setDocument] = useState(createEmptyEditorDocument)
 <DraftingEditor document={document} onChange={setDocument} />
 ```
 
-Drawing (line, polyline with arcs, arc, circle, polygon, rectangle, text), edit commands, dimensions, selection (click, Shift-click, box), previews, typed input, dimensions, erase and undo/redo (Ctrl+Z,
+Drawing (line, polyline with arcs, arc, circle, ellipse, polygon, rectangle, text), edit commands, dimensions, selection (click, Shift-click, box), previews, typed input, dimensions, erase and undo/redo (Ctrl+Z,
 Ctrl+Y). Zoom with the wheel or two fingers, pan by dragging with the middle button, and double
 middle-click or Home for zoom extents; the view is the editor's own and does not change the document. Layers opens `LayerPanel`; new elements go on the current layer and take its colour, line type and
 width. `labels` and `prompt` replace the English texts. A document that arrives from elsewhere empties the undo history.

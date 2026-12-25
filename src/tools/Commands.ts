@@ -1,6 +1,6 @@
 /** What a typed command does: the name of a tool of the editor, or of one of its other actions. */
 export type CommandName =
-  | 'line' | 'polyline' | 'circle' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'table' | 'divide' | 'measure-place' | 'lengthen' | 'array-path'
+  | 'line' | 'polyline' | 'circle' | 'ellipse' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'table' | 'divide' | 'measure-place' | 'lengthen' | 'array-path'
   | 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'fillet' | 'chamfer' | 'stretch'
   | 'break' | 'array' | 'erase' | 'join' | 'hatch'
   | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
@@ -15,6 +15,7 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   line: ['line', 'l'],
   polyline: ['pline', 'pl', 'polyline'],
   circle: ['circle', 'c'],
+  ellipse: ['ellipse', 'el'],
   arc: ['arc', 'a'],
   polygon: ['polygon', 'pol'],
   rectangle: ['rectang', 'rec', 'rectangle'],

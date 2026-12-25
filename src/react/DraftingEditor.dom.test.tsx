@@ -2463,3 +2463,26 @@ describe('a sheet’s title block, printing and reading', () => {
     }
   })
 })
+
+describe('the ELLIPSE tool', () => {
+  it('is chosen by its button, asks in turn and draws one by points', () => {
+    let latest: EditorDocument = { ...drawing, elements: [] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Ellipse')!)
+    expect(host.textContent).toContain('End of an axis')
+    click(button('By centre (c)')!)
+    expect(button('By centre (c)')!.getAttribute('aria-pressed')).toBe('true')
+    expect(host.textContent).toContain('Centre of the ellipse')
+    key('c')
+    expect(host.textContent).toContain('End of an axis')
+    point(300, 300)
+    point(500, 300)
+    point(400, 350)
+    expect(latest.elements[0]).toMatchObject({ type: 'ellipse', x: 300, y: 250, width: 200, height: 100 })
+  })
+})
