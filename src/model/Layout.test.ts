@@ -78,7 +78,7 @@ describe('layouts', () => {
     const copy = copyElements(drawing, [id('shape-1')])!
     const pasted = pasteClipboard({ ...drawing, nextElementSeq: 8 }, copy, { x: 0, y: 0 })
     expect(pasted.ids).toEqual(['shape-10'])
-    expect(toDxf(drawing).skipped.layouts).toBe(1)
+    expect(toDxf(drawing, { version: 'R12' }).skipped.layouts).toBe(1)
   })
 
   it('draw each viewport’s piece of the model at its scale, clipped, with the paper’s own elements over', () => {

@@ -13,6 +13,8 @@ import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
 import { getBlockById, getInsertionPoint, placeAttributes, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
 import { fromPaper } from '../model/PaperSize'
+import { paperSizeOf } from '../model/Layout'
+import { translateElement } from '../geometry/Transform'
 import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type PolylineElement, type SplineDefinition, type TableElement, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
@@ -90,6 +92,8 @@ interface Target {
   out: Writer
   /** The block record the entities belong to. */
   owner: string
+  /** On a layout's paper, not in the model. */
+  paper?: boolean
 }
 
 /** Names as DXF allows them: without the characters it forbids, and unlike each other whatever their case. */
@@ -211,8 +215,10 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     }
   }
 
-  function head({ out, owner }: Target, type: string, look: Look, subclass?: string, id = handle()): Writer {
-    out.pair(0, type).pair(5, id).pair(330, owner).pair(100, 'AcDbEntity').pair(8, text(look.layer))
+  function head({ out, owner, paper }: Target, type: string, look: Look, subclass?: string, id = handle()): Writer {
+    out.pair(0, type).pair(5, id).pair(330, owner).pair(100, 'AcDbEntity')
+    if (paper) out.pair(67, 1)
+    out.pair(8, text(look.layer))
     out.pair(6, look.byLayer?.lineType ? 'BYLAYER' : look.lineType)
     if (look.byLayer?.color) out.pair(62, 256)
     else writeColor(out, look.color)
@@ -505,7 +511,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     if (!count) return
 
     const attribute = (where: Vec2, height: number, value: string, rotation: number, name: string, visible: boolean) => {
-      const part = head({ out, owner: id }, 'ATTRIB', look, 'AcDbText')
+      const part = head({ out, owner: id, paper: target.paper }, 'ATTRIB', look, 'AcDbText')
       part.point(where).pair(40, height).pair(1, text(value)).pair(50, rotation)
       part.pair(100, 'AcDbAttribute').pair(2, tagOf(name, element.id)).pair(70, visible ? 0 : 1)
     }
@@ -516,7 +522,9 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     })
     const height = (element.height || 1) / 10
     others.forEach(([name, value], index) => attribute({ x: at.x, y: at.y + index * height * 1.5 }, height, value, 0, name, false))
-    out.pair(0, 'SEQEND').pair(5, handle()).pair(330, id).pair(100, 'AcDbEntity').pair(8, text(look.layer))
+    out.pair(0, 'SEQEND').pair(5, handle()).pair(330, id).pair(100, 'AcDbEntity')
+    if (target.paper) out.pair(67, 1)
+    out.pair(8, text(look.layer))
   }
 
   function writeDefinition(target: Target, block: BlockDefinition, definition: AttributeDefinition) {
@@ -607,6 +615,63 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
 
   const entities = new Writer()
   writeElements({ out: entities, owner: modelRecord }, document.elements)
+
+  // The first layout is the paper space DXF always has; each other one is a paper space block of its own.
+  const unit = fromPaper({ units: document.units, drawingScale: 1 }, 1)!
+  const layoutTaken = new Set(['MODEL'])
+  const papers = (document.layouts ?? []).map((layout, index) => ({
+    layout,
+    name: uniqueName(layout.name, layoutTaken, 'Layout'),
+    block: index === 0 ? '*Paper_Space' : `*Paper_Space${index - 1}`,
+    record: index === 0 ? paperRecord : handle(),
+    id: index === 0 ? FIXED.paperLayout : handle(),
+    body: new Writer(),
+    ...paperSizeOf(layout),
+  }))
+  const layerHandles = new Map((document.layers ?? []).map((layer) => [layer.id, handle()]))
+  // Viewports lie on a layer that is not printed, so that their borders are not.
+  const viewportLayer = papers.length > 0 ? uniqueName('VIEWPORTS', layerTaken, 'VIEWPORTS') : null
+  papers.forEach((paper, index) => {
+    const target: Target = { out: index === 0 ? entities : paper.body, owner: paper.record, paper: true }
+    // The paper as a whole, which every layout has for its first viewport.
+    writeViewport(target, {
+      number: 1,
+      at: { x: paper.width / 2, y: paper.height / 2 },
+      size: { width: paper.width * 1.1, height: paper.height * 1.1 },
+      view: { x: paper.width / 2, y: paper.height / 2 },
+      viewHeight: paper.height * 1.1,
+      flags: 0,
+      frozen: [],
+    })
+    paper.layout.viewports.forEach((viewport, order) => {
+      writeViewport(target, {
+        number: order + 2,
+        at: { x: viewport.x + viewport.width / 2, y: paper.height - viewport.y - viewport.height / 2 },
+        size: viewport,
+        view: { x: viewport.center.x, y: -viewport.center.y },
+        // As much of the model as the window is high at its scale.
+        viewHeight: viewport.height * viewport.scale * unit,
+        flags: viewport.locked ? 0x4000 : 0,
+        frozen: (viewport.hiddenLayerIds ?? []).flatMap((id) => layerHandles.get(id) ?? []),
+      })
+    })
+    // Paper millimetres with y down become DXF's, up from the lower edge.
+    writeElements(target, paper.layout.elements.map((element) => translateElement(element, { x: 0, y: -paper.height })))
+  })
+
+  function writeViewport(
+    { out, owner }: Target,
+    viewport: { number: number; at: Vec2; size: { width: number; height: number }; view: Vec2; viewHeight: number; flags: number; frozen: readonly string[] },
+  ) {
+    out.pair(0, 'VIEWPORT').pair(5, handle()).pair(330, owner).pair(100, 'AcDbEntity').pair(67, 1).pair(8, text(viewportLayer!))
+    out.pair(100, 'AcDbViewport').pair(10, viewport.at.x).pair(20, viewport.at.y).pair(30, 0)
+    out.pair(40, viewport.size.width).pair(41, viewport.size.height).pair(68, viewport.number).pair(69, viewport.number)
+    out.pair(12, viewport.view.x).pair(22, viewport.view.y).pair(13, 0).pair(23, 0).pair(14, 10).pair(24, 10).pair(15, 10).pair(25, 10)
+    out.pair(16, 0).pair(26, 0).pair(36, 1).pair(17, 0).pair(27, 0).pair(37, 0)
+    out.pair(42, 50).pair(43, 0).pair(44, 0).pair(45, viewport.viewHeight).pair(50, 0).pair(51, 0).pair(72, 100)
+    for (const layer of viewport.frozen) out.pair(331, layer)
+    out.pair(90, viewport.flags).pair(1, '').pair(281, 0).pair(71, 0).pair(74, 0)
+  }
   const definitions = (document.blocks ?? []).map((block) => {
     const body = new Writer()
     const target = { out: body, owner: blockRecords.get(block.id)! }
@@ -619,6 +684,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   const blocks = [
     { name: '*Model_Space', record: modelRecord, base: { x: 0, y: 0 }, body: new Writer(), flags: 0 },
     { name: '*Paper_Space', record: paperRecord, base: { x: 0, y: 0 }, body: new Writer(), flags: 0 },
+    ...papers.slice(1).map((paper) => ({ name: paper.block, record: paper.record, base: { x: 0, y: 0 }, body: paper.body, flags: 0 })),
     ...[...arrowRecords].map(([arrow, record]) => ({
       name: arrow === 'dot' ? '_DOT' : '_NONE', record, base: { x: 0, y: 0 }, body: arrow === 'dot' ? dotBlock(record, handle) : new Writer(), flags: 0,
     })),
@@ -635,7 +701,11 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       : boxFromPoints([{ x: 0, y: 0 }, { x: 420, y: 297 }])
 
   const tables = new Writer()
-  writeTables(tables, document, layerNames, styleNames, arrowRecords, blocks, bounds, handle)
+  writeTables(tables, document, layerNames, styleNames, arrowRecords, blocks, bounds, handle, {
+    handles: layerHandles,
+    viewports: viewportLayer,
+    paperLayouts: new Map(papers.map((paper) => [paper.block, paper.id])),
+  })
 
   const blockSection = new Writer()
   for (const block of blocks) {
@@ -647,7 +717,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   }
 
   const objects = new Writer()
-  writeObjects(objects, modelRecord, paperRecord)
+  writeObjects(objects, modelRecord, paperRecord, papers)
 
   const out = new Writer()
   out.section('HEADER', () => {
@@ -693,6 +763,7 @@ function writeTables(
   blocks: readonly { name: string; record: string }[],
   bounds: Box2,
   handle: () => string,
+  layouts: { handles: ReadonlyMap<string, string>; viewports: string | null; paperLayouts: ReadonlyMap<string, string> },
 ): void {
   const table = (name: string, count: number, body: (owner: string) => void, subclass?: string) => {
     const owner = handle()
@@ -735,10 +806,10 @@ function writeTables(
   })
 
   const layers = document.layers ?? []
-  table('LAYER', layers.length + 1, (owner) => {
+  table('LAYER', layers.length + (layouts.viewports ? 2 : 1), (owner) => {
     record('LAYER', owner, 'AcDbLayerTableRecord', '0').pair(70, 0).pair(62, 7).pair(6, 'CONTINUOUS').pair(370, DEFAULT_WEIGHT)
     for (const layer of layers) {
-      record('LAYER', owner, 'AcDbLayerTableRecord', layerNames.get(layer.id)!).pair(70, layer.locked ? 4 : 0)
+      record('LAYER', owner, 'AcDbLayerTableRecord', layerNames.get(layer.id)!, layouts.handles.get(layer.id)).pair(70, layer.locked ? 4 : 0)
       const color = new Writer()
       writeColor(color, layer.color)
       const [index, trueColor] = color.values()
@@ -746,6 +817,10 @@ function writeTables(
       out.pair(62, layer.visible ? Number(index) : -Number(index))
       if (trueColor !== undefined) out.pair(420, Number(trueColor))
       out.pair(6, LINE_TYPES[layer.lineType ?? 'solid']).pair(370, weightOf(layer.lineWeight))
+    }
+    if (layouts.viewports) {
+      // 290 0: not printed.
+      record('LAYER', owner, 'AcDbLayerTableRecord', layouts.viewports).pair(70, 0).pair(62, 7).pair(6, 'CONTINUOUS').pair(290, 0).pair(370, DEFAULT_WEIGHT)
     }
   })
 
@@ -802,32 +877,43 @@ function writeTables(
     for (const block of blocks) {
       record('BLOCK_RECORD', owner, 'AcDbBlockTableRecord', block.name, block.record)
       if (block.name === '*Model_Space') out.pair(340, FIXED.modelLayout)
-      if (block.name === '*Paper_Space') out.pair(340, FIXED.paperLayout)
+      const paperLayout = layouts.paperLayouts.get(block.name) ?? (block.name === '*Paper_Space' ? FIXED.paperLayout : undefined)
+      if (paperLayout !== undefined) out.pair(340, paperLayout)
     }
   })
 }
 
 /** The named object dictionary, its groups and the two layouts AutoCAD expects. */
-function writeObjects(out: Writer, modelRecord: string, paperRecord: string): void {
+function writeObjects(
+  out: Writer,
+  modelRecord: string,
+  paperRecord: string,
+  papers: readonly { id: string; name: string; record: string; width: number; height: number }[],
+): void {
+  // A drawing without layouts still has the one paper space.
+  const sheets = papers.length > 0 ? papers : [{ id: FIXED.paperLayout, name: 'Layout1', record: paperRecord, width: 420, height: 297 }]
   const dictionary = (id: string, owner: string, entries: [string, string][]) => {
     out.pair(0, 'DICTIONARY').pair(5, id).pair(330, owner).pair(100, 'AcDbDictionary').pair(281, 1)
     for (const [name, value] of entries) out.pair(3, name).pair(350, value)
   }
   dictionary(FIXED.root, '0', [['ACAD_GROUP', FIXED.groups], ['ACAD_LAYOUT', FIXED.layouts]])
   dictionary(FIXED.groups, FIXED.root, [])
-  dictionary(FIXED.layouts, FIXED.root, [['Model', FIXED.modelLayout], ['Layout1', FIXED.paperLayout]])
+  dictionary(FIXED.layouts, FIXED.root, [['Model', FIXED.modelLayout], ...sheets.map((sheet): [string, string] => [sheet.name, sheet.id])])
 
-  const layout = (id: string, name: string, order: number, record: string) => {
+  const layout = (id: string, name: string, order: number, record: string, size = { width: 420, height: 297 }, margins = [7.5, 20, 7.5, 20]) => {
     out.pair(0, 'LAYOUT').pair(5, id).pair(330, FIXED.layouts).pair(100, 'AcDbPlotSettings')
-    out.pair(1, '').pair(4, 'A3').pair(6, '').pair(40, 7.5).pair(41, 20).pair(42, 7.5).pair(43, 20).pair(44, 420).pair(45, 297)
+    out.pair(1, '').pair(4, size.width === 420 && size.height === 297 ? 'A3' : `${size.width}x${size.height}`).pair(6, '')
+    out.pair(40, margins[0]).pair(41, margins[1]).pair(42, margins[2]).pair(43, margins[3]).pair(44, size.width).pair(45, size.height)
     out.pair(46, 0).pair(47, 0).pair(48, 0).pair(49, 0).pair(140, 0).pair(141, 0).pair(142, 1).pair(143, 1)
     out.pair(70, order === 0 ? 1024 : 0).pair(72, 1).pair(73, 0).pair(74, 5).pair(7, '').pair(75, 16).pair(76, 0)
     out.pair(77, 2).pair(78, 300).pair(147, 1).pair(148, 0).pair(149, 0)
-    out.pair(100, 'AcDbLayout').pair(1, name).pair(70, 1).pair(71, order).pair(10, 0).pair(20, 0).pair(11, 420).pair(21, 297)
+    out.pair(100, 'AcDbLayout').pair(1, name).pair(70, 1).pair(71, order).pair(10, 0).pair(20, 0).pair(11, size.width).pair(21, size.height)
     out.pair(12, 0).pair(22, 0).pair(32, 0).pair(14, 0).pair(24, 0).pair(34, 0).pair(15, 0).pair(25, 0).pair(35, 0).pair(146, 0)
     out.pair(13, 0).pair(23, 0).pair(33, 0).pair(16, 1).pair(26, 0).pair(36, 0).pair(17, 0).pair(27, 1).pair(37, 0)
     out.pair(76, 1).pair(330, record)
   }
   layout(FIXED.modelLayout, 'Model', 0, modelRecord)
-  layout(FIXED.paperLayout, 'Layout1', 1, paperRecord)
+  if (papers.length === 0) layout(FIXED.paperLayout, 'Layout1', 1, paperRecord)
+  // The paper of a layout is its own, with nothing kept off its edges.
+  else papers.forEach((paper, index) => layout(paper.id, paper.name, index + 1, paper.record, paper, [0, 0, 0, 0]))
 }
