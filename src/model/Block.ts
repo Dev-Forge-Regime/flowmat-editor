@@ -92,7 +92,7 @@ export function findBlockCycle(blocks: readonly BlockDefinition[]): string | nul
 }
 
 /** Where a point of an insert's block, already scaled, lands on the canvas. */
-function placeInBox(insert: Pick<InsertElement, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'mirrored'>): (point: Vec2) => Vec2 {
+export function placeInBox(insert: Pick<InsertElement, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'mirrored'>): (point: Vec2) => Vec2 {
   const place = toCanvasPoint(insert)
   return insert.mirrored ? (point) => place({ x: insert.width - point.x, y: point.y }) : place
 }

@@ -82,6 +82,11 @@ objects first, then follows ortho or polar tracking, then the grid; `resolveDraw
 tangent of a quarter of the arc's angle, positive counterclockwise on screen) curves the segment after it.
 `createArcElement({ id, start, through, end })` makes a single arc. Uneven resizing keeps arcs circular.
 
+`PROPERTIES` (`pr`) opens a window on what is chosen: layer, colour, and by kind the place, length, radius, angle,
+size, turn, scale and text height, with y going up and angles counterclockwise as they are typed. With several chosen it
+shows what all have, and "Several values" where they differ; a value typed goes to all of them as one step. What is on a
+locked layer is only read. A dimension's and a leader's points are moved on the drawing, not here.
+
 `BEDIT` (`be`), or "Edit block" with one insert chosen, opens the block's definition in the editor with its base point
 at (0, 0), with its own undo. "Save and close" puts it in place as one step of the drawing's undo: every insert of it,
 on the layouts too and inside other blocks, keeps its base point where it was. "Cancel" leaves the drawing as it was. A
