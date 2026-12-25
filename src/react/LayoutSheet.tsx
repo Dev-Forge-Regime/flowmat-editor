@@ -51,6 +51,7 @@ function NumberField({ label, value, disabled, read, onValue }: {
         inputMode="decimal"
         value={typed}
         disabled={disabled}
+        data-settled={typed === said || undefined}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={submit}
         onKeyDown={(event) => event.key === 'Enter' && submit()}

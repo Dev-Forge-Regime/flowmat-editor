@@ -334,12 +334,12 @@ const DEFAULT_LABELS = {
   'layout-save-svg': 'Save SVG',
   'layout-title-block': 'Add title block',
   'layout-clear-paper': 'Clear the paper',
-  'layout-text': 'Text',
   'layout-tb-title': 'Title',
   'layout-tb-number': 'Drawing no.',
   'layout-tb-drawn': 'Drawn by',
   'layout-tb-date': 'Date',
   'layout-tb-scale': 'Scale',
+  'layout-tb-as-noted': 'As noted',
   'layout-draw': 'Draw on the paper',
   'layout-draw-done': 'Back to the sheet',
   'layout-no-units': 'The drawing has no unit, so this is not a true scale. Set the unit first.',
@@ -1905,7 +1905,9 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     // On a layout the model is out of sight: only undo and redo reach the drawing.
     if (paper) {
       const letter = event.key.toLowerCase()
-      const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement
+      // A field still being typed in keeps its own undo; one that says what the drawing has passes it on.
+      const field =
+        event.target instanceof HTMLInputElement && event.target.type !== 'checkbox' && !('settled' in event.target.dataset)
       if (field || event.defaultPrevented || readOnly || !(event.ctrlKey || event.metaKey) || (letter !== 'z' && letter !== 'y')) return
       event.preventDefault()
       if (letter === 'y' || event.shiftKey) history.redo()

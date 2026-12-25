@@ -2204,6 +2204,52 @@ describe('a sheet’s title block, printing and reading', () => {
     expect(now().layouts![0].elements).toEqual([])
   })
 
+  const undoHere = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+  const scaleSaid = (now: () => EditorDocument) => {
+    const found = now().layouts![0].elements.find((element) => element.id.startsWith('paper-value-scale-'))
+    return (found as { text: string }).text
+  }
+  const windowScale = (scale: string) => {
+    act(() => void host.querySelector('.flowmat-drafting-window')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    write('Scale 1:', scale)
+  }
+
+  it('keeps the title block’s scale true to the windows, unless other words were typed', () => {
+    const now = sheet()
+    click(button('Add title block')!)
+    const made = scaleSaid(now)
+    windowScale('50')
+    expect(scaleSaid(now)).toBe('1:50')
+    key('z', { ctrlKey: true })
+    expect([scaleSaid(now), now().layouts![0].viewports[0].scale === 50]).toEqual([made, false])
+    click(button('Add viewport')!)
+    windowScale('7')
+    expect(scaleSaid(now)).toBe('As noted')
+    write('Scale', 'NTS')
+    windowScale('9')
+    expect(scaleSaid(now)).toBe('NTS')
+  })
+
+  it('takes a typed value back with Ctrl+Z from the field where Enter left the focus', () => {
+    sheet()
+    click(button('Add title block')!)
+    const input = field('Drawing no.')
+    input.focus()
+    write('Drawing no.', 'P-001')
+    expect(document.activeElement).toBe(input)
+    undoHere()
+    expect(input.value).toBe('-')
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('has a field for the title block’s values only', () => {
+    const now = sheet()
+    click(button('Add title block')!)
+    const fields = all<HTMLInputElement>('.flowmat-drafting-paper-fields input[size="12"]')
+    expect(fields).toHaveLength(5)
+    expect(now().layouts![0].elements.filter((element) => element.type === 'text')).toHaveLength(10)
+  })
+
   it('draws the title block anew for another paper, its words kept', () => {
     const now = sheet()
     click(button('Add title block')!)

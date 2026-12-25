@@ -2,6 +2,7 @@ import { createRectangleElement } from '../elements/RectangleElement'
 import { createLineElement } from '../elements/LineElement'
 import { fitTextBox } from '../elements/TextLayout'
 import { createTextElement } from '../elements/TextElement'
+import type { LengthUnit } from '../model/EditorDocument'
 import type { EditorElement, TextElement } from '../model/EditorElement'
 import { toElementId } from '../model/ElementId'
 import { paperSizeOf, type Layout } from '../model/Layout'
@@ -56,22 +57,43 @@ export function titleBlock(layout: Layout, names: Record<TitleRow, string>, valu
 
 export interface PaperText {
   element: TextElement
-  /** The heading it stands beside in a title block; null for a text that has none. */
+  row: TitleRow
+  /** The heading it stands beside; null when the heading has been taken off the paper. */
   name: string | null
 }
 
-/** The texts on a sheet whose words can be changed: all but a title block's headings. */
-export function paperTexts(layout: Layout): PaperText[] {
-  const texts = layout.elements.filter((element): element is TextElement => element.type === 'text')
-  const names = new Map(
-    texts.flatMap((element) => {
-      const row = /^paper-label-([a-z]+)-/.exec(element.id)?.[1]
-      return row ? [[row, element.text] as const] : []
-    }),
-  )
-  return texts
-    .filter((element) => !element.id.startsWith('paper-label-'))
-    .map((element) => ({ element, name: names.get(/^paper-value-([a-z]+)-/.exec(element.id)?.[1] ?? '') ?? null }))
+const textOf = (layout: Layout, kind: 'label' | 'value', row: TitleRow) =>
+  layout.elements.find((element): element is TextElement => element.type === 'text' && element.id.startsWith(`paper-${kind}-${row}-`))
+
+/** The title block's values, top down. The sheet's other words are changed by drawing on the paper. */
+export const paperTexts = (layout: Layout): PaperText[] =>
+  TITLE_ROWS.flatMap((row) => {
+    const element = textOf(layout, 'value', row)
+    return element ? [{ element, row, name: textOf(layout, 'label', row)?.text ?? null }] : []
+  })
+
+const ratio = (scale: number) => `1:${Number(scale.toFixed(4))}`
+
+/**
+ * What a title block says of the sheet's scale: the windows' own where they share one, `asNoted` where they differ,
+ * and "-" where there is no window, or the drawing has no units for a scale to be true in.
+ */
+export function scaleText(layout: Layout, units: LengthUnit | undefined, asNoted: string): string {
+  const said = new Set(layout.viewports.map((viewport) => ratio(viewport.scale)))
+  if (!units || said.size === 0) return '-'
+  return said.size === 1 ? [...said][0] : asNoted
+}
+
+/**
+ * The layout after a change, its title block's scale following its windows. Words that did not say the scale before
+ * the change, such as "NTS", are somebody's own and stay.
+ */
+export function rescaled(before: Layout, after: Layout, units: LengthUnit | undefined, asNoted: string): Layout {
+  const element = textOf(after, 'value', 'scale')
+  const first = before.viewports[0]
+  if (!element || (element.text !== scaleText(before, units, asNoted) && !(first && element.text === ratio(first.scale)))) return after
+  const next = scaleText(after, units, asNoted)
+  return next === element.text ? after : withWords(after, element, next)
 }
 
 /** The layout with a text's words changed; its box grows or shrinks with them. */
@@ -86,8 +108,7 @@ export function retitled(layout: Layout): Layout {
   const said = (kind: 'label' | 'value') =>
     Object.fromEntries(
       TITLE_ROWS.map((row) => {
-        const found = layout.elements.find((element) => element.type === 'text' && element.id.startsWith(`paper-${kind}-${row}-`))
-        return [row, found?.type === 'text' ? found.text : '-']
+        return [row, textOf(layout, kind, row)?.text ?? '-']
       }),
     ) as Record<TitleRow, string>
   const rest = layout.elements.filter((element) => !element.id.startsWith('paper-'))
