@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dimension commands take typed points.
 - The toolbar is grouped into tabs and takes one Tab stop; its windows open in one panel beside the drawing.
 - Object snap settings, one-point overrides, Tab through snap points, and object snap tracking.
 - Selecting, changing tab or starting a command no longer moves or resizes the drawing.
