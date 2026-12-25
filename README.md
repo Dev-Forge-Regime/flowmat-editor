@@ -244,16 +244,21 @@ point at a scale with layers of their own hidden, and elements placed in paper m
 shows tabs under the drawing for the model and each layout: a new layout is an A3 sheet with one viewport on the whole
 model, and can be renamed, given another paper or removed. Viewports can be added, moved (by dragging or the arrow keys),
 sized by their corner or by typing, given a scale and layers of their own to hide, and deleted. Locking a viewport
-holds its scale and what it shows; it can still be moved and sized. A frame and title block can be put on the paper and
-its words changed; a sheet can be printed (and saved as PDF from the print dialog) or saved as SVG; and a DXF file opened
-in the editor brings its layouts. Other drawing on the paper is not possible yet. Without the prop the
+holds its scale and what it shows; it can still be moved and sized.
+
+"Draw on the paper" opens the editor on the layout's own elements, in paper millimetres, over the sheet and its windows:
+the tools, snapping, dimensions, blocks and layers work as on the model, and undo is the drawing's one history. Opening a
+file, printing and PURGE are not offered there, and a layer, block or style the model uses cannot be taken from it.
+
+A frame and title block can be put on the paper and its words changed; a sheet can be printed (and saved as PDF from
+the print dialog) or saved as SVG; and a DXF file opened in the editor brings its layouts. Without the prop the
 editor is as before, and layouts in a document are kept. DXF (not R12) writes
 each layout as a paper space with its viewports on an unprinted `VIEWPORTS` layer; and `fromDxf(file, { layouts: true })`
 reads them back, a viewport's scale being what it shows against its height on paper. Turned, clipped, 3D and switched-off
 viewports are left out and named in `skipped`; a sheet with nothing on it is no layout. The paper space is stood inside
 the layout's limits, or without them the margins of the page setup turned with the paper and moved by its plot origin,
 and sized by the plot scale. `toSvgLayout` starts its ids with
-the layout's id, or `idPrefix`, so that sheets can share a page. Without `layouts`, which the editor does not pass yet, what a file has on
+the layout's id, or `idPrefix`, so that sheets can share a page. Without `layouts`, which the editor passes only with its own `layouts` prop, what a file has on
 paper space is left out, and reported, where the file has a model. PURGE and removing a layer count what layouts use. A drawing with a layout is written with `schemaVersion` 6,
 which older versions refuse; an empty list is kept as such and needs no newer version.
 

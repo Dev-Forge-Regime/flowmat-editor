@@ -2041,9 +2041,48 @@ describe('viewports on a layout', () => {
     pointer(host.querySelector('.flowmat-drafting-window-grip')!, 'pointerdown', ...at(300, 200))
     pointer(surface(), 'pointermove', ...at(900, 200))
     pointer(surface(), 'pointerup', ...at(900, 200))
-    expect([view(now, 1).width, view(now, 1).x]).toEqual([Number((before.width + 600).toFixed(2)), 0])
+    // Pulled past the paper it stops at its edge, the left side where it was.
+    expect([view(now, 1).x, view(now, 1).width]).toEqual([before.x + 20, Number((420 - (before.x + 20)).toFixed(2))])
     key('z', { ctrlKey: true })
     expect(view(now, 1).width).toBe(before.width)
+  })
+
+  it('keep the focus on the fields as values change, and on a window or the button after one is deleted', () => {
+    const now = sheet()
+    choose()
+    const height = field('Height (mm)')
+    act(() => field('Width (mm)').focus())
+    write('Width (mm)', '100')
+    // The same field still, so that Tab goes on to it.
+    expect(field('Height (mm)')).toBe(height)
+    expect(document.activeElement).toBe(field('Width (mm)'))
+    click(button('Add viewport')!)
+    choose(0)
+    press(windows()[0], 'Delete')
+    expect(document.activeElement).toBe(windows()[0])
+    press(windows()[0], 'Delete')
+    expect(document.activeElement).toBe(button('Add viewport'))
+    expect(now().layouts![0].viewports).toEqual([])
+  })
+
+  it('lets go of the window, or of a drag, on Escape', () => {
+    const now = sheet()
+    choose()
+    press(windows()[0], 'Escape')
+    expect(host.querySelector('.flowmat-drafting-viewport-fields')).toBeNull()
+    const before = view(now)
+    pointer(windows()[0], 'pointerdown', 600, 400)
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointermove', 700, 400)
+    press(windows()[0], 'Escape')
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointerup', 700, 400)
+    expect(view(now)).toEqual(before)
+  })
+
+  it('says the scale is not true in a drawing without a unit', () => {
+    show({ layouts: true, document: { ...drawing, layouts: [{ id: 'l', name: 'A', paper: 'A4', landscape: true, elements: [], viewports: [{ id: 'v', x: 10, y: 10, width: 50, height: 50, center: { x: 0, y: 0 }, scale: 50 }] }] } })
+    click(all<HTMLButtonElement>('.flowmat-drafting-sheets [role="tab"]')[1])
+    act(() => (host.querySelector('.flowmat-drafting-window') as unknown as HTMLElement).focus())
+    expect(host.querySelector('[role="note"]')!.textContent).toContain('no unit')
   })
 
   it('take a scale, hide layers of their own and keep their view when locked', () => {
@@ -2060,6 +2099,69 @@ describe('viewports on a layout', () => {
     click(field('Lock the view'))
     click(button('Show all')!)
     expect(view(now).scale).not.toBe(25)
+  })
+})
+
+describe('drawing on a layout’s paper', () => {
+  function onPaper() {
+    let latest: EditorDocument = { ...drawing, units: 'mm', layers: [createLayer({ id: 'w', name: 'Model only' })] }
+    latest = { ...latest, elements: latest.elements.map((element) => ({ ...element, layerId: 'w' })) }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ layouts: true, document: next, onChange })
+    }
+    const shown = show({ layouts: true, document: latest })
+    shown.again({ layouts: true, document: latest, onChange })
+    click(button('New layout')!)
+    click(button('Draw on the paper')!)
+    return () => latest
+  }
+  const inner = () => host.querySelector<HTMLElement>('.flowmat-drafting-paper .flowmat-drafting')!
+  const press = (name: string) => click([...inner().querySelectorAll('button')].find((entry) => entry.textContent === name)!)
+  // A3 is 420 by 297 mm, drawn 1200 wide in a surface the test measures as 1200 by 800.
+  const at = (x: number, y: number) => {
+    const view = { width: 1200, height: (297 * 1200) / 420 }
+    const fit = Math.min(1200 / view.width, 800 / view.height)
+    return [(1200 - view.width * fit) / 2 + x * (1200 / 420) * fit, (800 - view.height * fit) / 2 + y * (1200 / 420) * fit] as const
+  }
+  const tap = (x: number, y: number) => {
+    const surface = inner().querySelector('svg.flowmat-editor-surface')!
+    const [clientX, clientY] = at(x, y)
+    for (const type of ['pointerdown', 'pointerup']) {
+      act(() => void surface.dispatchEvent(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true })))
+    }
+  }
+  const keys = (name: string, extra: KeyboardEventInit = {}) =>
+    act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })))
+
+  it('uses the model’s tools on the paper’s elements, in millimetres, with one undo for both', () => {
+    const now = onPaper()
+    const model = now().elements
+    press('Line')
+    tap(50, 50)
+    tap(150, 50)
+    const [made] = now().layouts![0].elements as LineElement[]
+    expect([made.x, made.y, made.width].map((value) => Math.round(value))).toEqual([50, 50, 100])
+    expect(now().elements).toBe(model)
+    expect(now().nextElementSeq).toBeGreaterThan(1)
+    expect(() => serializeEditorDocument(now())).not.toThrow()
+    keys('z', { ctrlKey: true })
+    expect(now().layouts![0].elements).toEqual([])
+    expect(now().elements).toEqual(model)
+    keys('y', { ctrlKey: true })
+    expect(now().layouts![0].elements).toHaveLength(1)
+    click(button('Back to the sheet')!)
+    expect(host.querySelector('img')).not.toBeNull()
+  })
+
+  it('has no file, print or purge, and does not take from the model what the model uses', () => {
+    const now = onPaper()
+    expect(inner().querySelector('[role="tab"][data-group="file"]')).toBeNull()
+    press('Layers')
+    const layers = inner().querySelector('.flowmat-drafting-layers')!
+    click([...layers.querySelectorAll('button')].find((entry) => entry.textContent === 'Remove')!)
+    expect(now().layers!.map((layer) => layer.id)).toEqual(['w'])
+    expect(now().elements.every((element) => element.layerId === 'w')).toBe(true)
   })
 })
 

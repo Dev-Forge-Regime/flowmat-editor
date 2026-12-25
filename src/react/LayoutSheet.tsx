@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { EditorDocument } from '../model/EditorDocument'
 import { LAYOUT_LIMITS, paperSizeOf, type Layout, type Viewport } from '../model/Layout'
 import { toSvgLayout } from '../renderer/svg/SvgLayout'
@@ -7,7 +7,7 @@ import { newViewport, showingAll } from './layoutWindows'
 
 export type ViewportLabel =
   | 'layout-preview' | 'layout-viewport' | 'layout-add-viewport' | 'layout-remove-viewport' | 'layout-x' | 'layout-y' | 'layout-width'
-  | 'layout-height' | 'layout-scale' | 'layout-lock' | 'layout-hidden' | 'layout-show-all'
+  | 'layout-height' | 'layout-scale' | 'layout-lock' | 'layout-hidden' | 'layout-show-all' | 'layout-no-units'
 
 /** The smallest a window is made by dragging or typing, in millimetres. */
 const LEAST = 10
@@ -30,11 +30,18 @@ function NumberField({ label, value, disabled, read, onValue }: {
   read?: (typed: string) => number
   onValue: (value: number) => void
 }) {
-  const [typed, setTyped] = useState(String(Number(value.toFixed(4))))
+  const said = String(Number(value.toFixed(4)))
+  const [typed, setTyped] = useState(said)
+  // Changed from elsewhere, the field says the new value; it stays the same field, so the focus stays on it.
+  const [seen, setSeen] = useState(said)
+  if (seen !== said) {
+    setSeen(said)
+    setTyped(said)
+  }
   const submit = () => {
     const next = (read ?? Number)(typed.trim())
     if (typed.trim() !== '' && Number.isFinite(next) && next !== value) onValue(next)
-    else setTyped(String(Number(value.toFixed(4))))
+    else setTyped(said)
   }
   return (
     <label>
@@ -71,9 +78,30 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   /** A window while it is dragged: put in the drawing when let go. */
   const [drag, setDrag] = useState<{ id: string; from: { x: number; y: number }; box: Box; size: boolean; now: Box } | null>(null)
 
+  const addButton = useRef<HTMLButtonElement>(null)
+  const windows = useRef(new Map<string, SVGRectElement>())
   const change = (id: string, changes: Partial<Viewport>) =>
     onChange({ ...layout, viewports: layout.viewports.map((viewport) => (viewport.id === id ? { ...viewport, ...changes } : viewport)) })
-  const remove = (id: string) => onChange({ ...layout, viewports: layout.viewports.filter((viewport) => viewport.id !== id) })
+  /** Takes a window out; the focus goes to the one after it, or to the button that adds one. */
+  const remove = (id: string) => {
+    const at = layout.viewports.findIndex((viewport) => viewport.id === id)
+    const next = layout.viewports[at + 1] ?? layout.viewports[at - 1]
+    if (next) windows.current.get(next.id)?.focus()
+    else addButton.current?.focus()
+    setChosen(next?.id ?? null)
+    onChange({ ...layout, viewports: layout.viewports.filter((viewport) => viewport.id !== id) })
+  }
+
+  /** Escape lets a drag go, or else the window chosen. */
+  function escape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || (!drag && !chosen)) return
+    event.preventDefault()
+    if (drag) setDrag(null)
+    else {
+      windows.current.get(chosen!.id)?.blur()
+      setChosen(null)
+    }
+  }
 
   const onPaper = (event: PointerEvent<SVGElement>) => {
     const sheet = event.currentTarget.ownerSVGElement ?? (event.currentTarget as SVGSVGElement)
@@ -96,7 +124,11 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
     const at = onPaper(event)
     const [dx, dy] = [at.x - drag.from.x, at.y - drag.from.y]
     const { box } = drag
-    setDrag({ ...drag, now: kept(drag.size ? { ...box, width: box.width + dx, height: box.height + dy } : { ...box, x: box.x + dx, y: box.y + dy }, size) })
+    // By its corner the window's left and top stay where they are, and it stops at the paper's edge.
+    const now = drag.size
+      ? kept({ ...box, width: Math.min(box.width + dx, size.width - box.x), height: Math.min(box.height + dy, size.height - box.y) }, size)
+      : kept({ ...box, x: box.x + dx, y: box.y + dy }, size)
+    setDrag({ ...drag, now: drag.size ? { ...now, x: box.x, y: box.y } : now })
   }
 
   function release() {
@@ -127,10 +159,11 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   }
 
   return (
-    <>
+    <div className="flowmat-drafting-sheet-editor" onKeyDown={escape}>
       {!readOnly && (
         <div className="flowmat-drafting-paper-fields">
           <button
+            ref={addButton}
             type="button"
             disabled={layout.viewports.length >= LAYOUT_LIMITS.viewports}
             onClick={() => {
@@ -146,8 +179,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
       <div className="flowmat-drafting-paper-view">
         {/* Over the sheet: what appears on choosing a window must not move or resize what is being pointed at. */}
         {!readOnly && chosen && (
-          // Made anew when the window changes, so that the fields say what it is now.
-          <div key={JSON.stringify(chosen)} className={`flowmat-drafting-viewport-fields${placed.below ? ' flowmat-drafting-viewport-fields--below' : ''}`}>
+          <div key={chosen.id} className={`flowmat-drafting-viewport-fields${placed.below ? ' flowmat-drafting-viewport-fields--below' : ''}`}>
             <NumberField label={labels['layout-x']} value={chosen.x} onValue={(x) => change(chosen.id, kept({ ...chosen, x }, size))} />
             <NumberField label={labels['layout-y']} value={chosen.y} onValue={(y) => change(chosen.id, kept({ ...chosen, y }, size))} />
             <NumberField label={labels['layout-width']} value={chosen.width} onValue={(width) => change(chosen.id, kept({ ...chosen, width }, size))} />
@@ -163,6 +195,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
               }}
               onValue={(scale) => change(chosen.id, { scale })}
             />
+            {!document.units && <span role="note">{labels['layout-no-units']}</span>}
             <button type="button" disabled={chosen.locked} onClick={() => change(chosen.id, showingAll(document, chosen))}>
               {labels['layout-show-all']}
             </button>
@@ -220,6 +253,10 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
                     width={box.width}
                     height={box.height}
                     vectorEffect="non-scaling-stroke"
+                    ref={(element) => {
+                      if (element) windows.current.set(viewport.id, element)
+                      else windows.current.delete(viewport.id)
+                    }}
                     onPointerDown={(event) => press(event, viewport, false)}
                     onKeyDown={(event) => keyDown(event, viewport)}
                     onFocus={() => setChosen(viewport.id)}
@@ -239,6 +276,6 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
           </svg>
         </div>
       </div>
-    </>
+    </div>
   )
 }

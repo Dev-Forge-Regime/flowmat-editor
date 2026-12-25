@@ -40,6 +40,8 @@ interface Props {
   omit?: ReadonlySet<ElementId>
   /** Drawn over the elements, in canvas coordinates. */
   children?: ReactNode
+  /** Drawn under the elements, in canvas units: a sheet of paper, or a picture to draw over. */
+  underlay?: ReactNode
   onPointerDown?: (event: SvgEditorPointerEvent) => void
   onPointerMove?: (event: SvgEditorPointerEvent) => void
   onPointerUp?: (event: SvgEditorPointerEvent) => void
@@ -122,6 +124,7 @@ export function SvgEditorSurface({
   width = 1400,
   height = 900,
   children,
+  underlay,
   handles = true,
   cull = false,
   omit,
@@ -183,6 +186,7 @@ export function SvgEditorSurface({
       <g transform={`translate(${document.camera.x} ${document.camera.y}) scale(${document.camera.zoom})`}>
         {/* The shown area and its size around it, for panning. Left out when the lines would crowd. */}
         {gridSpacing * document.camera.zoom >= 4 && <rect {...grid} fill={`url(#${gridId})`} />}
+        {underlay}
         {inView.map((node) => (
           <DrawnElement
             key={node.id}

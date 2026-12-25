@@ -156,6 +156,16 @@ describe('reading layouts back', () => {
     expect(bare.skipped['VIEWPORT (off)']).toBe(3)
   })
 
+  it('does not count the paper’s own window where layouts are not asked for', () => {
+    const entity = (...pairs: (string | number)[]) => pairs.map(String)
+    const file = (...viewports: string[][]) =>
+      [entity(0, 'SECTION', 2, 'ENTITIES'), entity(0, 'LINE', 10, 0, 20, 0, 11, 1, 21, 0), ...viewports, entity(0, 'ENDSEC', 0, 'EOF')].flat().join('\n')
+    // As AutoCAD writes a layout it has not opened: every number 0.
+    const paper = entity(0, 'VIEWPORT', 67, 1, 69, 0)
+    expect(fromDxf(file(paper)).skipped).toEqual({})
+    expect(fromDxf(file(paper, entity(0, 'VIEWPORT', 67, 1, 69, 0))).skipped).toEqual({ 'VIEWPORT (paper space)': 1 })
+  })
+
   it('is only done where asked', () => {
     const { document, skipped } = fromDxf(dxf)
     expect(document.layouts).toBeUndefined()
