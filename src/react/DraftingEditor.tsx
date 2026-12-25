@@ -327,6 +327,7 @@ const DEFAULT_LABELS = {
   'layout-width': 'Width (mm)',
   'layout-height': 'Height (mm)',
   'layout-scale': 'Scale 1:',
+  'layout-pan': 'Move the view',
   'layout-lock': 'Lock the view',
   'layout-hidden': 'Hidden in this viewport:',
   'layout-show-all': 'Show all',
@@ -582,6 +583,9 @@ const STYLE = `
 .flowmat-drafting-windows { touch-action: none; }
 .flowmat-drafting-window { fill: transparent; stroke: #64748b; stroke-dasharray: 4 3; cursor: move; }
 .flowmat-drafting-window[aria-pressed="true"], .flowmat-drafting-window:focus-visible { stroke: var(--flowmat-selection, #0f766e); stroke-dasharray: none; stroke-width: 2; }
+/* The line round the chosen or focused window says so; the browser's own ring would double it. */
+.flowmat-drafting-window:focus { outline: none; }
+.flowmat-drafting-window--view { cursor: grab; }
 .flowmat-drafting-window-grip { fill: var(--flowmat-window, #2563eb); cursor: nwse-resize; }
 .flowmat-drafting-viewport-fields { position: absolute; inset-inline: 0; inset-block-start: 0; z-index: 1; max-height: 50%; overflow: auto; padding: 4px; background: var(--flowmat-background, #ffffff); }
 .flowmat-drafting-viewport-fields--below { inset-block: auto 0; }

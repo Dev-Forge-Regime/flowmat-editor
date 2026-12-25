@@ -244,7 +244,8 @@ point at a scale with layers of their own hidden, and elements placed in paper m
 shows tabs under the drawing for the model and each layout: a new layout is an A3 sheet with one viewport on the whole
 model, and can be renamed, given another paper or removed. Viewports can be added, moved (by dragging or the arrow keys),
 sized by their corner or by typing, given a scale and layers of their own to hide, and deleted. Locking a viewport
-holds its scale and what it shows; it can still be moved and sized.
+holds its scale and what it shows; it can still be moved and sized. With "Move the view" on, dragging in the chosen viewport or pressing
+the arrow keys moves what it shows; the viewport stays.
 
 "Draw on the paper" opens the editor on the layout's own elements, in paper millimetres counted from the sheet's lower
 left corner with y upwards (as in DXF), over the sheet and its windows. Points cannot be snapped to what a window shows.
