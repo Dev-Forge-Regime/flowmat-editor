@@ -1,3 +1,4 @@
+import { ellipseArcVertices } from '../geometry/EllipseArc'
 import type { DimensionStyleDefinition } from '../model/DimensionStyles'
 import { createTableElement, tableProblem } from '../elements/TableElement'
 import { blockShows, readAcadTable, tableFromXdata } from './DxfTable'
@@ -440,12 +441,9 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
           // Part of an ellipse, run counterclockwise from the start as DXF does.
           const turn = ((sweep % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
           approximate('ELLIPSE (partial)')
-          const points = Array.from({ length: 49 }, (_, index) => {
-            const t = start + (turn * index) / 48
-            const along = Math.cos(t)
-            const across = Math.sin(t) * ratio
-            // The minor axis is the major one turned a quarter counterclockwise as seen.
-            return { x: center.x + major.x * along + major.y * across, y: center.y + major.y * along - major.x * across }
+          const points = ellipseArcVertices({
+            center, along: { x: major.x / half, y: major.y / half }, half, other: half * ratio, from: start,
+            sweep: turn > 0 ? turn : 2 * Math.PI,
           })
           return polyline(points, false)
         }

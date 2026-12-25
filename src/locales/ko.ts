@@ -8,7 +8,7 @@ import type { DxfExportResult } from '../dxf/DxfExport'
 import type { SymbolName } from '../model/Symbols'
 
 const labels: DraftingLabels = {
-  select: '선택', measure: '거리 재기', line: '선', polyline: '폴리라인', arc: '호', circle: '원', polygon: '다각형',
+  select: '선택', measure: '거리 재기', line: '선', polyline: '폴리라인', arc: '호', circle: '원', ellipse: '타원', 'ellipse-by-center': '중심 기준 (c)', 'ellipse-arc': '타원 호 (a)', polygon: '다각형',
   rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', xline: '구성선', ray: '광선', point: '점', spline: '스플라인', table: '표', 'table-rows': '행 수', 'table-columns': '열 수', 'table-row': '행', 'table-column': '열', 'table-cell': '칸 글',
   'row-above': '위에 행', 'row-below': '아래에 행', 'column-left': '왼쪽에 열', 'column-right': '오른쪽에 열',
   'delete-row': '행 지우기', 'delete-column': '열 지우기', 'merge-cells': '칸 병합', 'split-cell': '병합 풀기', divide: '등분', 'measure-place': '길이 분할', lengthen: '길이 조정', 'place-count': '등분 수', 'place-length': '간격',
@@ -73,7 +73,7 @@ const labels: DraftingLabels = {
 
 const prompts: Record<DraftingPromptStep, string> = {
   'next-point': '다음 점 (a: 호, c: 닫기, Enter: 끝)', 'arc-end': '호의 끝점 (l: 선, c: 닫기, Enter: 끝)',
-  through: '호가 지나는 점', end: '끝점', center: '중심', radius: '반지름: 누르거나 입력',
+  through: '호가 지나는 점', end: '끝점', center: '중심', radius: '반지름: 누르거나 입력', 'ellipse-first': '축의 끝점 (c: 중심 기준, a: 호)', 'ellipse-center': '타원의 중심 (c: 축 끝점 기준, a: 호)', 'ellipse-other-end': '축의 다른 끝점', 'ellipse-axis-end': '축의 끝점', 'ellipse-distance': '다른 축의 반지름: 누르거나 길이 입력', 'ellipse-start-angle': '호의 시작: 누르거나 각도 입력', 'ellipse-end-angle': '호의 끝 (반시계 방향): 누르거나 각도 입력',
   'opposite-corner': '반대쪽 구석', 'text-position': '문자를 시작할 곳', text: '문자를 입력하고 Enter',
   select: '대상을 누르세요', 'window-first': '옮길 점을 감싸는 상자의 첫 구석', 'window-opposite': '반대쪽 구석',
   'break-second': '두 번째 끊기 점 (@: 첫 점에서)', 'array-center': '배열의 중심', 'insert-at': '블록을 놓을 곳',

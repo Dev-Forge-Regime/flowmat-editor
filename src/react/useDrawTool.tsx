@@ -9,6 +9,7 @@ import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import {
   drawAt,
+  drawBase,
   drawFinish,
   drawPreview,
   drawTyped,
@@ -78,7 +79,7 @@ export function useDrawTool(options: UseDrawToolOptions) {
   function follow(pointer: Vec2): Vec2 {
     const { state } = latest.current
     const found = resolveDrawingPoint([...getDrawnElements(document), ...toReferenceElements(references)], pointer, {
-      from: state.points[state.points.length - 1],
+      from: drawBase(state),
       snapRadius: snapPixels / document.camera.zoom,
       ortho,
       gridSize,
