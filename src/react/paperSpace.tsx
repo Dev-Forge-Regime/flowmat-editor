@@ -16,6 +16,8 @@ export interface PaperSpace {
   height: number
   /** The sheet and what its windows show, under what is drawn. */
   underlay: ReactNode
+  /** What new lettering is as tall as, where not as on the model. */
+  textSize?: string
 }
 
 export function paperView(layout: Layout): { width: number; height: number; zoom: number } {

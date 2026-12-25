@@ -92,6 +92,14 @@ size, turn, scale and text height, with y going up and angles counterclockwise a
 shows what all have, and "Several values" where they differ; a value typed goes to all of them as one step. What is on a
 locked layer is only read. A dimension's and a leader's points are moved on the drawing, not here.
 
+`BEDIT` (`be`), or "Edit block" with one insert chosen, opens the block's definition in the editor with its base point
+at (0, 0), with its own undo. "Save and close" puts it in place as one step of the drawing's undo: every insert of it,
+on the layouts too and inside other blocks, keeps its base point where it was. "Cancel" leaves the drawing as it was, and
+asks first where there is work to lose. A block cannot be placed inside itself, directly or through others. Saving takes
+to the drawing only what was added, changed or taken out in the block's editor, so that what others did meanwhile stays;
+a block another removed is made again. While there is unsaved work the editor's element has `data-unsaved`, for a host
+to ask before it leaves.
+
 ## Editing
 
 `rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;
