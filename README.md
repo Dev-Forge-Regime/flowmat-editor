@@ -82,6 +82,11 @@ objects first, then follows ortho or polar tracking, then the grid; `resolveDraw
 tangent of a quarter of the arc's angle, positive counterclockwise on screen) curves the segment after it.
 `createArcElement({ id, start, through, end })` makes a single arc. Uneven resizing keeps arcs circular.
 
+`PROPERTIES` (`pr`) opens a window on what is chosen: layer, colour, and by kind the place, length, radius, angle,
+size, turn, scale and text height, with y going up and angles counterclockwise as they are typed. With several chosen it
+shows what all have, and "Several values" where they differ; a value typed goes to all of them as one step. What is on a
+locked layer is only read. A dimension's and a leader's points are moved on the drawing, not here.
+
 ## Editing
 
 `rotateElementsAbout`, `scaleElementsAbout` and `mirrorElements` return moved copies of the elements given;

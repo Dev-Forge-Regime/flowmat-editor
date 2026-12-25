@@ -157,78 +157,83 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
   }
   return (
     <div className="flowmat-drafting-paper">
-      {!readOnly && (
-        <div className="flowmat-drafting-paper-fields">
-          <button type="button" disabled={!canUndo} onClick={onUndo}>{labels.undo}</button>
-          <button type="button" disabled={!canRedo} onClick={onRedo}>{labels.redo}</button>
-          <NameField
-            key={layout.id}
-            name={layout.name}
-            others={document.layouts!.filter((entry) => entry.id !== layout.id).map((entry) => entry.name)}
-            label={labels['layout-name']}
-            takenText={labels['layout-taken']}
-            onName={(name) => change({ name })}
-          />
-          <label>
-            {labels.paper}{' '}
-            <select
-              value={typeof layout.paper === 'string' ? layout.paper : ''}
-              onChange={(event) => changeSheet(retitled(onPaper(document, layout, { paper: event.target.value as keyof typeof LAYOUT_PAPERS })))}
-            >
-              {typeof layout.paper !== 'string' && (
-                <option value="">{`${labels['layout-custom']} ${Math.round(size.width)}×${Math.round(size.height)}`}</option>
-              )}
-              {Object.keys(LAYOUT_PAPERS).map((paper) => (
-                <option key={paper} value={paper}>{paper}</option>
-              ))}
-            </select>
-          </label>
-          {typeof layout.paper === 'string' && (
-            <label>
-              <input type="checkbox" checked={layout.landscape} onChange={(event) => changeSheet(retitled(onPaper(document, layout, { landscape: event.target.checked })))} /> {labels.landscape}
-            </label>
-          )}
-          <button type="button" onClick={() => setDrawingOn(layout.id)}>{labels['layout-draw']}</button>
-          <button type="button" onClick={() => onChange(removeLayout(document, layout.id))}>{labels['layout-delete']}</button>
-        </div>
-      )}
-      <div className="flowmat-drafting-paper-fields">
-        <button type="button" onClick={onPrint}>{labels['layout-print']}</button>
-        <button type="button" onClick={onSave}>{labels['layout-save-svg']}</button>
-        {!readOnly && (
+      <LayoutSheet key={layout.id} document={document} layout={layout} labels={labels} readOnly={readOnly} onChange={changeSheet}
+        tools={
           <>
-            <button
-              type="button"
-              disabled={hasTitleBlock(layout)}
-              onClick={() => {
-                const names = Object.fromEntries(TITLE_ROWS.map((row) => [row, labels[`layout-tb-${row}`]])) as Record<TitleRow, string>
-                const made = titleBlock(layout, names, {
-                  title: layout.name,
-                  number: '-',
-                  drawn: '-',
-                  date: new Date().toLocaleDateString('sv-SE'),
-                  scale: scaleText(layout, document.units, labels['layout-tb-as-noted']),
-                })
-                change({ elements: [...layout.elements, ...made] })
-              }}
-            >
-              {labels['layout-title-block']}
-            </button>
-            <button type="button" disabled={layout.elements.length === 0} onClick={() => change({ elements: [] })}>
-              {labels['layout-clear-paper']}
-            </button>
-            {paperTexts(layout).map(({ element, row, name }) => (
-              <PaperTextField
-                key={element.id}
-                label={name ?? labels[`layout-tb-${row}`]}
-                value={element.text}
-                onValue={(value) => change(withWords(layout, element, value))}
-              />
-            ))}
+            {!readOnly && (
+              <div className="flowmat-drafting-paper-fields">
+                <button type="button" disabled={!canUndo} onClick={onUndo}>{labels.undo}</button>
+                <button type="button" disabled={!canRedo} onClick={onRedo}>{labels.redo}</button>
+                <NameField
+                  key={layout.id}
+                  name={layout.name}
+                  others={document.layouts!.filter((entry) => entry.id !== layout.id).map((entry) => entry.name)}
+                  label={labels['layout-name']}
+                  takenText={labels['layout-taken']}
+                  onName={(name) => change({ name })}
+                />
+                <label>
+                  {labels.paper}{' '}
+                  <select
+                    value={typeof layout.paper === 'string' ? layout.paper : ''}
+                    onChange={(event) => changeSheet(retitled(onPaper(document, layout, { paper: event.target.value as keyof typeof LAYOUT_PAPERS })))}
+                  >
+                    {typeof layout.paper !== 'string' && (
+                      <option value="">{`${labels['layout-custom']} ${Math.round(size.width)}×${Math.round(size.height)}`}</option>
+                    )}
+                    {Object.keys(LAYOUT_PAPERS).map((paper) => (
+                      <option key={paper} value={paper}>{paper}</option>
+                    ))}
+                  </select>
+                </label>
+                {typeof layout.paper === 'string' && (
+                  <label>
+                    <input type="checkbox" checked={layout.landscape} onChange={(event) => changeSheet(retitled(onPaper(document, layout, { landscape: event.target.checked })))} /> {labels.landscape}
+                  </label>
+                )}
+                <button type="button" onClick={() => setDrawingOn(layout.id)}>{labels['layout-draw']}</button>
+                <button type="button" onClick={() => onChange(removeLayout(document, layout.id))}>{labels['layout-delete']}</button>
+              </div>
+            )}
+            <div className="flowmat-drafting-paper-fields">
+              <button type="button" onClick={onPrint}>{labels['layout-print']}</button>
+              <button type="button" onClick={onSave}>{labels['layout-save-svg']}</button>
+              {!readOnly && (
+                <>
+                  <button
+                    type="button"
+                    disabled={hasTitleBlock(layout)}
+                    onClick={() => {
+                      const names = Object.fromEntries(TITLE_ROWS.map((row) => [row, labels[`layout-tb-${row}`]])) as Record<TitleRow, string>
+                      const made = titleBlock(layout, names, {
+                        title: layout.name,
+                        number: '-',
+                        drawn: '-',
+                        date: new Date().toLocaleDateString('sv-SE'),
+                        scale: scaleText(layout, document.units, labels['layout-tb-as-noted']),
+                      })
+                      change({ elements: [...layout.elements, ...made] })
+                    }}
+                  >
+                    {labels['layout-title-block']}
+                  </button>
+                  <button type="button" disabled={layout.elements.length === 0} onClick={() => change({ elements: [] })}>
+                    {labels['layout-clear-paper']}
+                  </button>
+                  {paperTexts(layout).map(({ element, row, name }) => (
+                    <PaperTextField
+                      key={element.id}
+                      label={name ?? labels[`layout-tb-${row}`]}
+                      value={element.text}
+                      onValue={(value) => change(withWords(layout, element, value))}
+                    />
+                  ))}
+                </>
+              )}
+            </div>
           </>
-        )}
-      </div>
-      <LayoutSheet key={layout.id} document={document} layout={layout} labels={labels} readOnly={readOnly} onChange={changeSheet} />
+        }
+      />
     </div>
   )
 }

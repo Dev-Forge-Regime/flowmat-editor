@@ -2308,6 +2308,19 @@ describe('drawing on a layout’s paper', () => {
     }
   })
 
+  it('has the properties window for what is on the paper, in paper millimetres', () => {
+    const now = onPaper()
+    press('Line')
+    tap(50, 50)
+    tap(150, 50)
+    press('Select')
+    press('Properties')
+    tap(100, 50)
+    const labels = [...inner().querySelectorAll<HTMLLabelElement>('.flowmat-drafting-properties label')]
+    const length = labels.find((entry) => entry.textContent!.trim() === 'Length')!.querySelector('input')!
+    expect([Number(length.value), now().layouts![0].elements.length]).toEqual([expect.closeTo(100, 0), 1])
+  })
+
   it('has no file, print or purge, and does not take from the model what the model uses', () => {
     const now = onPaper()
     expect(inner().querySelector('[role="tab"][data-group="file"]')).toBeNull()
@@ -2461,5 +2474,101 @@ describe('a sheet’s title block, printing and reading', () => {
       act(() => root!.unmount())
       host.remove()
     }
+  })
+})
+
+describe('the properties window', () => {
+  const two: EditorDocument = {
+    ...drawing,
+    layers: [createLayer({ id: 'w', name: 'Pipes' }), createLayer({ id: 'k', name: 'Kept', locked: true })],
+    elements: [
+      createLineElement({ id: toElementId('a'), start: { x: 100, y: 100 }, end: { x: 200, y: 100 } }),
+      createLineElement({ id: toElementId('b'), start: { x: 100, y: 200 }, end: { x: 400, y: 200 } }),
+    ],
+  }
+  function open() {
+    let latest = two
+    const changes = vi.fn()
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      changes()
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Properties')!)
+    return { now: () => latest, changes }
+  }
+  const field = (name: string) => all<HTMLLabelElement>('.flowmat-drafting-properties label').find((entry) => entry.textContent!.trim() === name)!.querySelector('input')!
+  const write = (name: string, value: string) => {
+    const input = field(name)
+    act(() => input.focus())
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  }
+  const press = (name: string, extra: KeyboardEventInit = {}) =>
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })))
+  const lengths = (now: () => EditorDocument) => now().elements.map((element) => element.width)
+
+  it('shows what the chosen share, and takes one value to all of them as one step', () => {
+    const { now, changes } = open()
+    expect(host.textContent).toContain('Nothing is chosen.')
+    point(150, 100)
+    expect([field('X').value, field('End X').value, field('Length').value]).toEqual(['100', '200', '100'])
+    for (const type of ['pointerdown', 'pointerup']) {
+      act(() => void host.querySelector('svg.flowmat-editor-surface')!.dispatchEvent(new MouseEvent(type, { clientX: 150, clientY: 200, button: 0, shiftKey: true, bubbles: true })))
+    }
+    expect([field('X').value, field('Length').value, field('Length').placeholder]).toEqual(['100', '', 'Several values'])
+    write('Length', '50')
+    expect(lengths(now)).toEqual([50, 50])
+    expect(changes).toHaveBeenCalledTimes(1)
+    // The field keeps the focus, and Ctrl+Z from it takes the drawing back.
+    expect(document.activeElement).toBe(field('Length'))
+    press('z', { ctrlKey: true })
+    expect(lengths(now)).toEqual([100, 300])
+  })
+
+  it('changes nothing for the value that is there, and keeps letters typed in a field from the commands', () => {
+    const { changes } = open()
+    point(150, 100)
+    write('Length', '100')
+    write('Length', 'abc')
+    press('l')
+    press('Delete')
+    expect(changes).not.toHaveBeenCalled()
+    expect(field('Length').value).toBe('100')
+  })
+
+  it('puts the chosen on a layer and in a colour', () => {
+    const { now } = open()
+    point(150, 100)
+    const select = host.querySelector<HTMLSelectElement>('.flowmat-drafting-properties select')!
+    act(() => {
+      select.value = 'w'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(now().elements[0].layerId).toBe('w')
+    write('Colour', '#ff0000')
+    expect((now().elements[0] as LineElement).style.stroke).toBe('#ff0000')
+    // Onto a locked layer: it is to be read only from then on.
+    const again = host.querySelector<HTMLSelectElement>('.flowmat-drafting-properties select')!
+    act(() => {
+      again.value = 'k'
+      again.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(host.textContent).toContain('to be read only')
+    expect(field('Length').disabled).toBe(true)
+  })
+
+  it('keeps the keyboard when undo takes the chosen element away', () => {
+    const { now } = open()
+    point(150, 100)
+    write('Length', '50')
+    press('z', { ctrlKey: true })
+    expect(lengths(now)).toEqual([100, 300])
+    expect(host.querySelector('.flowmat-drafting')!.contains(document.activeElement)).toBe(true)
   })
 })

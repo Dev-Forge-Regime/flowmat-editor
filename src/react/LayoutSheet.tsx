@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { EditorDocument } from '../model/EditorDocument'
 import { LAYOUT_LIMITS, paperSizeOf, type Layout, type Viewport } from '../model/Layout'
 import { toSvgLayout } from '../renderer/svg/SvgLayout'
@@ -73,12 +73,14 @@ function NumberField({ label, value, disabled, read, onValue }: {
 }
 
 /** A sheet with its windows, which can be added, moved, sized, scaled, locked and told which layers not to show. */
-export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
+export function LayoutSheet({ document, layout, labels, readOnly, onChange, tools }: {
   document: EditorDocument
   layout: Layout
   labels: Record<ViewportLabel, string>
   readOnly?: boolean
   onChange: (layout: Layout) => void
+  /** The sheet's other controls, which stand in one row with those of its windows where there is room. */
+  tools?: ReactNode
 }) {
   const size = paperSizeOf(layout)
   // An image: it scales to the space there is, and nothing in the drawing's words can run.
@@ -209,22 +211,25 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
 
   return (
     <div className="flowmat-drafting-sheet-editor" onKeyDown={escape}>
-      {!readOnly && (
-        <div className="flowmat-drafting-paper-fields">
-          <button
-            ref={addButton}
-            type="button"
-            disabled={layout.viewports.length >= LAYOUT_LIMITS.viewports}
-            onClick={() => {
-              const made = newViewport(document, layout)
-              onChange({ ...layout, viewports: [...layout.viewports, made] })
-              setChosen(made.id)
-            }}
-          >
-            {labels['layout-add-viewport']}
-          </button>
-        </div>
-      )}
+      <div className="flowmat-drafting-paper-bar">
+        {tools}
+        {!readOnly && (
+          <div className="flowmat-drafting-paper-fields">
+            <button
+              ref={addButton}
+              type="button"
+              disabled={layout.viewports.length >= LAYOUT_LIMITS.viewports}
+              onClick={() => {
+                const made = newViewport(document, layout)
+                onChange({ ...layout, viewports: [...layout.viewports, made] })
+                setChosen(made.id)
+              }}
+            >
+              {labels['layout-add-viewport']}
+            </button>
+          </div>
+        )}
+      </div>
       <div className="flowmat-drafting-paper-view">
         {/* Over the sheet: what appears on choosing a window must not move or resize what is being pointed at. */}
         {!readOnly && chosen && (
