@@ -217,7 +217,9 @@ spaced parallel lines (an exploded hatch) and over a minute for 20,000 lines fan
 overrun, text gap, baseline spacing, decimals and colours, lengths in millimetres on paper. New dimensions and leaders
 are drawn in the chosen style, and it can be applied to the selection. What a style says is written on each element, so
 the drawing looks the same to readers that know nothing of styles. Changing a style says first how many elements it
-will change: those still having the old value; one set by hand to the same value cannot be told apart. The document
+will change: those still having the old value; one set by hand to the same value cannot be told apart. Copy and paste
+brings the styles along (under a new name where the drawing has another by that name), keeping lettering and arrowheads
+as large on paper; MATCHPROP carries a dimension's style and what it wrote to another dimension or leader. The document
 version is not raised. Styles are not yet read from or written to DXF (dimensions export as they look, except that DXF
 `DIMENSION` entities name the `Standard` style).
 

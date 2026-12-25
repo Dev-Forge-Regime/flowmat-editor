@@ -3,9 +3,11 @@ import { createDimensionElement } from '../elements/DimensionElement'
 import { createLeaderElement } from '../elements/LeaderElement'
 import { getDimensionGeometry, triangles } from '../geometry/Dimension'
 import { getLeaderGeometry } from '../geometry/Leader'
+import { matchProperties } from '../edit/Match'
 import { findCommand } from '../tools/Commands'
 import { chainDimension } from '../tools/DimensionChain'
 import { purge } from './Cleanup'
+import { copyElements, pasteClipboard, readClipboard, writeClipboard } from './Clipboard'
 import { applyDimensionStyle, removeDimensionStyle, saveDimensionStyle, type DimensionStyleDefinition } from './DimensionStyles'
 import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
 import { deserializeEditorDocument, serializeEditorDocument } from './EditorDocumentSerializer'
@@ -67,5 +69,48 @@ describe('dimension styles', () => {
     const two = saveDimensionStyle(applied, { id: 'u', name: 'Unused', textHeight: 2 }).document
     expect(purge(two).dimensionStyles!.map((entry) => entry.id)).toEqual(['s'])
     expect(purge(two, null, 'u')).toBe(two)
+  })
+})
+
+describe('a dimension taken elsewhere', () => {
+  const source = applyDimensionStyle(saveDimensionStyle(drawing(measured('a')), style).document, [id('a')], 's')
+  const paste = (into: EditorDocument) => {
+    const content = readClipboard(writeClipboard(copyElements(source, [id('a')])!))!
+    const made = pasteClipboard(into, content, { x: 0, y: 500 })
+    return { document: made.document, pasted: made.document.elements[made.document.elements.length - 1] as DimensionElement }
+  }
+
+  it('brings its style, under a new id and name where the drawing has another by them', () => {
+    const bare = paste(drawing())
+    expect([bare.pasted.styleId, bare.document.dimensionStyles]).toEqual(['s', [style]])
+    // The same name and look: the drawing's own is used.
+    const alike = paste({ ...drawing(), dimensionStyles: [{ ...style, id: 'mine' }] })
+    expect([alike.pasted.styleId, alike.document.dimensionStyles!.length]).toEqual(['mine', 1])
+    const other = { id: 's', name: 'Other', textHeight: 3.6, arrow: 'dot' as const }
+    const clash = paste({ ...drawing(), dimensionStyles: [other] })
+    expect(clash.pasted.styleId).not.toBe('s')
+    expect(saveDimensionStyle(clash.document, { ...other, textHeight: 7.2 }).changed).toBe(0)
+    const named = paste({ ...drawing(), dimensionStyles: [{ ...other, id: 't', name: 'Big' }] })
+    expect(named.document.dimensionStyles!.map((entry) => entry.name)).toEqual(['Big', 'Big (2)'])
+    expect(serializeEditorDocument(named.document)).toContain('"styleId":"s"')
+  })
+
+  it('keeps its size on paper at another scale or unit, and stays in step with its style', () => {
+    for (const into of [{ ...drawing(), drawingScale: 100 }, { ...drawing(), units: 'm' as const }, createEmptyEditorDocument()]) {
+      const { document, pasted } = paste(into)
+      const made = applyDimensionStyle(document, [pasted.id], pasted.styleId!)
+      const due = dimension(made, document.elements.length - 1).style
+      for (const key of ['fontSize', 'arrowSize', 'textGap'] as const) expect(pasted.style[key]).toBeCloseTo(due[key]!, 8)
+      expect(saveDimensionStyle(document, { ...style, textHeight: 7.2 }).changed).toBe(1)
+    }
+  })
+
+  it('gives all of its style to another by MATCHPROP, and takes it from one', () => {
+    const styled = dimension(source)
+    const plain = measured('p')
+    const taken = matchProperties(styled, plain) as DimensionElement
+    expect([taken.styleId, taken.style, taken.precision]).toEqual(['s', styled.style, 1])
+    const cleared = matchProperties(plain, styled) as DimensionElement
+    expect([cleared.styleId, cleared.style, cleared.precision]).toEqual([undefined, plain.style, undefined])
   })
 })

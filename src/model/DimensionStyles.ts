@@ -57,6 +57,26 @@ function withValues(element: Annotation, changes: Iterable<readonly [string, unk
   return { ...element, style: style as unknown as DimensionStyle }
 }
 
+/** Every length a dimension or leader has written on it. */
+const WRITTEN = ['fontSize', ...LENGTHS] as const
+
+/**
+ * A dimension or leader taken from one drawing to another, its lettering and arrowheads as large on paper as they were.
+ * A drawing without a scale is taken as printed at 1:1.
+ */
+export function keepPaperSize(element: Annotation, from: Scaled, to: Scaled): Annotation {
+  const one = (document: Scaled) => fromPaper({ units: document.units, drawingScale: document.drawingScale ?? 1 }, 1)!
+  const ratio = one(to) / one(from)
+  if (same(ratio, 1)) return element
+  return withValues(element, WRITTEN.flatMap((key) => {
+    const value = written(element.style, key)
+    return typeof value === 'number' ? [[key, value * ratio] as const] : []
+  }))
+}
+
+/** What makes a style, its own id and name aside. */
+export const DIMENSION_STYLE_LOOK = ['textHeight', ...LENGTHS, 'arrow', 'precision', 'color', 'textColor'] as const
+
 /** The element drawn in a style, naming it. */
 export function inDimensionStyle(document: Scaled, element: Annotation, definition: DimensionStyleDefinition): Annotation {
   const next = withValues(element, values(document, definition))

@@ -60,6 +60,14 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
       if (next.wrapWidth !== undefined) next.wrapWidth *= factor
     }
   }
+  // Between dimensions and leaders the style goes along, with what it writes; what the source has not, goes.
+  if ((source.type === 'dimension' || source.type === 'leader') && (next.type === 'dimension' || next.type === 'leader')) {
+    // A style may letter in another colour than it draws in.
+    if (source.styleId !== undefined) copy('color')
+    for (const key of ['arrowSize', 'arrow', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing']) copy(key)
+    if (source.styleId === undefined) delete next.styleId
+    else next.styleId = source.styleId
+  }
   next.style = style as never
   return same(target, next) ? target : next
 }
