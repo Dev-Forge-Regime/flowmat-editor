@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `layouts` prop: tabs for the model and layouts, making and looking at sheets.
+- `layouts` prop: tabs for the model and layouts, making and looking at sheets, and editing their viewports.
 - DXF writes layouts and, with `fromDxf(..., { layouts: true })`, reads them. Paper space in a read file is no longer
   mixed into the model.
 - Undo keeps a layer that a block still draws on.

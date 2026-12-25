@@ -242,7 +242,9 @@ The document model holds layouts (paper space) in `layouts`: a paper size, viewp
 point at a scale with layers of their own hidden, and elements placed in paper millimetres. `addLayout`,
 `removeLayout`, `paperSizeOf` and `toSvgLayout` are the parts; `<DraftingEditor layouts>`
 shows tabs under the drawing for the model and each layout: a new layout is an A3 sheet with one viewport on the whole
-model, and can be renamed, given another paper or removed; its viewports cannot be edited yet. Without the prop the
+model, and can be renamed, given another paper or removed. Viewports can be added, moved (by dragging or the arrow keys),
+sized by their corner or by typing, given a scale and layers of their own to hide, and deleted. Locking a viewport
+holds its scale and what it shows; it can still be moved and sized. Without the prop the
 editor is as before, and layouts in a document are kept. DXF (not R12) writes
 each layout as a paper space with its viewports on an unprinted `VIEWPORTS` layer; and `fromDxf(file, { layouts: true })`
 reads them back, a viewport's scale being what it shows against its height on paper. Turned, clipped, 3D and switched-off
