@@ -127,6 +127,9 @@ const DEFAULT_LABELS = {
   'block-edit-discard': 'Discard',
   'block-edit-keep': 'Keep editing',
   circle: 'Circle',
+  ellipse: 'Ellipse',
+  'ellipse-by-center': 'By centre (c)',
+  'ellipse-arc': 'Arc (a)',
   polygon: 'Polygon',
   rectangle: 'Rectangle',
   text: 'Text',
@@ -475,13 +478,13 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'array-path', 'matchprop', 'align', 'divide', 'measure-place', 'lengthen',
 ]
@@ -526,7 +529,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
   print: 'file',
 }
 
-const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
+const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
 
 /** What the tool waits for, in English. */
 const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
@@ -536,6 +539,13 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   end: 'End point',
   center: 'Centre',
   radius: 'Radius: click or type',
+  'ellipse-first': 'End of an axis (c: by centre, a: arc)',
+  'ellipse-center': 'Centre of the ellipse (c: by axis ends, a: arc)',
+  'ellipse-other-end': 'Other end of the axis',
+  'ellipse-axis-end': 'End of an axis',
+  'ellipse-distance': 'Other half-axis: click or type its length',
+  'ellipse-start-angle': 'Start of the arc: click or type degrees',
+  'ellipse-end-angle': 'End of the arc, counterclockwise: click or type degrees',
   'opposite-corner': 'Opposite corner',
   'text-position': 'Where the text starts',
   'arrow-tip': 'Where the arrow points',
@@ -2080,8 +2090,9 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
       else finish()
     }
     else if (
-      (tool === 'polyline' || tool === 'spline') && draw.state.points.length > 0 && !event.ctrlKey && !event.metaKey &&
-      (tool === 'polyline' ? /^[alc]$/ : /^c$/).test(key)
+      (((tool === 'polyline' || tool === 'spline') && draw.state.points.length > 0 && (tool === 'polyline' ? /^[alc]$/ : /^c$/).test(key)) ||
+        (tool === 'ellipse' && draw.state.points.length === 0 && /^[ac]$/.test(key))) &&
+      !event.ctrlKey && !event.metaKey
     ) {
       event.preventDefault()
       draw.submit(key)
@@ -2596,6 +2607,16 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
             <label>
               {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
             </label>
+          )}
+          {tool === 'ellipse' && draw.state.points.length === 0 && (
+            <>
+              <button type="button" aria-pressed={draw.state.ellipse?.byCenter ?? false} onClick={() => draw.submit('c')}>
+                {text['ellipse-by-center']}
+              </button>
+              <button type="button" aria-pressed={draw.state.ellipse?.arc ?? false} onClick={() => draw.submit('a')}>
+                {text['ellipse-arc']}
+              </button>
+            </>
           )}
           {tool === 'spline' && draw.state.points.length > 0 && (
             <>
