@@ -2,11 +2,12 @@ import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
+import { DimensionStylePanel } from './DimensionStylePanel'
 import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
-import type { TableElement } from '../model/EditorElement'
+import type { DimensionElement, TableElement } from '../model/EditorElement'
 import { insertInTable, mergeCells, parseCellText, pasteCells, removeFromTable, setCellText, splitCell, tableCellAt, tablePlaceAt, tableRange, tableText, type CellPlace } from '../model/Table'
 import { tableCellBox } from '../geometry/Table'
 import { toCanvasPoint } from '../geometry/Placement'
@@ -33,6 +34,7 @@ import { joinElements } from '../edit/Join'
 import { arrayRectangular } from '../edit/Transforms'
 import { bringToFront, sendToBack } from '../edit/Order'
 import { formatDimensionValue } from '../geometry/Dimension'
+import { inDimensionStyle } from '../model/DimensionStyles'
 import { resolveDrawingPoint, type DrawingPoint } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import type { DimensionStep } from '../tools/DimensionTool'
@@ -251,6 +253,30 @@ const DEFAULT_LABELS = {
   'snap-quadrant': 'Quadrant',
   'snap-perpendicular': 'Perpendicular',
   'snap-none': 'No snap',
+  'purge-styles': 'Dimension styles',
+  dimstyle: 'Dimension styles',
+  'dimstyle-style': 'Style',
+  'dimstyle-new': '(new)',
+  'dimstyle-name': 'Name',
+  'dimstyle-textHeight': 'Text height on paper (mm)',
+  'dimstyle-arrowSize': 'Arrow size (mm)',
+  'dimstyle-extensionOffset': 'Extension line gap (mm)',
+  'dimstyle-extensionBeyond': 'Extension past the line (mm)',
+  'dimstyle-textGap': 'Text gap (mm)',
+  'dimstyle-baselineSpacing': 'Baseline spacing (mm)',
+  'dimstyle-precision': 'Decimals',
+  'dimstyle-arrow': 'Arrowhead',
+  'dimstyle-color': 'Line color',
+  'dimstyle-text-color': 'Text color',
+  'dimstyle-save': 'Save style',
+  'dimstyle-apply': 'Apply to selection',
+  'dimstyle-delete': 'Delete style',
+  'dimstyle-changes': 'Saving changes {count} objects',
+  'dimstyle-refused': 'Give a name no other style has and a text height above 0',
+  'head-arrow': 'Arrow',
+  'head-tick': 'Tick',
+  'head-dot': 'Dot',
+  'head-none': 'None',
   distance: 'Distance',
   radius: 'Radius value',
   input: 'Point or distance',
@@ -359,7 +385,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'osnap' | `osnap-${string}` | `snap-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -399,6 +425,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
   layers: 'view',
   gridsnap: 'view',
   osnap: 'view',
+  dimstyle: 'dimension',
   measure: 'inspect',
   selectsimilar: 'inspect',
   find: 'inspect',
@@ -640,6 +667,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const [ortho, setOrtho] = useState(false)
   const snapping = useSnapping()
   const [showSnap, setShowSnap] = useState(false)
+  const [showStyles, setShowStyles] = useState(false)
+  /** The dimension style new dimensions and leaders are drawn in; a setting of the view, like the current layer. */
+  const [dimensionStyle, setDimensionStyle] = useState<string | null>(null)
   const lastMove = useRef<SvgEditorPointerEvent | null>(null)
   const [distance, setDistance] = useState('10')
   const [radius, setRadius] = useState('10')
@@ -928,6 +958,12 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setLeaderState(next)
   }
 
+  /** A new dimension or leader in the current style, when there is one. */
+  function styled<T extends DimensionElement | LeaderElement>(made: T): T {
+    const style = history.current.current.dimensionStyles?.find((entry) => entry.id === dimensionStyle)
+    return style ? (inDimensionStyle(history.current.current, made, style) as T) : made
+  }
+
   /** Puts the waiting leader in the drawing, with a note if one is given. */
   function endLeader(values?: LeaderValues) {
     const waiting = pendingLeader.current
@@ -935,7 +971,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setLeader(null)
     const { id, sequence } = newId('shape')
     const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
-    addElement(withNote({ ...waiting, id, order }, values ?? { text: '', arrow: true }), sequence)
+    addElement(styled(withNote({ ...waiting, id, order }, values ?? { text: '', arrow: true })), sequence)
   }
 
   /** New words or a new arrowhead for a leader that is there. */
@@ -1083,7 +1119,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     references,
     kind: dimensionKind,
     nextId: () => newId('dim').id,
-    onDimension: (made) => addElement(made, Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
+    onDimension: (made) => addElement(styled(made), Number(made.id.slice(made.id.lastIndexOf('-') + 1))),
   })
 
   const chainMode = CHAIN_TOOLS[tool] ?? null
@@ -1426,6 +1462,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     else if (name === 'find') setShowFind(!showFind)
     else if (name === 'qselect') setShowQuick(!showQuick)
     else if (name === 'osnap') setShowSnap(!showSnap)
+    else if (name === 'dimstyle') setShowStyles(!showStyles)
     else if (name === 'overkill') setShowOverkill(!showOverkill)
     else if (name === 'purge') setShowPurge(!showPurge)
     else if (name === 'print') setSheet(sheet ?? { paper: 'A4', landscape: true, scale: '', title: '' })
@@ -1968,7 +2005,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
                   {text[name]}
                 </button>
               ))}
-            </div>
+                  <button type="button" aria-pressed={showStyles} onClick={() => setShowStyles(!showStyles)}>{text.dimstyle}</button>
+        </div>
           )}
           {!readOnly && (
             <div id={`${tabsId}-modify`} role="group" aria-label={text['group-modify']} className="flowmat-drafting-group flowmat-drafting-group--modify" data-group="modify" hidden={tab !== 'modify'}>
@@ -2436,6 +2474,23 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           </SvgEditorSurface>
         </div>
         <div className="flowmat-drafting-panels">
+          {showStyles && (
+            <DimensionStylePanel
+              document={document}
+              current={dimensionStyle}
+              onCurrent={setDimensionStyle}
+              selected={selected}
+              labels={text}
+              readOnly={readOnly}
+              onChange={(next) => {
+                if (!readOnly && next !== document) commit(next)
+              }}
+              onClose={() => {
+                setShowStyles(false)
+                toInput()
+              }}
+            />
+          )}
           {showSnap && (
             <SnapPanel
               snapping={snapping}
@@ -2516,6 +2571,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
               onDone={toInput}
               document={document}
               currentLayer={layer}
+              currentStyle={dimensionStyle}
               labels={text}
               onApply={(next) => {
                 if (next !== document) commit(next)

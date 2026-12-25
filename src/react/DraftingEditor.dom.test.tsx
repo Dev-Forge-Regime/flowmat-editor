@@ -1799,6 +1799,42 @@ describe('what comes and goes beside the drawing', () => {
   })
 })
 
+describe('the dimension style window', () => {
+  it('makes a style, draws new dimensions in it, says how many a change touches and undoes as one', () => {
+    let latest: EditorDocument = { ...drawing, units: 'mm', drawingScale: 1, elements: [] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    const field = (name: string) => all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim() === name)!.querySelector('input')!
+    const write = (name: string, value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(name), value)
+        field(name).dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    click(button('Dimension styles')!)
+    write('Name', 'Site')
+    write('Text height on paper (mm)', '5')
+    click(button('Save style')!)
+    expect(latest.dimensionStyles).toMatchObject([{ name: 'Site', textHeight: 5 }])
+    click(button('Aligned dimension')!)
+    point(100, 100)
+    point(300, 100)
+    point(200, 60)
+    const made = () => latest.elements[0] as DimensionElement
+    expect(made().styleId).toBe(latest.dimensionStyles![0].id)
+    const size = made().style.fontSize
+    write('Text height on paper (mm)', '10')
+    expect(host.textContent).toContain('Saving changes 1 objects')
+    click(button('Save style')!)
+    expect(made().style.fontSize).toBeCloseTo(size * 2)
+    key('z', { ctrlKey: true })
+    expect([made().style.fontSize, latest.dimensionStyles![0].textHeight]).toEqual([size, 5])
+  })
+})
+
 describe('dimensions by typed points', () => {
   const typed = (word: string) => {
     const input = host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!

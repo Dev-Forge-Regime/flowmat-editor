@@ -3,6 +3,7 @@ import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
 import { createLineElement } from '../elements/LineElement'
 import type { BlockDefinition } from './Block'
+import { isAnnotation, type DimensionStyleDefinition } from './DimensionStyles'
 import type { EditorDocument } from './EditorDocument'
 import type { DimensionElement, EditorElement, LineElement } from './EditorElement'
 import { applyLayers, type EditorLayer } from './EditorLayer'
@@ -346,10 +347,12 @@ export interface Unused {
   layers: EditorLayer[]
   /** Blocks the drawing does not place, directly or inside another block it places. */
   blocks: BlockDefinition[]
+  /** Dimension styles nothing is drawn in. */
+  styles: DimensionStyleDefinition[]
 }
 
 /** PURGE: what the drawing does not use. A locked layer is kept, and so is `keepLayer`, such as the current one. */
-export function findUnused(document: EditorDocument, keepLayer?: string | null): Unused {
+export function findUnused(document: EditorDocument, keepLayer?: string | null, keepStyle?: string | null): Unused {
   const byId = new Map((document.blocks ?? []).map((block) => [block.id, block]))
   const used = new Set<string>()
   const visit = (elements: readonly EditorElement[]) => {
@@ -360,27 +363,28 @@ export function findUnused(document: EditorDocument, keepLayer?: string | null):
     }
   }
   visit(document.elements)
-  const onLayers = new Set(
-    [...document.elements, ...(document.blocks ?? []).filter((block) => used.has(block.id)).flatMap((block) => block.elements)].map(
-      (element) => element.layerId,
-    ),
-  )
+  const drawn = [...document.elements, ...(document.blocks ?? []).filter((block) => used.has(block.id)).flatMap((block) => block.elements)]
+  const onLayers = new Set(drawn.map((element) => element.layerId))
+  const inStyles = new Set(drawn.map((element) => (isAnnotation(element) ? element.styleId : undefined)))
   return {
+    styles: (document.dimensionStyles ?? []).filter((style) => style.id !== keepStyle && !inStyles.has(style.id)),
     layers: (document.layers ?? []).filter((layer) => !layer.locked && layer.id !== keepLayer && !onLayers.has(layer.id)),
     blocks: (document.blocks ?? []).filter((block) => !used.has(block.id)),
   }
 }
 
 /** The document without what `findUnused` finds, as one change; the given one when there is nothing. */
-export function purge(document: EditorDocument, keepLayer?: string | null): EditorDocument {
-  const { layers, blocks } = findUnused(document, keepLayer)
-  if (layers.length === 0 && blocks.length === 0) return document
+export function purge(document: EditorDocument, keepLayer?: string | null, keepStyle?: string | null): EditorDocument {
+  const { layers, blocks, styles } = findUnused(document, keepLayer, keepStyle)
+  if (layers.length === 0 && blocks.length === 0 && styles.length === 0) return document
+  const styleIds = new Set(styles.map((style) => style.id))
   // A layer and a block may be called alike, so each is taken out by its own list.
   const layerIds = new Set(layers.map((layer) => layer.id))
   const blockIds = new Set(blocks.map((block) => block.id))
   return {
     ...document,
     ...(document.layers ? { layers: document.layers.filter((layer) => !layerIds.has(layer.id)) } : null),
+    ...(document.dimensionStyles ? { dimensionStyles: document.dimensionStyles.filter((style) => !styleIds.has(style.id)) } : null),
     ...(document.blocks ? { blocks: document.blocks.filter((block) => !blockIds.has(block.id)) } : null),
   }
 }
