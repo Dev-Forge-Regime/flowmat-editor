@@ -31,6 +31,8 @@ export interface SerializedEditorDocument {
   drawingScale?: number
   layers?: EditorLayer[]
   blocks?: BlockDefinition[]
+  dimensionStyles?: DimensionStyleDefinition[]
+  layouts?: Layout[]
 }
 
 const DOCUMENT_KEYS = new Set([
