@@ -1895,11 +1895,15 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   // Gone with an undo, or removed by someone else, a layout gives way to the model.
   const paper = withLayouts ? (document.layouts?.find((layout) => layout.id === sheetId) ?? null) : null
 
-  // A layout taken away, by undo too, takes what had the focus with it: the editor keeps the keyboard.
+  // A layout taken away, by undo too, takes what had the focus with it: the editor keeps the keyboard, if it had it.
   const shownSheet = useRef<string | null>(null)
+  const sheetGone = shownSheet.current !== null && !document.layouts?.some((layout) => layout.id === shownSheet.current)
+  // Asked while the layout is still on the screen: once it is gone, what had the focus cannot be told from nothing.
+  const heldFocus = sheetGone && Boolean(root.current?.contains(window.document.activeElement))
   useLayoutEffect(() => {
-    // Whatever had it is gone, or is now another control in its place.
-    if (shownSheet.current && !document.layouts?.some((layout) => layout.id === shownSheet.current)) root.current?.focus()
+    const active = window.document.activeElement
+    // Whatever had it is gone, or is now another control in its place. A field outside the editor keeps it.
+    if (heldFocus && (!active || active === window.document.body || root.current?.contains(active))) root.current?.focus()
     shownSheet.current = paper?.id ?? null
   })
 

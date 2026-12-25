@@ -2115,7 +2115,8 @@ describe('drawing on a layout’s paper', () => {
     shown.again({ layouts: true, document: latest, onChange })
     click(button('New layout')!)
     click(button('Draw on the paper')!)
-    return () => latest
+    // `fromOutside` hands the editor another document, as a host does when someone else has changed it.
+    return Object.assign(() => latest, { fromOutside: () => shown.again({ layouts: true, document: drawing, onChange }) })
   }
   const inner = () => host.querySelector<HTMLElement>('.flowmat-drafting-paper .flowmat-drafting')!
   const press = (name: string) => click([...inner().querySelectorAll('button')].find((entry) => entry.textContent === name)!)
@@ -2200,6 +2201,32 @@ describe('drawing on a layout’s paper', () => {
     expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting'))
     act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true })))
     expect(host.querySelector('.flowmat-drafting-paper')).not.toBeNull()
+  })
+
+  it('leaves the focus on a field outside the editor when the layout is taken away from outside', () => {
+    const paper = onPaper()
+    const outside = document.body.appendChild(document.createElement('input'))
+    outside.focus()
+    paper.fromOutside()
+    expect(host.querySelector('.flowmat-drafting-paper')).toBeNull()
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
+  })
+
+  it('keeps the keyboard when the layout being drawn on goes, by undo or from outside', () => {
+    for (const from of ['undo', 'outside']) {
+      const paper = onPaper()
+      const input = inner().querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+      input.focus()
+      if (from === 'undo') act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })))
+      else paper.fromOutside()
+      expect(host.querySelector('.flowmat-drafting-paper')).toBeNull()
+      expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting'))
+      if (from === 'undo') {
+        act(() => root!.unmount())
+        host.remove()
+      }
+    }
   })
 
   it('has no file, print or purge, and does not take from the model what the model uses', () => {
