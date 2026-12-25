@@ -246,8 +246,9 @@ model, and can be renamed, given another paper or removed. Viewports can be adde
 sized by their corner or by typing, given a scale and layers of their own to hide, and deleted. Locking a viewport
 holds its scale and what it shows; it can still be moved and sized.
 
-"Draw on the paper" opens the editor on the layout's own elements, in paper millimetres, over the sheet and its windows:
-the tools, snapping, dimensions, blocks and layers work as on the model, and undo is the drawing's one history. Opening a
+"Draw on the paper" opens the editor on the layout's own elements, in paper millimetres counted from the sheet's lower
+left corner with y upwards (as in DXF), over the sheet and its windows. Points cannot be snapped to what a window shows.
+There the tools, snapping, dimensions, blocks and layers work as on the model, and undo is the drawing's one history. Opening a
 file, printing and PURGE are not offered there, and a layer, block or style the model uses cannot be taken from it.
 
 A frame and title block can be put on the paper and its words changed; its scale

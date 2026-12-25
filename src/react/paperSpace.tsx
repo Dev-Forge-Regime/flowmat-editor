@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { translateElement } from '../geometry/Transform'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement } from '../model/EditorElement'
 import { paperSizeOf, type Layout } from '../model/Layout'
@@ -24,6 +25,25 @@ export function paperView(layout: Layout): { width: number; height: number; zoom
 }
 
 const made = new WeakMap<EditorDocument, Map<string, EditorDocument>>()
+/**
+ * The editor counts from the point (0, 0), upwards. So that on paper this is the sheet's lower left corner, its elements
+ * are drawn on the editor a sheet's height higher than they are kept.
+ */
+const lifted = new WeakMap<EditorElement, { by: number; element: EditorElement }>()
+const lowered = new WeakMap<EditorElement, EditorElement>()
+
+/** The same element gives the same one back, as the editor tells an unchanged element by that. */
+function lift(element: EditorElement, by: number): EditorElement {
+  const known = lifted.get(element)
+  if (known?.by === by) return known.element
+  const moved = translateElement(element, { x: 0, y: -by })
+  lifted.set(element, { by, element: moved })
+  lowered.set(moved, element)
+  return moved
+}
+
+/** Back onto the paper; one that was not changed is the very element it was. */
+const lower = (element: EditorElement, by: number) => lowered.get(element) ?? translateElement(element, { x: 0, y: by })
 
 /**
  * A layout's paper as a drawing of its own, in millimetres: its elements, with the drawing's layers, blocks, styles and
@@ -36,9 +56,9 @@ export function paperDocument(document: EditorDocument, layoutId: string): Edito
   const { layouts: _, extra: __, camera: ___, ...rest } = document
   const paper: EditorDocument = {
     ...rest,
-    elements: layout.elements,
+    elements: layout.elements.map((element) => lift(element, paperSizeOf(layout).height)),
     selectedIds: [],
-    camera: { x: 0, y: 0, zoom: paperView(layout).zoom },
+    camera: { x: 0, y: paperView(layout).height, zoom: paperView(layout).zoom },
     units: 'mm',
     // Paper is lettered at its own size.
     drawingScale: 1,
@@ -64,7 +84,9 @@ function keeping<T extends Named>(next: readonly T[] | undefined, was: readonly 
  * paper stays where the model or another layout uses it.
  */
 export function writeBack(document: EditorDocument, layoutId: string, paper: EditorDocument): EditorDocument {
-  const layouts = document.layouts!.map((layout) => (layout.id === layoutId ? { ...layout, elements: paper.elements } : layout))
+  const layouts = document.layouts!.map((layout) =>
+    layout.id === layoutId ? { ...layout, elements: paper.elements.map((element) => lower(element, paperSizeOf(layout).height)) } : layout,
+  )
   const elsewhere: EditorElement[] = [...document.elements, ...layouts.filter((layout) => layout.id !== layoutId).flatMap((layout) => layout.elements)]
   const blocks = keeping(
     paper.blocks,

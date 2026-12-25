@@ -40,8 +40,9 @@ function NumberField({ label, value, disabled, read, onValue }: {
   }
   const submit = () => {
     const next = (read ?? Number)(typed.trim())
+    // What is kept may not be what was typed: the field says the drawing's value, the new one when it comes.
+    setTyped(said)
     if (typed.trim() !== '' && Number.isFinite(next) && next !== value) onValue(next)
-    else setTyped(said)
   }
   return (
     <label>
@@ -81,8 +82,12 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
 
   const addButton = useRef<HTMLButtonElement>(null)
   const windows = useRef(new Map<string, SVGRectElement>())
-  const change = (id: string, changes: Partial<Viewport>) =>
+  const change = (id: string, changes: Partial<Viewport>) => {
+    const was = layout.viewports.find((viewport) => viewport.id === id)!
+    // Nothing new, such as a value the paper's edge sends back, is not a step to undo.
+    if ((Object.keys(changes) as (keyof Viewport)[]).every((key) => JSON.stringify(changes[key]) === JSON.stringify(was[key]))) return
     onChange({ ...layout, viewports: layout.viewports.map((viewport) => (viewport.id === id ? { ...viewport, ...changes } : viewport)) })
+  }
   /** Takes a window out; the focus goes to the one after it, or to the button that adds one. */
   const remove = (id: string) => {
     const at = layout.viewports.findIndex((viewport) => viewport.id === id)

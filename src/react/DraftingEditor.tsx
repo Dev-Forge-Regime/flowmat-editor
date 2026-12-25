@@ -1895,6 +1895,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   // Gone with an undo, or removed by someone else, a layout gives way to the model.
   const paper = withLayouts ? (document.layouts?.find((layout) => layout.id === sheetId) ?? null) : null
 
+  // A layout taken away, by undo too, takes what had the focus with it: the editor keeps the keyboard.
+  const shownSheet = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    // Whatever had it is gone, or is now another control in its place.
+    if (shownSheet.current && !document.layouts?.some((layout) => layout.id === shownSheet.current)) root.current?.focus()
+    shownSheet.current = paper?.id ?? null
+  })
+
   /** To the model or a layout; what was under way on the one does not go on to the other. */
   function showSheet(id: string | null) {
     cancel()
@@ -2809,9 +2817,25 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
                   width: view.width,
                   height: view.height,
                   underlay: (
-                    <g className="flowmat-drafting-underlay" pointerEvents="none">
+                    // The paper stands on (0, 0), its lower left corner there.
+                    <g className="flowmat-drafting-underlay" pointerEvents="none" transform={`translate(0 ${-size.height})`}>
                       <rect width={size.width} height={size.height} fill="#ffffff" stroke="#64748b" vectorEffect="non-scaling-stroke" />
                       <image href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(under.svg)}`} width={size.width} height={size.height} />
+                      {/* The windows' edges, to draw by; they are not printed. */}
+                      {paper.viewports.map((viewport) => (
+                        <rect
+                          key={viewport.id}
+                          className="flowmat-drafting-underlay-window"
+                          x={viewport.x}
+                          y={viewport.y}
+                          width={viewport.width}
+                          height={viewport.height}
+                          fill="none"
+                          stroke="#94a3b8"
+                          strokeDasharray="6 4"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
                     </g>
                   ),
                 }}

@@ -1,3 +1,4 @@
+import { fromDxf } from '../dxf/DxfImport'
 import { toDxf } from '../dxf/DxfExport'
 import { serializeEditorDocument } from '../model/EditorDocumentSerializer'
 import { createEllipseElement } from '../elements/EllipseElement'
@@ -2154,6 +2155,53 @@ describe('drawing on a layout’s paper', () => {
     expect(host.querySelector('img')).not.toBeNull()
   })
 
+  const typeLine = (...points: string[]) => {
+    press('Line')
+    const input = inner().querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    for (const value of points) {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() => void input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    }
+  }
+
+  it('counts typed points from the paper’s lower left corner upwards, as DXF does', () => {
+    const now = onPaper()
+    typeLine('20,20', '@100,0', '@0,30')
+    const lines = now().layouts![0].elements.filter((element) => element.type === 'line')
+    const height = 297
+    // Kept, as all of the drawing is, from the top left downwards.
+    // The second line goes 30 up from where the first one ended.
+    expect(lines.map((line) => [line.x, line.y])).toEqual([[20, height - 20], [120, height - 50]])
+    const { dxf } = toDxf(now())
+    const read = fromDxf(dxf, { layouts: true }).document.layouts![0].elements.filter((element) => element.type === 'line')
+    expect(read.map((line) => line.y)).toEqual([height - 20, height - 50])
+    const pairs = dxf.split(/\r?\n/)
+    const at = pairs.findIndex((value, index) => value === 'LINE' && pairs[index - 1]?.trim() === '0')
+    const code = (wanted: string) => Number(pairs[pairs.findIndex((value, index) => index > at && value.trim() === wanted && (index - at) % 2 === 1) + 1])
+    expect([code('10'), code('20')]).toEqual([20, 20])
+  })
+
+  it('shows the windows’ edges while drawing, over lines as thick as on the sheet', () => {
+    onPaper()
+    expect(host.querySelectorAll('.flowmat-drafting-underlay-window')).toHaveLength(1)
+    const under = decodeURIComponent(host.querySelector('.flowmat-drafting-underlay image')!.getAttribute('href')!)
+    expect(under).not.toContain('non-scaling-stroke')
+  })
+
+  it('keeps the keyboard when undo takes the layout away', () => {
+    onPaper()
+    click(button('Back to the sheet')!)
+    button('Undo')!.focus()
+    click(button('Undo')!)
+    expect(host.querySelector('.flowmat-drafting-paper')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting'))
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true })))
+    expect(host.querySelector('.flowmat-drafting-paper')).not.toBeNull()
+  })
+
   it('has no file, print or purge, and does not take from the model what the model uses', () => {
     const now = onPaper()
     expect(inner().querySelector('[role="tab"][data-group="file"]')).toBeNull()
@@ -2240,6 +2288,17 @@ describe('a sheet’s title block, printing and reading', () => {
     undoHere()
     expect(input.value).toBe('-')
     expect(document.activeElement).toBe(input)
+  })
+
+  it('says the kept value after one the paper’s edge sends back, without a step to undo', () => {
+    const now = sheet()
+    act(() => void host.querySelector('.flowmat-drafting-window')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    write('Left (mm)', '999')
+    const kept = now().layouts![0].viewports[0].x
+    const before = now()
+    write('Left (mm)', '999')
+    expect(field('Left (mm)').value).toBe(String(kept))
+    expect(now()).toBe(before)
   })
 
   it('has a field for the title block’s values only', () => {
