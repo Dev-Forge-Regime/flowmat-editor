@@ -2,6 +2,7 @@ import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
+import { LayoutPaper, LayoutTabs } from './LayoutView'
 import { DimensionStylePanel } from './DimensionStylePanel'
 import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
@@ -306,6 +307,14 @@ const DEFAULT_LABELS = {
   'group-modify': 'Edit',
   'group-dimension': 'Annotate',
   'group-blocks': 'Blocks and tables',
+  'layout-model': 'Model',
+  'layout-tabs': 'Model and layouts',
+  'layout-new': 'New layout',
+  'layout-default': 'Layout',
+  'layout-name': 'Layout name',
+  'layout-delete': 'Delete layout',
+  'layout-preview': 'Sheet',
+  'layout-custom': 'Custom',
   'group-clipboard': 'Clipboard',
   'group-inspect': 'Check and clean',
   toolbar: 'Commands',
@@ -395,7 +404,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -530,6 +539,15 @@ const STYLE = `
 .flowmat-drafting-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
 .flowmat-drafting-tabs [aria-selected="true"] { text-shadow: 0 0 0.5px currentColor; border-bottom: 2px solid var(--flowmat-selection, #0f766e); }
 /* The tabs' panels lie on one another, so that the toolbar is as tall as the tallest whichever is shown. */
+.flowmat-drafting-sheets { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
+.flowmat-drafting-sheets [role="tablist"] { display: flex; flex-wrap: wrap; gap: 2px; }
+.flowmat-drafting-sheets [aria-selected="true"] { text-shadow: 0 0 0.5px currentColor; border-top: 2px solid var(--flowmat-selection, #0f766e); }
+/* On a layout everything of the model is out of sight. */
+.flowmat-drafting.flowmat-drafting--paper > :not(style, .flowmat-drafting-paper, .flowmat-drafting-sheets) { display: none; }
+.flowmat-drafting-paper { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
+.flowmat-drafting-paper-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.flowmat-drafting-paper-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: rgba(127, 127, 127, 0.15); padding: 8px; }
+.flowmat-drafting-paper-view img { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #ffffff; box-shadow: 0 0 4px rgba(0, 0, 0, 0.4); object-fit: contain; }
 .flowmat-drafting-tabpanels { display: grid; flex-basis: 100%; min-width: 0; }
 .flowmat-drafting-tabpanels > * { grid-area: 1 / 1; align-content: start; }
 .flowmat-drafting-tabpanels > [hidden] { display: flex; visibility: hidden; }
@@ -630,6 +648,11 @@ export interface DraftingEditorProps {
    * With it, `nextElementSeq` is left alone. Built-in symbols' blocks keep their own ids (`symbol-…`).
    */
   nextId?: (kind: IdKind) => string
+  /**
+   * Show tabs for the model and the drawing's layouts, and let layouts be made. Off unless asked for: a drawing with a
+   * layout is schemaVersion 6, so ask only where that can be kept.
+   */
+  layouts?: boolean
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -638,7 +661,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, children }: DraftingEditorProps) {
+export function DraftingEditor({ document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, layouts: withLayouts = false, children }: DraftingEditorProps) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const history = useDocumentHistory(given, onChange, readOnly)
   useImperativeHandle(historyRef, () => ({ commit: history.commit, merge: history.merge, undo: history.undo, redo: history.redo }))
@@ -678,6 +701,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const snapping = useSnapping()
   const [showSnap, setShowSnap] = useState(false)
   const [showStyles, setShowStyles] = useState(false)
+  /** The layout being looked at; null for the model. A setting of the view. */
+  const [sheetId, setSheetId] = useState<string | null>(null)
   /** The dimension style new dimensions and leaders are drawn in; a setting of the view, like the current layer. */
   const [dimensionStyle, setDimensionStyle] = useState<string | null>(null)
   const lastMove = useRef<SvgEditorPointerEvent | null>(null)
@@ -1282,7 +1307,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function copied(event: ClipboardEvent, cut: boolean) {
-    if (event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
+    if (paper || event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
     const made = copy(cut)
     if (made === null) return
     event.preventDefault()
@@ -1293,6 +1318,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function pasted(event: ClipboardEvent) {
+    if (paper) return
     if (event.defaultPrevented || readOnly || !clipboardForDrawing(event)) return
     const found = event.clipboardData.getData('text/plain')
     // Other text pasted into the input line, such as a point, is the line's; cells of a spreadsheet are a table's.
@@ -1815,7 +1841,26 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     setSelection(expandGroupSelection(document, pickable().map((element) => element.id)))
   }
 
+  // Gone with an undo, or removed by someone else, a layout gives way to the model.
+  const paper = withLayouts ? (document.layouts?.find((layout) => layout.id === sheetId) ?? null) : null
+
+  /** To the model or a layout; what was under way on the one does not go on to the other. */
+  function showSheet(id: string | null) {
+    cancel()
+    setSheetId(id)
+  }
+
   function keyDown(event: KeyboardEvent) {
+    // On a layout the model is out of sight: only undo and redo reach the drawing.
+    if (paper) {
+      const letter = event.key.toLowerCase()
+      const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement
+      if (field || event.defaultPrevented || readOnly || !(event.ctrlKey || event.metaKey) || (letter !== 'z' && letter !== 'y')) return
+      event.preventDefault()
+      if (letter === 'y' || event.shiftKey) history.redo()
+      else history.undo()
+      return
+    }
     // F3 and F11 turn object snap and tracking on and off, as F9 does grid snap.
     if ((event.key === 'F3' || event.key === 'F11') && !event.defaultPrevented) {
       event.preventDefault()
@@ -1966,7 +2011,7 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
-    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}`} tabIndex={0}
+    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}${paper ? ' flowmat-drafting--paper' : ''}`} tabIndex={0}
       onKeyDown={keyDown}
       onCopy={(event) => copied(event, false)}
       onCut={(event) => copied(event, true)}
@@ -2671,6 +2716,33 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onCancel={() => {
             typedSinceEnter.current = false
             cancel()
+          }}
+        />
+      )}
+      {paper && (
+        <LayoutPaper
+          document={document}
+          layout={paper}
+          labels={text}
+          readOnly={readOnly}
+          canUndo={history.canUndo}
+          canRedo={history.canRedo}
+          onUndo={history.undo}
+          onRedo={history.redo}
+          onChange={(next) => {
+            if (!readOnly && next !== document) commit(next)
+          }}
+        />
+      )}
+      {withLayouts && (
+        <LayoutTabs
+          document={document}
+          current={paper?.id ?? null}
+          onCurrent={showSheet}
+          labels={text}
+          readOnly={readOnly}
+          onChange={(next) => {
+            if (!readOnly) commit(next)
           }}
         />
       )}

@@ -1877,3 +1877,72 @@ describe('a command line entry that is not understood', () => {
     expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['abc', 0, 3])
   })
 })
+
+describe('layout tabs', () => {
+  function editor(props: Partial<DraftingEditorProps> = {}) {
+    let latest: EditorDocument = { ...drawing, units: 'mm' }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ ...props, document: next, onChange })
+    }
+    const shown = show({ ...props, document: latest })
+    shown.again({ ...props, document: latest, onChange })
+    return () => latest
+  }
+  const tab = (name: string) => all<HTMLButtonElement>('.flowmat-drafting-sheets [role="tab"]').find((entry) => entry.textContent === name)
+  const field = (name: string) => all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim().startsWith(name))!.querySelector<HTMLInputElement>('input, select')!
+
+  it('are not there unless asked for', () => {
+    show()
+    expect(host.querySelector('.flowmat-drafting-sheets')).toBeNull()
+    expect(button('New layout')).toBeUndefined()
+  })
+
+  it('make a sheet that shows the whole model, name it, change its paper and remove it, each undone alone', () => {
+    const now = editor({ layouts: true })
+    click(button('New layout')!)
+    const [made] = now().layouts!
+    expect([made.name, made.paper, made.viewports.length]).toEqual(['Layout1', 'A3', 1])
+    expect(made.viewports[0].scale).toBeGreaterThan(0)
+    expect(host.querySelector('img')!.getAttribute('alt')).toBe('Sheet: Layout1')
+    const name = field('Layout name') as HTMLInputElement
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Plan')
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(tab('Plan')!.getAttribute('aria-selected')).toBe('true')
+    act(() => {
+      const paper = field('Paper') as unknown as HTMLSelectElement
+      paper.value = 'A4'
+      paper.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(now().layouts![0].paper).toBe('A4')
+    key('z', { ctrlKey: true })
+    expect(now().layouts![0]).toMatchObject({ name: 'Plan', paper: 'A3' })
+    click(button('Delete layout')!)
+    expect(now().layouts).toEqual([])
+    expect(tab('Model')!.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('keep the keys of the model away from a model that is out of sight', () => {
+    const now = editor({ layouts: true })
+    const count = now().elements.length
+    key('a', { ctrlKey: true })
+    click(button('New layout')!)
+    for (const name of ['a', 'Delete', 'Backspace']) key(name, name === 'a' ? { ctrlKey: true } : {})
+    expect(now().elements).toHaveLength(count)
+    // Taking the sheet back leaves the model in front again.
+    key('z', { ctrlKey: true })
+    expect(tab('Model')!.getAttribute('aria-selected')).toBe('true')
+    expect('layouts' in now()).toBe(false)
+  })
+
+  it('can be looked at but not changed when read-only', () => {
+    show({ layouts: true, readOnly: true, document: { ...drawing, layouts: [{ id: 'l', name: 'A', paper: 'A4', landscape: true, viewports: [], elements: [] }] } })
+    expect(button('New layout')).toBeUndefined()
+    click(tab('A')!)
+    expect(host.querySelector('img')).not.toBeNull()
+    expect(button('Delete layout')).toBeUndefined()
+  })
+})
