@@ -178,3 +178,38 @@ describe('layouts another library wrote', () => {
     expect([own.x, own.y, own.width].map((n) => Number(n.toFixed(4)))).toEqual([25.4, 190.5, 50.8])
   })
 })
+
+// Written by ezdxf 1.4.5: margins 10, 15, 20, 25 (top, right, bottom, left) and a plot origin of 3, 4; a plot at 1:2; a
+// turned plot; and a frozen layer put under the old code 341.
+describe('page setups of another library’s file', () => {
+  const { document, approximated } = fromDxf(readFileSync(new URL('./fixtures/plot.dxf', import.meta.url), 'utf8'), { layouts: true })
+  const sheetOf = (name: string) => document.layouts!.find((layout) => layout.name === name)!
+  const window_ = (name: string) => {
+    const [view] = sheetOf(name).viewports
+    return [view.x, view.y, view.width, view.height, view.scale].map((value) => Number(value.toFixed(4)))
+  }
+
+  it('stands the paper space inside the margins, moved by the plot origin', () => {
+    // Left 25 + 3 and bottom 20 + 4: the window's centre (50, 40) is at (78, 64) from the lower left.
+    expect(window_('Layout1')).toEqual([38, 203, 80, 60, 10])
+    expect(approximated).toMatchObject({ 'LAYOUT (plot origin)': 1 })
+  })
+
+  it('takes the plot scale into the size of what is on the paper', () => {
+    // 80 by 60 units at 1:2 are 40 by 30 millimetres, showing 600 of the model: 1:20.
+    expect(window_('Half')).toEqual([5, 262, 40, 30, 20])
+    const [own] = sheetOf('Half').elements
+    expect(own.width).toBeCloseTo(5)
+    expect(approximated).toMatchObject({ 'LAYOUT (plot scale)': 1 })
+  })
+
+  it('turns the margins with the paper', () => {
+    // Turned a quarter: the sheet lies 420 by 297, its left is the paper's bottom margin and its bottom the right one.
+    expect([sheetOf('Turned').paper, sheetOf('Turned').landscape]).toEqual(['A3', true])
+    expect(window_('Turned')).toEqual([30, 297 - 15 - 40 - 30, 80, 60, 10])
+  })
+
+  it('reads frozen layers under the old code too', () => {
+    expect(sheetOf('Old').viewports[0].hiddenLayerIds).toEqual([document.layers!.find((layer) => layer.name === 'PIPES')!.id])
+  })
+})

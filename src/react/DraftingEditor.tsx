@@ -377,6 +377,7 @@ const DEFAULT_LABELS = {
   'dxf-note-off': 'off',
   'dxf-note-too-many': 'too many',
   'dxf-note-inch': 'inch paper',
+  'dxf-note-plot-scale': 'plot scale',
   'dxf-note-plot-origin': 'plot origin',
   'open-failed': 'Could not open the file',
   ...(Object.fromEntries(Object.entries(DXF_ERRORS).map(([code, message]) => [`dxf-${code}`, message])) as Record<
@@ -566,7 +567,7 @@ export type DraftingPromptStep = keyof typeof PROMPTS
 
 /** The label for each of the reasons `fromDxf` gives in brackets after a type. */
 const DXF_NOTES = [
-  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text', 'arrowhead', 'paper', 'rotated', 'clipped', '3d', 'off', 'too-many', 'inch', 'plot-origin',
+  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text', 'arrowhead', 'paper', 'rotated', 'clipped', '3d', 'off', 'too-many', 'inch', 'plot-scale', 'plot-origin',
 ] as const
 
 /** The editor's undo history, for the host. */

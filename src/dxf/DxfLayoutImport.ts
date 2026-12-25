@@ -17,6 +17,10 @@ export interface DxfSheet<Entity extends DxfRecord> {
   height: number
   /** Millimetres for one unit of the paper space. */
   unit: number
+  /** The paper is measured in inches. */
+  inch: boolean
+  /** The plot is not at 1:1. */
+  scaled: boolean
   /** Where the paper space's 0,0 stands, from the lower left corner of the sheet, in millimetres. */
   margin: { x: number; y: number }
   /** The plot is moved off the paper's printable corner; the offset is in `margin` with the margins. */
@@ -33,6 +37,29 @@ const number = (record: DxfRecord, code: number, fallback: number) => {
 
 /** The first viewport of a paper space shows the paper itself. */
 const isPaperItself = (viewport: DxfRecord) => number(viewport, 69, 0) === 1
+
+/**
+ * Where the paper space's 0,0 stands from the lower left of the sheet as it lies, in millimetres: inside the margins,
+ * moved by the plot origin (46, 47). On a turned plot the layout's left and lower edges are other sides of the paper;
+ * there the layout's own limits (10, 20 to 11, 21) are taken where they are the size of the sheet.
+ */
+function cornerOf(
+  plot: DxfRecord,
+  own: DxfRecord,
+  rotation: number,
+  sheet: { width: number; height: number; unit: number },
+): { x: number; y: number } {
+  if (rotation === 1 || rotation === 3) {
+    const [left, bottom] = [number(own, 10, 0) * sheet.unit, number(own, 20, 0) * sheet.unit]
+    const fits = (from: number, to: number, size: number) => Math.abs(to - from - size) < 1
+    if (fits(left, number(own, 11, 0) * sheet.unit, sheet.width) && fits(bottom, number(own, 21, 0) * sheet.unit, sheet.height)) {
+      return { x: -left + 0, y: -bottom + 0 }
+    }
+  }
+  // The margins are the paper's: left 40, bottom 41, right 42, top 43. 73 turns the plot a quarter at a time.
+  const [x, y] = ([[40, 41], [41, 42], [42, 43], [43, 40]] as const)[rotation] ?? [40, 41]
+  return { x: number(plot, x, 0) + number(plot, 46, 0), y: number(plot, y, 0) + number(plot, 47, 0) }
+}
 
 /**
  * The paper layouts of a file, in the order of their tabs, with what stands on each: those with something on them, or a
@@ -60,15 +87,22 @@ export function readSheets<Entity extends DxfRecord>(
       const entities = all.filter((entity) => entity.type !== 'VIEWPORT')
       // An untouched tab is in every file.
       if (entities.length === 0 && viewports.length === 0 && /^(layout|배치)\s*\d+$/i.test(name)) return []
-      const turned = [1, 3].includes(number(plot, 73, 0))
+      const rotation = number(plot, 73, 0)
+      const turned = rotation === 1 || rotation === 3
       const [across, up] = [number(plot, 44, 0), number(plot, 45, 0)]
       const [width, height] = across > 0 && up > 0 ? (turned ? [up, across] : [across, up]) : [420, 297]
+      // One unit of the paper space in millimetres: the unit of the paper, times the plot scale 142 : 143.
+      const millimetres = number(plot, 72, 1) === 0 ? 25.4 : 1
+      const [paperUnits, drawingUnits] = [number(plot, 142, 1), number(plot, 143, 1)]
+      const scaled = paperUnits > 0 && drawingUnits > 0 ? paperUnits / drawingUnits : 1
+      const unit = millimetres * scaled
       return [{
         order: number(own, 71, 0),
         sheet: {
-          name, width, height, entities, viewports,
-          unit: number(plot, 72, 1) === 0 ? 25.4 : 1,
-          margin: { x: number(plot, 40, 0) + number(plot, 46, 0), y: number(plot, 41, 0) + number(plot, 47, 0) },
+          name, width, height, entities, viewports, unit,
+          inch: millimetres !== 1,
+          scaled: Math.abs(scaled - 1) > 1e-9,
+          margin: cornerOf(plot, own, rotation, { width, height, unit }),
           moved: number(plot, 46, 0) !== 0 || number(plot, 47, 0) !== 0,
         },
       }]
@@ -138,7 +172,8 @@ export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: 
       context.skip(`VIEWPORT (${why ?? 'broken'})`)
       return []
     }
-    const hidden = record.groups.filter((group) => group.code === 331).flatMap((group) => context.layerOf(group.value) ?? [])
+    // Older files list the frozen layers under 341.
+    const hidden = record.groups.filter((group) => group.code === 331 || group.code === 341).flatMap((group) => context.layerOf(group.value) ?? [])
     return [{
       id: '',
       x: number(record, 10, 0) * sheet.unit + sheet.margin.x - width / 2,
@@ -155,7 +190,8 @@ export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: 
   })
   for (let extra = LAYOUT_LIMITS.viewports; extra < viewports.length; extra += 1) context.skip('VIEWPORT (too many)')
   // Kept as millimetres, and said so.
-  if (sheet.unit !== 1) context.approximate('LAYOUT (inch paper)')
+  if (sheet.inch) context.approximate('LAYOUT (inch paper)')
+  if (sheet.scaled) context.approximate('LAYOUT (plot scale)')
   if (sheet.moved) context.approximate('LAYOUT (plot origin)')
   return {
     id,
