@@ -315,6 +315,7 @@ const DEFAULT_LABELS = {
   'layout-delete': 'Delete layout',
   'layout-preview': 'Sheet',
   'layout-custom': 'Custom',
+  'layout-taken': 'There is a layout of this name already',
   'group-clipboard': 'Clipboard',
   'group-inspect': 'Check and clean',
   toolbar: 'Commands',

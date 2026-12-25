@@ -48,11 +48,14 @@ export const allElements = (document: EditorDocument): EditorElement[] => [
   ...(document.layouts ?? []).flatMap((layout) => layout.elements),
 ]
 
+/** Layout names are told apart as DXF tells them: without regard to case. */
+export const sameName = (a: string, b: string) => a.toUpperCase() === b.toUpperCase()
+
 /** The layout with this name and id added; both have to be its own, and the drawing has to have room. */
 export function addLayout(document: EditorDocument, layout: Layout): EditorDocument {
   const layouts = document.layouts ?? []
   if (layouts.length >= LAYOUT_LIMITS.layouts) throw new Error(`A drawing holds at most ${LAYOUT_LIMITS.layouts} layouts.`)
-  if (layouts.some((entry) => entry.id === layout.id || entry.name === layout.name)) {
+  if (layouts.some((entry) => entry.id === layout.id || sameName(entry.name, layout.name))) {
     throw new Error(`There is such a layout already: ${layout.name}`)
   }
   return { ...document, layouts: [...layouts, layout] }

@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react'
 import { isConstructionLine } from '../geometry/Construction'
 import type { EditorDocument, LengthUnit } from '../model/EditorDocument'
-import { addLayout, LAYOUT_LIMITS, LAYOUT_PAPERS, paperSizeOf, removeLayout, type Layout } from '../model/Layout'
+import { addLayout, LAYOUT_LIMITS, sameName, LAYOUT_PAPERS, paperSizeOf, removeLayout, type Layout } from '../model/Layout'
 import { toSvgFragment } from '../renderer/svg/SvgExport'
 import { toSvgLayout } from '../renderer/svg/SvgLayout'
 import { useToolbarKeys } from './useToolbarKeys'
 
 export type LayoutLabel =
   | 'layout-model' | 'layout-tabs' | 'layout-new' | 'layout-default' | 'layout-name' | 'layout-delete' | 'layout-preview'
-  | 'layout-custom' | 'paper' | 'landscape' | 'undo' | 'redo'
+  | 'layout-custom' | 'layout-taken' | 'paper' | 'landscape' | 'undo' | 'redo'
 
 const MILLIMETRES: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }
 /** Scales drawings are usually plotted at, and ten times each. */
-const STEPS = [1, 2, 2.5, 5]
+const STEPS = [1, 2, 2.5, 3, 4, 5, 6]
 /** Kept clear round a new layout's viewport, in millimetres. */
 const MARGIN = 10
 
@@ -24,15 +24,55 @@ function usualScale(needed: number): number {
   }
 }
 
+const millimetresOf = (document: EditorDocument) => (document.units ? MILLIMETRES[document.units] : 25.4 / 96)
+
+/** What the model covers, construction lines aside; null when it draws nothing. */
+function modelBounds(document: EditorDocument) {
+  return toSvgFragment(document.elements.filter((element) => !isConstructionLine(element)), { layers: document.layers, blocks: document.blocks }).bounds
+}
+
+/** The window a new sheet has: the paper with the margin kept clear. */
+function fullWindow(sheet: Pick<Layout, 'paper' | 'landscape'>) {
+  const { width, height } = paperSizeOf(sheet)
+  return { x: MARGIN, y: MARGIN, width: width - MARGIN * 2, height: height - MARGIN * 2 }
+}
+
+/**
+ * The layout on another paper. A sheet still as it was made, one window filling it, has the window sized to the new
+ * paper, about the same point; where what it showed no longer fits at its scale, the scale goes up to a usual one that
+ * holds it. Windows that were set otherwise are left alone.
+ */
+function onPaper(document: EditorDocument, layout: Layout, changes: Partial<Pick<Layout, 'paper' | 'landscape'>>): Layout {
+  const next = { ...layout, ...changes }
+  const [view, ...others] = layout.viewports
+  const was = fullWindow(layout)
+  if (!view || others.length > 0 || (['x', 'y', 'width', 'height'] as const).some((key) => Math.abs(view[key] - was[key]) > 1e-6)) return next
+  const size = fullWindow(next)
+  if (!(size.width > 0 && size.height > 0)) return next
+  const unit = millimetresOf(document)
+  const bounds = modelBounds(document)
+  let scale = view.scale
+  if (bounds) {
+    // How far from the middle the part that was in sight reaches, each way, in the model.
+    const reach = (from: number, length: number, center: number, paper: number) => {
+      const half = (paper * view.scale) / unit / 2
+      const [low, high] = [Math.max(from, center - half), Math.min(from + length, center + half)]
+      return low <= high ? Math.max(Math.abs(low - center), Math.abs(high - center)) : 0
+    }
+    const needed = Math.max(
+      (2 * reach(bounds.x, bounds.width, view.center.x, view.width) * unit) / size.width,
+      (2 * reach(bounds.y, bounds.height, view.center.y, view.height) * unit) / size.height,
+    )
+    if (needed > scale * (1 + 1e-9)) scale = usualScale(needed)
+  }
+  return { ...next, viewports: [{ ...view, ...size, scale }] }
+}
+
 /** A new A3 sheet with one viewport that shows the whole model. */
 function newLayout(document: EditorDocument, id: string, name: string): Layout {
-  const { width, height } = paperSizeOf({ paper: 'A3', landscape: true })
-  const size = { width: width - MARGIN * 2, height: height - MARGIN * 2 }
-  const { bounds } = toSvgFragment(document.elements.filter((element) => !isConstructionLine(element)), {
-    layers: document.layers,
-    blocks: document.blocks,
-  })
-  const unit = document.units ? MILLIMETRES[document.units] : 25.4 / 96
+  const size = fullWindow({ paper: 'A3', landscape: true })
+  const bounds = modelBounds(document)
+  const unit = millimetresOf(document)
   const needed = bounds ? Math.max((bounds.width * unit) / size.width, (bounds.height * unit) / size.height) : 0
   return {
     id,
@@ -41,8 +81,6 @@ function newLayout(document: EditorDocument, id: string, name: string): Layout {
     landscape: true,
     viewports: [{
       id: 'viewport-1',
-      x: MARGIN,
-      y: MARGIN,
       ...size,
       center: bounds ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 } : { x: 0, y: 0 },
       scale: needed > 0 ? usualScale(needed) : 1,
@@ -64,7 +102,7 @@ export function LayoutTabs({ document, current, onCurrent, labels, readOnly, onC
   const layouts = document.layouts ?? []
   const add = () => {
     let number = 1
-    while (layouts.some((layout) => layout.name === `${labels['layout-default']}${number}`)) number += 1
+    while (layouts.some((layout) => sameName(layout.name, `${labels['layout-default']}${number}`))) number += 1
     // Not counted up: two people adding a layout at once must not give it one id.
     const id = `layout-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
     onChange(addLayout(document, newLayout(document, id, `${labels['layout-default']}${number}`)))
@@ -88,25 +126,40 @@ export function LayoutTabs({ document, current, onCurrent, labels, readOnly, onC
   )
 }
 
-/** A layout's name, to be changed by typing; a name that is empty or another's is not taken. */
-function NameField({ name, taken, label, onName }: { name: string; taken: readonly string[]; label: string; onName: (name: string) => void }) {
+/** A layout's name, to be changed by typing. An empty one is not taken, and another's is said to be so. */
+function NameField({ name, others, label, takenText, onName }: {
+  name: string
+  others: readonly string[]
+  label: string
+  takenText: string
+  onName: (name: string) => void
+}) {
   const [typed, setTyped] = useState(name)
+  const next = typed.trim()
+  const [refused, setRefused] = useState(false)
   const submit = () => {
-    const next = typed.trim()
-    if (next && next !== name && !taken.includes(next)) onName(next)
+    if (next && others.some((other) => sameName(other, next))) return setRefused(true)
+    if (next && next !== name) onName(next)
     else setTyped(name)
   }
   return (
-    <label>
-      {label}{' '}
-      <input
-        size={14}
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={submit}
-        onKeyDown={(event) => event.key === 'Enter' && submit()}
-      />
-    </label>
+    <>
+      <label>
+        {label}{' '}
+        <input
+          size={14}
+          value={typed}
+          aria-invalid={refused}
+          onChange={(event) => {
+            setTyped(event.target.value)
+            setRefused(false)
+          }}
+          onBlur={submit}
+          onKeyDown={(event) => event.key === 'Enter' && submit()}
+        />
+      </label>
+      {refused && <span role="alert">{takenText}</span>}
+    </>
   )
 }
 
@@ -137,15 +190,16 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
             // Made anew when the name changes from elsewhere.
             key={`${layout.id} ${layout.name}`}
             name={layout.name}
-            taken={document.layouts!.map((entry) => entry.name)}
+            others={document.layouts!.filter((entry) => entry.id !== layout.id).map((entry) => entry.name)}
             label={labels['layout-name']}
+            takenText={labels['layout-taken']}
             onName={(name) => change({ name })}
           />
           <label>
             {labels.paper}{' '}
             <select
               value={typeof layout.paper === 'string' ? layout.paper : ''}
-              onChange={(event) => change({ paper: event.target.value as keyof typeof LAYOUT_PAPERS })}
+              onChange={(event) => change(onPaper(document, layout, { paper: event.target.value as keyof typeof LAYOUT_PAPERS }))}
             >
               {typeof layout.paper !== 'string' && (
                 <option value="">{`${labels['layout-custom']} ${Math.round(size.width)}×${Math.round(size.height)}`}</option>
@@ -157,7 +211,7 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
           </label>
           {typeof layout.paper === 'string' && (
             <label>
-              <input type="checkbox" checked={layout.landscape} onChange={(event) => change({ landscape: event.target.checked })} /> {labels.landscape}
+              <input type="checkbox" checked={layout.landscape} onChange={(event) => change(onPaper(document, layout, { landscape: event.target.checked }))} /> {labels.landscape}
             </label>
           )}
           <button type="button" onClick={() => onChange(removeLayout(document, layout.id))}>{labels['layout-delete']}</button>
