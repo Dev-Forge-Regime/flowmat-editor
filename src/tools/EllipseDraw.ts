@@ -1,6 +1,6 @@
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createPolylineElement } from '../elements/PolylineElement'
-import { bulgeThrough, type PolylineVertex } from '../geometry/Arc'
+import { ellipseArcVertices } from '../geometry/EllipseArc'
 import type { Vec2 } from '../geometry/Vec2'
 import { parseLength, parsePointInput } from '../input/PointInput'
 import type { LengthUnit } from '../model/EditorDocument'
@@ -72,7 +72,7 @@ const otherHalf = (points: readonly Vec2[], way: EllipseWay) => {
 /** The element these points make, or null where they make none yet. */
 export function ellipseThrough(points: readonly Vec2[], way: EllipseWay, place: EllipsePlace): EditorElement | null {
   if (points.length < 3 || points.length === 4) return null
-  const { center, half, along, across } = axisOf(points, way)
+  const { center, half, along } = axisOf(points, way)
   const other = otherHalf(points, way)
   if (!(half > 0 && other > 0)) return null
   const turn = 2 * Math.PI
@@ -92,17 +92,8 @@ export function ellipseThrough(points: readonly Vec2[], way: EllipseWay, place: 
       ...place, x: center.x - half, y: center.y - other, width: half * 2, height: other * 2, rotation: rotation + 0, style: { fill: 'none' },
     })
   }
-  // An elliptical arc is kept as circular arcs end to end, a sixteenth of a turn or less each.
-  const at = (t: number) => ({
-    x: center.x + half * Math.cos(t) * along.x + other * Math.sin(t) * across.x,
-    y: center.y + half * Math.cos(t) * along.y + other * Math.sin(t) * across.y,
-  })
-  const pieces = Math.ceil(sweep / (Math.PI / 8) - 1e-9)
-  const step = sweep / pieces
-  const vertices: PolylineVertex[] = Array.from({ length: pieces + 1 }, (_, index) => {
-    const t = from + index * step
-    return index === pieces ? at(t) : { ...at(t), bulge: bulgeThrough(at(t), at(t + step / 2), at(t + step)) }
-  })
+  // An elliptical arc is kept as circular arcs end to end.
+  const vertices = ellipseArcVertices({ center, along, half, other, from, sweep })
   return createPolylineElement({ ...place, points: vertices, style: { fill: 'none' } })
 }
 

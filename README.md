@@ -84,8 +84,8 @@ tangent of a quarter of the arc's angle, positive counterclockwise on screen) cu
 
 `ELLIPSE` (`el`) takes the two ends of an axis, or after `c` the centre and one end, and then how far the other axis
 reaches: a point, or its half length typed. After `a` two more, points or degrees, say where an arc of it starts and
-ends, counterclockwise from the first end given. An elliptical arc is kept as a polyline of circular arcs, a sixteenth
-of a turn or less each, so it is written to DXF as `LWPOLYLINE`; a whole ellipse is written as `ELLIPSE`.
+ends, counterclockwise from the first end given. An elliptical arc is kept as a polyline of circular arcs that follow on from
+one another without a kink, within 0.1% of the longer half-axis, so it is written to DXF as `LWPOLYLINE`; a whole ellipse is written as `ELLIPSE`.
 
 `PROPERTIES` (`pr`) opens a window on what is chosen: layer, colour, and by kind the place, length, radius, angle,
 size, turn, scale and text height, with y going up and angles counterclockwise as they are typed. With several chosen it
