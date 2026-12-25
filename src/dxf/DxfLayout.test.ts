@@ -123,6 +123,11 @@ describe('reading layouts back', () => {
     expect(() => serializeEditorDocument(document)).not.toThrow()
   })
 
+  it('makes no layout of a sheet with nothing on it, whatever its name', () => {
+    const empty = toDxf({ ...metres, layouts: [sheet('빈 장')] }).dxf
+    expect(fromDxf(empty, { layouts: true }).document.layouts).toBeUndefined()
+  })
+
   it('is only done where asked', () => {
     const { document, skipped } = fromDxf(dxf)
     expect(document.layouts).toBeUndefined()
@@ -134,12 +139,13 @@ describe('reading layouts back', () => {
     const changed = (code: string, value: string) => {
       const lines = dxf.split(/\r?\n/)
       const at = lines.findIndex((entry, index) => entry.trim() === '69' && lines[index + 1].trim() === '2')
-      let index = at + 2
+      // Its status (68) is written just before its number.
+      let index = code === '68' ? at - 2 : at + 2
       while (lines[index].trim() !== code) index += 2
       lines[index + 1] = value
       return fromDxf(lines.join('\n'), { layouts: true })
     }
-    for (const [code, value, what] of [['51', '30', 'rotated'], ['90', '65536', 'clipped'], ['90', '131072', 'off'], ['16', '1', '3D view']]) {
+    for (const [code, value, what] of [['51', '30', 'rotated'], ['90', '65536', 'clipped'], ['90', '131072', 'off'], ['68', '0', 'off'], ['16', '1', '3D view']]) {
       const result = changed(code, value)
       expect(result.skipped[`VIEWPORT (${what})`]).toBe(1)
       // Three are asked for in all.
@@ -151,7 +157,7 @@ describe('reading layouts back', () => {
 // Written by ezdxf 1.4.5 and cut down to what is read. The model is in metres; one sheet is in millimetres with margins
 // of 5 at the left and 10 at the bottom, the other in inches.
 describe('layouts another library wrote', () => {
-  const { document, skipped } = fromDxf(readFileSync(new URL('./fixtures/layouts.dxf', import.meta.url), 'utf8'), { layouts: true })
+  const { document, skipped, approximated } = fromDxf(readFileSync(new URL('./fixtures/layouts.dxf', import.meta.url), 'utf8'), { layouts: true })
   const windows = (at: number) =>
     document.layouts![at].viewports.map((view) => [view.x, view.y, view.width, view.height, view.center.x, view.center.y, view.scale].map((n) => Number(n.toFixed(4))))
 
@@ -167,6 +173,7 @@ describe('layouts another library wrote', () => {
   })
 
   it('puts what stands on an inch sheet in millimetres', () => {
+    expect(approximated).toMatchObject({ 'LAYOUT (inch paper)': 1 })
     const [own] = document.layouts![1].elements
     expect([own.x, own.y, own.width].map((n) => Number(n.toFixed(4)))).toEqual([25.4, 190.5, 50.8])
   })

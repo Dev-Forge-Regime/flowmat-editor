@@ -19,6 +19,8 @@ export interface DxfSheet<Entity extends DxfRecord> {
   unit: number
   /** Where the paper space's 0,0 stands, from the lower left corner of the sheet, in millimetres. */
   margin: { x: number; y: number }
+  /** The plot is moved off the paper's printable corner; the offset is in `margin` with the margins. */
+  moved: boolean
   entities: Entity[]
   viewports: Entity[]
 }
@@ -66,7 +68,8 @@ export function readSheets<Entity extends DxfRecord>(
         sheet: {
           name, width, height, entities, viewports,
           unit: number(plot, 72, 1) === 0 ? 25.4 : 1,
-          margin: { x: number(plot, 40, 0), y: number(plot, 41, 0) },
+          margin: { x: number(plot, 40, 0) + number(plot, 46, 0), y: number(plot, 41, 0) + number(plot, 47, 0) },
+          moved: number(plot, 46, 0) !== 0 || number(plot, 47, 0) !== 0,
         },
       }]
     })
@@ -111,6 +114,8 @@ export interface SheetContext<Entity extends DxfRecord> {
   convert: (entities: readonly Entity[]) => EditorElement[]
   /** Millimetres for one unit of the model. */
   modelUnit: number
+  /** Something read that is not as it was. */
+  approximate: (what: string) => void
   /** The drawing's layer for a layer record's handle. */
   layerOf: (handle: string) => string | undefined
   skip: (what: string) => void
@@ -121,7 +126,7 @@ export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: 
   const viewports = sheet.viewports.flatMap((record): Viewport[] => {
     const flags = number(record, 90, 0)
     const why =
-      (flags & 0x20000) !== 0 ? 'off'
+      (flags & 0x20000) !== 0 || number(record, 68, 1) === 0 ? 'off'
         : Math.abs(number(record, 51, 0)) > 1e-9 ? 'rotated'
           : (flags & 0x10000) !== 0 || Number.parseInt(first(record, 340) ?? '0', 16) > 0 ? 'clipped'
             : Math.hypot(number(record, 16, 0), number(record, 26, 0)) > 1e-9 || number(record, 36, 1) < 0 ? '3D view'
@@ -149,6 +154,9 @@ export function layoutOf<Entity extends DxfRecord>(sheet: DxfSheet<Entity>, id: 
     }]
   })
   for (let extra = LAYOUT_LIMITS.viewports; extra < viewports.length; extra += 1) context.skip('VIEWPORT (too many)')
+  // Kept as millimetres, and said so.
+  if (sheet.unit !== 1) context.approximate('LAYOUT (inch paper)')
+  if (sheet.moved) context.approximate('LAYOUT (plot origin)')
   return {
     id,
     name: sheet.name,

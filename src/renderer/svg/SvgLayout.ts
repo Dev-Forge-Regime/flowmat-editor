@@ -2,6 +2,7 @@ import type { EditorDocument, LengthUnit } from '../../model/EditorDocument'
 import { paperSizeOf, type Viewport } from '../../model/Layout'
 import { toSvgFragment } from './SvgExport'
 import { formatNumber } from './SvgRenderer'
+import { toIdPart } from './SvgShapes'
 
 const MILLIMETRES: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }
 /** A canvas unit of a drawing without units, and a pixel of the output: a CSS pixel. */
@@ -18,13 +19,18 @@ export interface LayoutSheet {
 /**
  * A layout on its paper: each viewport's piece of the model at its scale, and the layout's own elements over them.
  * Null when the drawing has no layout of that id. Line widths are true millimetres. A viewport's border is not drawn.
+ * The ids the SVG defines start with `idPrefix`, or with one made of the layout's id, so that several sheets can stand
+ * in one page; give one where sheets of different drawings may share a page.
  */
-export function toSvgLayout(document: EditorDocument, layoutId: string): LayoutSheet | null {
+export function toSvgLayout(document: EditorDocument, layoutId: string, options: { idPrefix?: string } = {}): LayoutSheet | null {
   const layout = document.layouts?.find((entry) => entry.id === layoutId)
   if (!layout) return null
   const { width, height } = paperSizeOf(layout)
   const unit = document.units ? MILLIMETRES[document.units] : PIXEL
   const n = formatNumber
+  const prefix = options.idPrefix === undefined ? `layout-${toIdPart(layoutId)}-` : toIdPart(options.idPrefix)
+  // An id may not start with a digit or a hyphen.
+  const ids = prefix === '' || /^[A-Za-z_]/.test(prefix) ? prefix : `_${prefix}`
 
   const view = (viewport: Viewport, index: number) => {
     /** Millimetres of paper for one unit of the model. */
@@ -34,10 +40,10 @@ export function toSvgLayout(document: EditorDocument, layoutId: string): LayoutS
     const { defs, content } = toSvgFragment(document.elements, {
       layers,
       blocks: document.blocks,
-      idPrefix: `viewport-${index}-`,
+      idPrefix: `${ids}viewport-${index}-`,
       pixel: PIXEL / k,
     })
-    const clip = `viewport-${index}-clip`
+    const clip = `${ids}viewport-${index}-clip`
     const x = viewport.x + viewport.width / 2 - viewport.center.x * k
     const y = viewport.y + viewport.height / 2 - viewport.center.y * k
     return [
@@ -47,7 +53,7 @@ export function toSvgLayout(document: EditorDocument, layoutId: string): LayoutS
     ].join('')
   }
 
-  const paper = toSvgFragment(layout.elements, { layers: document.layers, blocks: document.blocks, idPrefix: 'paper-', pixel: PIXEL })
+  const paper = toSvgFragment(layout.elements, { layers: document.layers, blocks: document.blocks, idPrefix: `${ids}paper-`, pixel: PIXEL })
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">`,
     ...layout.viewports.map(view),
