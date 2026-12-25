@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Vec2 } from '../geometry/Vec2'
+import { parsePointInput } from '../input/PointInput'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { DimensionElement, DimensionStyle } from '../model/EditorElement'
 import { anchorAt } from '../model/DimensionAnchors'
@@ -75,6 +76,20 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     return found.point
   }
 
+  /** A click or a typed point. Only a clicked object snap ties the dimension to what it measures. */
+  function take(point: Vec2, snap: ObjectSnap | null): boolean {
+    const state = latest.current.state
+    // An id is taken only when this point can finish a dimension.
+    const step = getDimensionStep(state)
+    const id = step === 'position' || step === 'circle' ? nextId() : toElementId('dimension-preview')
+    const anchor = snap && (step === 'first-point' || step === 'second-point') ? anchorAt(document, snap.elementIds[0], point) : null
+    const result = dimensionAt(state, elements(), point, { ...toolOptions(id), anchor })
+    if (result.state === state && !result.dimension) return false
+    update({ ...latest.current, state: result.state, snap: null })
+    if (result.dimension) onDimension(result.dimension)
+    return true
+  }
+
   const preview = kind && running.cursor ? dimensionPreview(running.state, running.cursor, toolOptions(toElementId('dimension-preview'))) : null
 
   return {
@@ -84,18 +99,20 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     onPointerDown(event: SvgEditorPointerEvent) {
       if (!kind || event.originalEvent.button !== 0) return
       const point = follow(event.point)
-      const state = latest.current.state
-      // An id is taken only when this click can finish a dimension.
-      const step = getDimensionStep(state)
-      const id = step === 'position' || step === 'circle' ? nextId() : toElementId('dimension-preview')
-      const { snap } = latest.current
-      const anchor = snap && (step === 'first-point' || step === 'second-point') ? anchorAt(document, snap.elementIds[0], point) : null
-      const result = dimensionAt(state, elements(), point, { ...toolOptions(id), anchor })
-      update({ ...latest.current, state: result.state, snap: null })
-      if (result.dimension) onDimension(result.dimension)
+      take(point, latest.current.snap)
     },
     onPointerMove(event: SvgEditorPointerEvent) {
       if (kind) follow(event.point)
+    },
+    /**
+     * A typed point, or a distance towards the pointer: a measured point, the place of the dimension line, or where the
+     * circle or line is picked. False when the text is not understood or there is nothing there to pick.
+     */
+    submit(text: string): boolean {
+      if (!kind) return false
+      const { state, cursor } = latest.current
+      const point = parsePointInput(text, { from: state.points[state.points.length - 1], cursor: cursor ?? undefined, units: document.units })
+      return point !== null && take(point, null)
     },
     cancel() {
       update(fresh())

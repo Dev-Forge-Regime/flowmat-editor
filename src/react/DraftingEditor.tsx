@@ -1561,7 +1561,9 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     }
     const corner = tool === 'mtext' ? parsePointInput(typed, { from: textBox?.from, units: document.units }) : null
     if (corner) textCorner(corner)
-    const taken = corner !== null ? true : tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : modify.submit(typed)
+    const taken = corner !== null ? true : tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : dimensionKind ? dimension.submit(typed) : modify.submit(typed)
+    // A typed point is the next point too: what was set for that one alone has had its turn.
+    if (taken) snapping.done()
     if (taken || !commandLine || draw.step === 'text') return taken
     const command = findCommand(typed)
     if (command) runCommand(command)
