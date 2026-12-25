@@ -120,6 +120,12 @@ const DEFAULT_LABELS = {
   'block-edit-changed': 'This block was changed by another in the meantime: saving puts yours in its place.',
   'block-edit-empty': 'Not saved: a block needs something in it.',
   'block-edit-choose': 'Choose one block first.',
+  'block-edit-cycle': 'Not saved: the block would hold itself.',
+  'block-edit-removed': 'Another removed the block being edited.',
+  'block-edit-removed-open': 'Another removed this block: saving makes it again.',
+  'block-edit-unsaved': 'There is work that is not saved.',
+  'block-edit-discard': 'Discard',
+  'block-edit-keep': 'Keep editing',
   circle: 'Circle',
   polygon: 'Polygon',
   rectangle: 'Rectangle',
@@ -1408,7 +1414,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function copied(event: ClipboardEvent, cut: boolean) {
-    if (paper || editing || event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
+    if (paper || blockOpen || event.defaultPrevented || !clipboardForDrawing(event) || (cut && readOnly) || selected.length === 0) return
     const made = copy(cut)
     if (made === null) return
     event.preventDefault()
@@ -1419,7 +1425,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function pasted(event: ClipboardEvent) {
-    if (paper || editing) return
+    if (paper || blockOpen) return
     if (event.defaultPrevented || readOnly || !clipboardForDrawing(event)) return
     const found = event.clipboardData.getData('text/plain')
     // Other text pasted into the input line, such as a point, is the line's; cells of a spreadsheet are a table's.
@@ -1964,16 +1970,9 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
 
   /** The block whose definition is open, as it was when opened. */
   const [blockOpen, setBlockOpen] = useState<BlockDefinition | null>(null)
-  const editing = blockOpen ? (document.blocks?.find((block) => block.id === blockOpen.id) ?? null) : null
-  // Gone with what another did, the block's editor goes too: the keyboard stays with this one, if it had it.
-  const blockGone = blockOpen !== null && !editing
-  const heldInBlock = blockGone && Boolean(root.current?.contains(window.document.activeElement))
-  useLayoutEffect(() => {
-    if (!blockGone) return
-    setBlockOpen(null)
-    if (heldInBlock) root.current?.focus()
-  })
-  // Closed by its buttons, the keyboard goes back to the drawing once that is shown again.
+  /** Whether there is work in the block's editor that the drawing has not got. */
+  const [blockUnsaved, setBlockUnsaved] = useState(false)
+  // Closed, the keyboard goes back to the drawing once that is shown again.
   const [closedBlock, setClosedBlock] = useState(0)
   useLayoutEffect(() => {
     if (closedBlock > 0) toInput()
@@ -1993,9 +1992,11 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     setBlockOpen(block)
   }
 
-  function closeBlock() {
+  /** Back to the drawing; with `focus` the keyboard goes with it. */
+  function closeBlock(focus = true) {
     setBlockOpen(null)
-    setClosedBlock((count) => count + 1)
+    setBlockUnsaved(false)
+    if (focus) setClosedBlock((count) => count + 1)
   }
 
   /** To the model or a layout; what was under way on the one does not go on to the other. */
@@ -2006,7 +2007,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
 
   function keyDown(event: KeyboardEvent) {
     // The drawing is out of sight while a block is edited: its keys are not for it.
-    if (editing) return
+    if (blockOpen) return
     // On a layout the model is out of sight: only undo and redo reach the drawing.
     if (paper) {
       const letter = event.key.toLowerCase()
@@ -2169,7 +2170,9 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   const usesDistance = tool === 'offset' || tool === 'chamfer'
 
   return (
-    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}${paper ? ' flowmat-drafting--paper' : ''}${editing ? ' flowmat-drafting--block' : ''}`} tabIndex={0}
+    <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}${paper ? ' flowmat-drafting--paper' : ''}${blockOpen ? ' flowmat-drafting--block' : ''}`} tabIndex={0}
+      // For the host to ask before it leaves: a block's editor holds work that is not in the document.
+      data-unsaved={blockUnsaved || undefined}
       onKeyDown={keyDown}
       onCopy={(event) => copied(event, false)}
       onCut={(event) => copied(event, true)}
@@ -2968,20 +2971,25 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           }}
         />
       )}
-      {editing && (
+      {blockOpen && (
         <BlockEditor
-          key={editing.id}
+          key={blockOpen.id}
           document={document}
-          opened={blockOpen!}
-          block={editing}
+          opened={blockOpen}
+          current={document.blocks?.find((entry) => entry.id === blockOpen.id)}
+          onUnsaved={setBlockUnsaved}
+          onGone={(held) => {
+            closeBlock(held)
+            setNotice(text['block-edit-removed'])
+          }}
           labels={text}
           onClose={closeBlock}
-          onSave={(edited) => {
-            const saved = saveBlock(history.current.current, editing.id, edited)
-            if (!saved) return false
+          onSave={(opened, edited) => {
+            const saved = saveBlock(history.current.current, blockOpen, opened, edited)
+            if (typeof saved === 'string') return saved
             commit(saved)
             closeBlock()
-            return true
+            return null
           }}
           editor={(space) => (
             <DraftingEditor
@@ -3018,23 +3026,30 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   )
 }
 
+/** What of a block's editor the drawing would get on saving. */
+const worked = (document: EditorDocument) => JSON.stringify([document.elements, document.blocks, document.layers, document.dimensionStyles])
+
 /**
  * A block's definition open in an editor of its own, with its own undo, until it is saved to the drawing or left.
  */
-function BlockEditor({ document, opened, block, labels, width, height, onSave, onClose, editor }: {
+function BlockEditor({ document, opened, current, labels, width, height, onSave, onClose, onGone, onUnsaved, editor }: {
   document: EditorDocument
   opened: BlockDefinition
-  block: BlockDefinition
-  labels: Record<`block-edit-${'title' | 'save' | 'cancel' | 'changed' | 'empty'}`, string>
+  /** The block as the drawing has it now; undefined when another has taken it out. */
+  current: BlockDefinition | undefined
+  labels: Record<`block-edit-${'title' | 'save' | 'cancel' | 'changed' | 'empty' | 'cycle' | 'removed-open' | 'unsaved' | 'discard' | 'keep'}`, string>
   width: number
   height: number
-  /** False where what was drawn cannot be the block's definition. */
-  onSave: (edited: EditorDocument) => boolean
+  /** Null when saved; else why what was drawn cannot be the block's definition. */
+  onSave: (opened: EditorDocument, edited: EditorDocument) => 'empty' | 'cycle' | null
   onClose: () => void
+  /** The block is gone and there is nothing to lose; `held` where the keyboard was in here. */
+  onGone: (held: boolean) => void
+  onUnsaved: (unsaved: boolean) => void
   editor: (space: Pick<DraftingEditorProps, 'document' | 'onChange'> & { paperSpace: PaperSpace }) => ReactNode
 }) {
   const [first] = useState(() => {
-    const open = openBlock(document, block.id)!
+    const open = openBlock(document, opened.id)!
     const { bounds } = toSvgFragment(open.elements, { blocks: open.blocks })
     // The base point stays in sight with what is drawn.
     const all = unionBoxes([bounds ?? { x: -100, y: -60, width: 200, height: 120 }, { x: 0, y: 0, width: 0, height: 0 }])
@@ -3042,27 +3057,52 @@ function BlockEditor({ document, opened, block, labels, width, height, onSave, o
   })
   const [drawn, setDrawn] = useState(first)
   const history = useDocumentHistory(drawn, setDrawn)
-  const [refused, setRefused] = useState(false)
+  const unsaved = useMemo(() => worked(drawn) !== worked(first), [drawn, first])
+  useEffect(() => onUnsaved(unsaved), [unsaved])
+  const [refused, setRefused] = useState<'empty' | 'cycle' | null>(null)
+  /** Cancel was pressed with work to lose. */
+  const [asking, setAsking] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  useEffect(() => root.current?.querySelector<HTMLElement>('.flowmat-drafting')?.focus(), [])
+  const focusDrawing = () => root.current?.querySelector<HTMLElement>('.flowmat-drafting')?.focus()
+  useEffect(focusDrawing, [])
+  useLayoutEffect(() => {
+    if (!current && !unsaved) onGone(Boolean(root.current?.contains(window.document.activeElement)))
+  })
   // A cross at the base point, a fixed size on the screen as first shown.
   const arm = 12 / first.camera.zoom
   return (
     <div ref={root} className="flowmat-drafting-block-editor">
       <div className="flowmat-drafting-paper-fields">
-        <strong>{labels['block-edit-title'].replace('{name}', block.name)}</strong>
+        <strong>{labels['block-edit-title'].replace('{name}', (current ?? opened).name)}</strong>
         <button
           type="button"
           onClick={() => {
-            if (history.current.current === first) onClose()
-            else setRefused(!onSave(history.current.current))
+            if (unsaved) setRefused(onSave(first, history.current.current))
+            else onClose()
           }}
         >
           {labels['block-edit-save']}
         </button>
-        <button type="button" onClick={onClose}>{labels['block-edit-cancel']}</button>
-        {JSON.stringify(block) !== JSON.stringify(opened) && <span role="note">{labels['block-edit-changed']}</span>}
-        {refused && <span role="alert">{labels['block-edit-empty']}</span>}
+        <button type="button" onClick={() => (unsaved ? setAsking(true) : onClose())}>{labels['block-edit-cancel']}</button>
+        {asking && (
+          <span role="alert" className="flowmat-drafting-paper-fields">
+            {labels['block-edit-unsaved']}
+            <button type="button" onClick={onClose}>{labels['block-edit-discard']}</button>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                setAsking(false)
+                focusDrawing()
+              }}
+            >
+              {labels['block-edit-keep']}
+            </button>
+          </span>
+        )}
+        {current && JSON.stringify(current) !== JSON.stringify(opened) && <span role="note">{labels['block-edit-changed']}</span>}
+        {!current && <span role="alert">{labels['block-edit-removed-open']}</span>}
+        {refused && <span role="alert">{labels[`block-edit-${refused}`]}</span>}
       </div>
       {editor({
         document: drawn,

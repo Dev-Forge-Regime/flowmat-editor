@@ -2632,8 +2632,20 @@ describe('editing a block’s definition', () => {
 
   it('leaves the drawing as it was on Cancel, and on saving what was not changed', () => {
     const { now, changes } = open()
-    command('line', '0,0', '0,50', '')
+    const outer = () => host.querySelector<HTMLElement>('.flowmat-drafting')!
+    // Nothing drawn: left at once.
     click(button('Cancel')!)
+    expect(host.querySelector('.flowmat-drafting-block-editor')).toBeNull()
+    click(button('Edit block')!)
+    command('line', '0,0', '0,50', '')
+    expect(outer().dataset.unsaved).toBe('true')
+    click(button('Cancel')!)
+    expect(host.textContent).toContain('not saved')
+    click(button('Keep editing')!)
+    expect(document.activeElement).toBe(inner())
+    click(button('Cancel')!)
+    click(button('Discard')!)
+    expect(outer().dataset.unsaved).toBeUndefined()
     click(button('Edit block')!)
     save()
     expect(changes).not.toHaveBeenCalled()
@@ -2650,16 +2662,29 @@ describe('editing a block’s definition', () => {
     expect(changes).not.toHaveBeenCalled()
   })
 
-  it('refuses an empty block, and closes when the block goes from outside', () => {
-    const paper = open()
+  it('refuses an empty block', () => {
+    open()
     act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true })))
     act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })))
     save()
     expect(host.textContent).toContain('a block needs something in it')
-    inner().focus()
+  })
+
+  it('says why when another removes the block and there is nothing to lose', () => {
+    const paper = open()
     paper.fromOutside(drawing)
     expect(host.querySelector('.flowmat-drafting-block-editor')).toBeNull()
-    expect(document.activeElement).toBe(host.querySelector('.flowmat-drafting'))
+    expect(host.textContent).toContain('Another removed the block being edited.')
+    expect(host.querySelector('.flowmat-drafting')!.contains(document.activeElement)).toBe(true)
+  })
+
+  it('stays open with the work when another removes the block, and makes it again on saving', () => {
+    const paper = open()
+    command('line', '0,0', '0,50', '')
+    paper.fromOutside({ ...two, blocks: [], elements: [] })
+    expect(host.textContent).toContain('saving makes it again')
+    save()
+    expect(paper.now().blocks!.map((entry) => entry.elements.length)).toEqual([2])
   })
 
   it('says so when another has changed the block meanwhile', () => {
