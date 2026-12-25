@@ -1,3 +1,4 @@
+import { createEllipseElement } from '../elements/EllipseElement'
 import type { LineElement } from '../model/EditorElement'
 import { toCanvasPoint } from '../geometry/Placement'
 // @vitest-environment jsdom
@@ -1831,5 +1832,35 @@ describe('the dimension style window', () => {
     expect(made().style.fontSize).toBeCloseTo(size * 2)
     key('z', { ctrlKey: true })
     expect([made().style.fontSize, latest.dimensionStyles![0].textHeight]).toEqual([size, 5])
+  })
+})
+
+describe('dimensions by typed points', () => {
+  const typed = (word: string) => {
+    const input = host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, word)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  }
+
+  it('takes absolute and relative points (up is positive), and picks a circle at one', () => {
+    let latest: EditorDocument = { ...drawing, elements: [createEllipseElement({ id: toElementId('c'), x: 500, y: 300, width: 100, height: 100 })] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    for (const word of ['dal', '100,100', '@300,0', '200,60']) typed(word)
+    const first = latest.elements[1] as DimensionElement
+    expect([first.kind, first.to.x - first.from.x, first.offset, first.anchors]).toEqual(['aligned', 300, -40, undefined])
+    for (const word of ['dra', '600,-350']) typed(word)
+    expect(latest.elements[2]).toMatchObject({ type: 'dimension', kind: 'radius' })
+    // Nothing to pick there: the field says so and nothing is made.
+    typed('10,700')
+    expect(latest.elements).toHaveLength(3)
+    expect(host.querySelector('.flowmat-drafting-input input')!.getAttribute('aria-invalid')).toBe('true')
   })
 })
