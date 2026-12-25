@@ -226,7 +226,8 @@ A style may also multiply the measured length (`DIMLFAC`) and put a prefix and a
 reads `L=1000 mm` with a factor of 10, `L=` and ` mm`. Linear, aligned and radius dimensions take them, a prefix standing
 in place of a radius's `R`; angles and leaders' notes are left as they are. Words typed for a dimension's text are written
 exactly as typed: neither the factor nor the prefix or suffix is added to them. Like the other values these are written
-on each dimension, and a dimension keeps them when its style is removed. A drawing where a dimension has them, or names a
+on each dimension (80 characters of prefix and suffix together; DXF reads `%%c`, `%%d` and `%%p` in them as `⌀`, `°`
+and `±`), and a dimension keeps them when its style is removed. A drawing where a dimension has them, or names a
 style that does, is written with `schemaVersion` 6, so that a reader that would show the plain number refuses it; other
 styles do not raise the version.
 

@@ -1121,8 +1121,8 @@ function beyondUsual(values: DimensionStyleValues, unit: number, leader = false)
 
 /** DIMPOST: what stands before and after the value, which `<>` marks; without the mark, what stands after. */
 function wordingOf(post: string | undefined): { prefix?: string; suffix?: string } {
-  // `\X` puts the rest under the dimension line; here it goes on the same one.
-  const words = (part: string) => plainMText(part.replace(/\\X/g, ' ')).join(' ')
+  // `\X` puts the rest under the dimension line; here it goes on the same one. An escaped backslash is not a code.
+  const words = (part: string) => plainMText(part.replace(/(\\\\)|\\X/g, (_, escaped: string | undefined) => escaped ?? ' ')).join(' ')
   if (!post) return {}
   const at = post.indexOf('<>')
   const [prefix, suffix] = at < 0 ? ['', words(post)] : [words(post.slice(0, at)), words(post.slice(at + 2))]

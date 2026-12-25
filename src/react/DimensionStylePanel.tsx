@@ -12,6 +12,8 @@ import { usePanel } from './FindPanel'
 
 const LENGTHS = ['textHeight', 'arrowSize', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing', 'precision'] as const
 const WORDING = ['factor', 'prefix', 'suffix'] as const
+/** Characters of a prefix and a suffix together. */
+const MOST_WORDING = 80
 const HEADS = ['arrow', 'tick', 'dot', 'none'] as const
 
 export type DimensionStyleLabel =
@@ -55,6 +57,8 @@ function styleOf(draft: Draft, id: string): DimensionStyleDefinition | null {
     // Times 1 says nothing, and is not worth the newer document version.
     if (factor !== 1) made.factor = factor
   }
+  // DXF holds the two in one string of 255 bytes.
+  if (draft.prefix.length + draft.suffix.length > MOST_WORDING) return null
   // As typed: a space before a unit is meant.
   for (const key of ['prefix', 'suffix'] as const) if (draft[key] !== '') made[key] = draft[key]
   for (const key of ['arrow', 'color', 'textColor'] as const) if (draft[key].trim() !== '') made[key] = draft[key].trim()

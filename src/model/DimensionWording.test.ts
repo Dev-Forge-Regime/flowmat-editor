@@ -71,4 +71,21 @@ describe('a dimension style that multiplies and adds to the measured value', () 
     expect(said(read.document)).toEqual(['L=1000 mm', 'R25'])
     expect((read.document.elements[0] as DimensionElement).text).toBeUndefined()
   })
+
+  it.each([
+    ['{A} ', ' {min}'],
+    ['\\A1;', '\\P'],
+    ['<>', 'x<>'],
+    ['a<', '>b'],
+    ['\\X ', ' 2^J^ '],
+    ['  지름 ', ' mm  '],
+  ])('keeps %j and %j as letters through DXF, in the style and on a dimension of its own', (prefix, suffix) => {
+    const { document } = saveDimensionStyle(styled(), { ...style, prefix, suffix })
+    const [first] = document.elements as DimensionElement[]
+    const own = { ...first, id: toElementId('own'), style: { ...first.style, suffix: `${suffix}!` } }
+    const read = fromDxf(toDxf({ ...document, elements: [first, own] }).dxf)
+    expect(read.approximated).toEqual({})
+    expect(read.document.dimensionStyles).toMatchObject([{ prefix, suffix }])
+    expect(said(read.document)).toEqual(said({ ...document, elements: [first, own] }))
+  })
 })
