@@ -1864,3 +1864,16 @@ describe('dimensions by typed points', () => {
     expect(host.querySelector('.flowmat-drafting-input input')!.getAttribute('aria-invalid')).toBe('true')
   })
 })
+
+describe('a command line entry that is not understood', () => {
+  it('stays, all selected, so that what is typed next takes its place', () => {
+    show()
+    const input = host.querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'abc')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['abc', 0, 3])
+  })
+})

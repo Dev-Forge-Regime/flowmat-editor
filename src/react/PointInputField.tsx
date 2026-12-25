@@ -18,11 +18,14 @@ export function PointInputField({ onSubmit, onCancel, label = 'Point or distance
   const [text, setText] = useState('')
   const [refused, setRefused] = useState(false)
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const input = event.currentTarget.querySelector('input')
     const accepted = onSubmit(text)
     setRefused(!accepted)
     if (accepted) setText('')
+    // Kept to be mended, and all selected, so that typing anew takes its place.
+    else input?.select()
   }
 
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {
