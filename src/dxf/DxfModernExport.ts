@@ -143,6 +143,17 @@ function xdataPieces(value: string): string[] | null {
 
 /** MTEXT reads braces and backslashes as formatting. */
 const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${char}`)
+/** A caret begins a code too: with a space after it, it is a caret. */
+const letters = (value: string) => mtext(value).replace(/\^/g, '^ ')
+
+/**
+ * DIMPOST: `<>` marks where the value goes. It is read as MTEXT is, so the words are written as letters, not codes, and a
+ * `<>` in the prefix is parted so that it is not taken for the mark. Empty where there is nothing to add.
+ */
+function dimensionPost({ prefix, suffix }: { prefix?: string; suffix?: string }): string {
+  if (!prefix && !suffix) return ''
+  return `${letters(prefix ?? '').replace(/<>/g, '<{}>')}<>${letters(suffix ?? '')}`
+}
 
 /**
  * The document as an AutoCAD 2007 drawing (AC1021), UTF-8: layers, blocks and their attributes, hatching and fills, line weights,
@@ -182,6 +193,13 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       if (value !== undefined || element.styleId !== undefined) out.pair(1070, code).pair(1040, value ?? usual)
     }
     // Said where the element has a dot or nothing, or a usual arrow where its style has one of those.
+    const named = document.dimensionStyles?.find((entry) => entry.id === element.styleId)
+    if (element.type === 'dimension' && element.kind !== 'angular') {
+      // Said where the style says otherwise too, or a reader would take the style's.
+      if (element.style.factor !== undefined || named?.factor !== undefined) out.pair(1070, 144).pair(1040, element.style.factor ?? 1)
+      const post = dimensionPost(element.style)
+      if (post || (named && dimensionPost(named))) out.pair(1070, 3).pair(1000, text(post))
+    }
     const own = headHandle(style.arrow)
     const inStyle = headHandle(document.dimensionStyles?.find((entry) => entry.id === element.styleId)?.arrow)
     if (own !== '0' || inStyle !== '0') out.pair(1070, element.type === 'leader' ? 341 : 342).pair(1005, own)
@@ -249,7 +267,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
 
   /** MTEXT's content: `\P` between lines. A long one is given in pieces of 250, the last under its own code. */
   function writeParagraphs(out: Writer, value: string) {
-    const whole = value.split('\n').map((line) => mtext(line).replace(/\^/g, '^ ')).join('\\P')
+    const whole = value.split('\n').map(letters).join('\\P')
     const pieces = whole.match(/[\s\S]{1,250}/g) ?? ['']
     for (const piece of pieces.slice(0, -1)) out.pair(3, piece)
     out.pair(1, pieces[pieces.length - 1])
@@ -396,7 +414,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     const turn = -(geometry.textAngle + element.rotation)
     // Placed by the middle of its baseline.
     head(drawn, 'MTEXT', textLook, 'AcDbMText')
-      .point(at).pair(40, style.fontSize * CAP_HEIGHT).pair(41, 0).pair(71, 8).pair(1, mtext(geometry.text)).pair(50, turn)
+      .point(at).pair(40, style.fontSize * CAP_HEIGHT).pair(41, 0).pair(71, 8).pair(1, letters(geometry.text)).pair(50, turn)
 
     const out = head(target, 'DIMENSION', textLook, 'AcDbDimension')
     const types = { linear: 0, aligned: 1, angular: 5, radius: 4 }
@@ -412,7 +430,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
             })
           : place(getDimensionLine(element)[1])
     out.pair(2, name).point(definition).point(at, 11).pair(70, 32 | types[element.kind]).pair(71, 8)
-    if (element.text !== undefined) out.pair(1, mtext(element.text))
+    if (element.text !== undefined) out.pair(1, letters(element.text))
     out.pair(3, text(styleNameOf(element)))
     if (element.kind === 'radius') {
       out.pair(100, 'AcDbRadialDimension').point(to, 15).pair(40, 0)
@@ -851,7 +869,8 @@ function writeTables(
           .pair(70, 0).pair(40, document.drawingScale ?? 1).pair(41, arrow)
           .pair(42, length(style.extensionOffset, size * 0.15)).pair(43, length(style.baselineSpacing, 1.5 * height))
           .pair(44, length(style.extensionBeyond, size * 0.25)).pair(140, height).pair(142, style.arrow === 'tick' ? arrow : 0)
-          .pair(144, 1).pair(147, length(style.textGap, size * 0.3)).pair(78, 8)
+          .pair(144, style.factor ?? 1).pair(147, length(style.textGap, size * 0.3)).pair(78, 8)
+        if (dimensionPost(style)) out.pair(3, text(dimensionPost(style)))
         if (style.precision !== undefined) out.pair(271, style.precision)
         if (style.color !== undefined) out.pair(176, colorIndex(style.color))
         if (style.textColor !== undefined) out.pair(178, colorIndex(style.textColor))

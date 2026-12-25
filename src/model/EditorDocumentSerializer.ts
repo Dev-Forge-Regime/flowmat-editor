@@ -681,6 +681,8 @@ function checkDimensionLooks(record: Record<string, unknown>) {
   if (record.arrow !== undefined && !['arrow', 'tick', 'dot', 'none'].includes(record.arrow as string)) {
     throw new Error(`Unsupported arrow value: ${String(record.arrow)}`)
   }
+  if (record.factor !== undefined && !(readNumber(record, 'factor') > 0)) throw new Error('factor must be positive.')
+  for (const key of ['prefix', 'suffix']) if (record[key] !== undefined) readString(record, key)
 }
 
 function readDimensionStyles(record: Record<string, unknown>): DimensionStyleDefinition[] {

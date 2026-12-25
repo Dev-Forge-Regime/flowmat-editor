@@ -12,7 +12,7 @@ import { CAP_TOP, layoutText, placeByPoint } from '../elements/TextLayout'
 import { DEFAULT_TEXT_STYLE } from '../model/EditorElement'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { rotateElementsAbout } from '../edit/Transforms'
-import { formatDimensionValue, getDimensionGeometry } from '../geometry/Dimension'
+import { dimensionText, formatDimensionValue, getDimensionGeometry } from '../geometry/Dimension'
 import { crossLines } from '../geometry/Unbounded'
 import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
@@ -56,6 +56,9 @@ interface DimensionSettings {
   height: number
   /** Multiplies what is measured before it is written. */
   factor: number
+  /** Before and after it (DIMPOST). */
+  prefix?: string
+  suffix?: string
   precision?: number
 }
 
@@ -182,6 +185,8 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         textHeight: (values.txt > 0 ? values.txt : 2.5) * unit,
         ...beyondUsual(values, unit, !ofDimensions.has(name)),
         ...(values.dec !== undefined && values.dec >= 0 ? { precision: Math.min(8, Math.round(values.dec)) } : null),
+        ...(values.lfac > 0 && values.lfac !== 1 ? { factor: values.lfac } : null),
+        ...wordingOf(values.post),
         ...(stroke ? { color: stroke } : null),
         ...(textColor ? { textColor } : null),
       }
@@ -1035,6 +1040,7 @@ interface DimensionStyleValues {
   txt: number
   scale: number
   lfac: number
+  post?: string
   dec?: number
   asz?: number
   exo?: number
@@ -1113,10 +1119,21 @@ function beyondUsual(values: DimensionStyleValues, unit: number, leader = false)
   return made
 }
 
-function dimensionSettings({ txt, scale, lfac, dec }: DimensionStyleValues): DimensionSettings {
+/** DIMPOST: what stands before and after the value, which `<>` marks; without the mark, what stands after. */
+function wordingOf(post: string | undefined): { prefix?: string; suffix?: string } {
+  // `\X` puts the rest under the dimension line; here it goes on the same one. An escaped backslash is not a code.
+  const words = (part: string) => plainMText(part.replace(/(\\\\)|\\X/g, (_, escaped: string | undefined) => escaped ?? ' ')).join(' ')
+  if (!post) return {}
+  const at = post.indexOf('<>')
+  const [prefix, suffix] = at < 0 ? ['', words(post)] : [words(post.slice(0, at)), words(post.slice(at + 2))]
+  return { ...(prefix ? { prefix } : null), ...(suffix ? { suffix } : null) }
+}
+
+function dimensionSettings({ txt, scale, lfac, dec, post }: DimensionStyleValues): DimensionSettings {
   return {
     height: (txt > 0 ? txt : 2.5) * (scale > 0 ? scale : 1),
     factor: lfac > 0 ? lfac : 1,
+    ...wordingOf(post),
     ...(dec !== undefined && dec >= 0 ? { precision: Math.min(8, Math.round(dec)) } : null),
   }
 }
@@ -1134,6 +1151,7 @@ function readDimensionStyles(
   const styles = new Map<string, DimensionStyleValues>([
     ['', {
       txt: variable('$DIMTXT', 40, 2.5), scale: variable('$DIMSCALE', 40, 1), lfac: variable('$DIMLFAC', 40, 1),
+      post: header.find((item) => item.type === '$DIMPOST')?.groups.find((group) => group.code === 1)?.value ?? '',
       tsz: variable('$DIMTSZ', 40, 0), sah: variable('$DIMSAH', 70, 0),
       ...Object.fromEntries(
         ([['$DIMBLK', 'blk'], ['$DIMBLK1', 'blk1'], ['$DIMBLK2', 'blk2'], ['$DIMLDRBLK', 'ldr']] as const).map(([name, key]) => {
@@ -1150,6 +1168,7 @@ function readDimensionStyles(
       txt: numberOf(entry, 140, 2.5),
       scale: numberOf(entry, 40, 1),
       lfac: numberOf(entry, 144, 1),
+      ...(first(entry, 3) === undefined ? null : { post: first(entry, 3) }),
       ...(precision === undefined ? null : { dec: toNumber(precision) }),
       ...Object.fromEntries(
         Object.entries({ ...STYLE_LENGTHS, 176: 'clrd', 178: 'clrt' }).flatMap(([code, key]) => {
@@ -1187,6 +1206,7 @@ function ownDimensionStyle(entity: Entity, blockOf: (value: string) => string): 
     const { code: kind, value } = groups[index + 1]
     const name = names[code]
     if (name) own[name] = toNumber(value)
+    else if (code === 3 && kind === 1000) own.post = value
     else if (code === 173) own.sah = toNumber(value)
     // A block is named by a handle or, in R12, in words; R12's codes are also small numbers of other variables.
     else if (code in ARROW_BLOCKS && (kind === 1005 || kind === 1000)) own[ARROW_BLOCKS[code as keyof typeof ARROW_BLOCKS]] = blockOf(value)
@@ -1381,14 +1401,24 @@ function readDimension(
   const override = plainMText(first(entity, 1) ?? '').join(' ')
   const apart = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y)
 
-  /** What the file says to write, where it says something of its own. */
-  const text = (measured: number, prefix = ''): { text?: string } => {
-    const value = `${prefix}${formatDimensionValue(measured * settings.factor, settings.precision)}`
-    if (override.trim() !== '') return { text: override.replace('<>', value) }
-    // The editor writes a plain value and `R` by itself.
-    return prefix === '⌀' || settings.factor !== 1 ? { text: value } : {}
+  // What the style makes of a measured length; an angle and a note take none of it.
+  const worded = {
+    ...(settings.factor !== 1 ? { factor: settings.factor } : null),
+    ...(settings.prefix ? { prefix: settings.prefix } : null),
+    ...(settings.suffix ? { suffix: settings.suffix } : null),
   }
-  const base = { ...common, ...(settings.precision === undefined ? null : { precision: settings.precision }), style }
+  /** What the file says to write, where it says something of its own. */
+  const text = (measured: number, own = ''): { text?: string } => {
+    const value = dimensionText(measured, settings.precision, worded, own)
+    if (override.trim() !== '') return { text: override.replace('<>', value) }
+    // The editor writes the value and `R` by itself; a diameter it cannot say.
+    return own === '⌀' ? { text: value } : {}
+  }
+  const base = {
+    ...common,
+    ...(settings.precision === undefined ? null : { precision: settings.precision }),
+    style: type === 2 || type === 5 ? style : { ...style, ...worded },
+  }
 
   if (type === 0 || type === 1) {
     const from = at(13)

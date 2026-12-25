@@ -67,7 +67,7 @@ export function getDimensionGeometry(element: DimensionShape): DimensionGeometry
 
   return {
     value,
-    text: element.text ?? formatDimensionValue(value, element.precision),
+    text: element.text ?? dimensionText(value, element.precision, element.style),
     line,
     arc: null,
     extensions,
@@ -127,7 +127,7 @@ function getRadiusGeometry(element: DimensionShape): DimensionGeometry {
   const along = value > 0 ? { x: (to.x - center.x) / value, y: (to.y - center.y) / value } : { x: 1, y: 0 }
   return {
     value,
-    text: element.text ?? `R${formatDimensionValue(value, element.precision)}`,
+    text: element.text ?? dimensionText(value, element.precision, element.style, 'R'),
     line: [center, to],
     arc: null,
     extensions: [],
@@ -192,6 +192,19 @@ export function getDimensionExtent(
   if (!(radius > 0) || sweep === 0) return [vertex, from, to]
   const box = getArcBounds({ center: vertex, radius, startAngle: first, sweep })
   return [vertex, from, to, { x: box.x, y: box.y }, { x: box.x + box.width, y: box.y + box.height }]
+}
+
+/**
+ * A measured length as a dimension writes it: times the style's factor, between its prefix and suffix. `usual` stands
+ * in front where no prefix is given.
+ */
+export function dimensionText(
+  value: number,
+  precision: number | undefined,
+  style: { factor?: number; prefix?: string; suffix?: string },
+  usual = '',
+): string {
+  return `${style.prefix || usual}${formatDimensionValue(value * (style.factor ?? 1), precision)}${style.suffix ?? ''}`
 }
 
 /** Up to `precision` decimals (2 unless given), without trailing zeros. */

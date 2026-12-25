@@ -74,6 +74,11 @@ export interface DimensionStyle {
   extensionBeyond?: number
   textGap?: number
   baselineSpacing?: number
+  /** Of a dimension that measures a length: what is written is the measured value times this, between prefix and suffix. */
+  factor?: number
+  /** Takes the place of a radius's `R`. */
+  prefix?: string
+  suffix?: string
 }
 
 export interface BaseElement {
