@@ -42,6 +42,7 @@ export function toSvgLayout(document: EditorDocument, layoutId: string, options:
       blocks: document.blocks,
       idPrefix: `${ids}viewport-${index}-`,
       pixel: PIXEL / k,
+      scaledStrokes: true,
     })
     const clip = `${ids}viewport-${index}-clip`
     const x = viewport.x + viewport.width / 2 - viewport.center.x * k
@@ -53,7 +54,7 @@ export function toSvgLayout(document: EditorDocument, layoutId: string, options:
     ].join('')
   }
 
-  const paper = toSvgFragment(layout.elements, { layers: document.layers, blocks: document.blocks, idPrefix: `${ids}paper-`, pixel: PIXEL })
+  const paper = toSvgFragment(layout.elements, { layers: document.layers, blocks: document.blocks, idPrefix: `${ids}paper-`, pixel: PIXEL, scaledStrokes: true })
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">`,
     ...layout.viewports.map(view),

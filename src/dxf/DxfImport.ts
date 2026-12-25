@@ -713,7 +713,11 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   // What lies on a paper space does not belong in the model, so it is left out where there is a model to show. A file
   // drawn on paper alone is read as it is.
   const onPaper = (entity: Entity) => numberOf(entity, 67, 0) === 1
-  const found = sections.ENTITIES ?? []
+  // The window that shows the paper itself is in nearly every file and is nothing of the drawing's: it is not counted.
+  const written = sections.ENTITIES ?? []
+  const windows = written.filter((entity) => onPaper(entity) && entity.type === 'VIEWPORT')
+  const paperItself = windows.find((entity) => numberOf(entity, 69, 0) === 1) ?? windows[0]
+  const found = written.filter((entity) => entity !== paperItself)
   const model = found.filter((entity) => !onPaper(entity))
   // Layouts, where asked for: the first paper space is among the entities, each other one in a block of its own.
   const paperBlocks = new Map<string, Entity[]>()
@@ -727,7 +731,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   }
   const sheets = limits.layouts
     ? readSheets(sections.OBJECTS ?? [], blockRecords, (name) => [
-        ...(name === '*PAPER_SPACE' ? found.filter(onPaper) : []),
+        ...(name === '*PAPER_SPACE' ? written.filter(onPaper) : []),
         ...(paperBlocks.get(name) ?? []),
       ])
     : []

@@ -29,6 +29,11 @@ export interface SvgFragmentOptions {
    * Arrowheads and hatch lines then keep their size in pixels, as line widths do.
    */
   pixel?: number
+  /**
+   * Line widths and dashes are written as lengths of the drawing, `pixel` times as long, rather than as pixels of
+   * wherever the picture is shown. They then look the same however the SVG is scaled, inside another SVG too.
+   */
+  scaledStrokes?: boolean
   /** The document's blocks, for its inserts. `toSvgDocument` takes them from the document. */
   blocks?: readonly BlockDefinition[]
 }
@@ -87,7 +92,7 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
     }
 
     groups.push(
-      writeElement('g', { transform, opacity: element.opacity }, writeShape(prefixIds({ ...shape, attrs }, idPrefix, pixel))),
+      writeElement('g', { transform, opacity: element.opacity }, writeShape(prefixIds(options.scaledStrokes ? scaleStrokes({ ...shape, attrs }, pixel) : { ...shape, attrs }, idPrefix, pixel))),
     )
     const box = getDrawnBounds(element)
     if (box) boxes.push(box)
@@ -147,6 +152,21 @@ const SVG_ATTRIBUTE_NAMES: Record<string, string> = {
 }
 
 /** Puts the prefix on the ids a shape defines (hatch patterns) and on its references to them. */
+function scaleStrokes(shape: SvgShape, pixel: number): SvgShape {
+  // By digits, not places: a width in a drawing in metres is a very small number.
+  const scaled = (value: number) => String(Number((value * pixel).toPrecision(6)))
+  const { vectorEffect, ...attrs } = shape.attrs
+  if (vectorEffect === 'non-scaling-stroke') {
+    attrs.strokeWidth = scaled(Number(attrs.strokeWidth ?? 1))
+    if (typeof attrs.strokeDasharray === 'string') attrs.strokeDasharray = attrs.strokeDasharray.replace(/[\d.]+/g, (part) => scaled(Number(part)))
+  }
+  return {
+    ...shape,
+    attrs: vectorEffect === 'non-scaling-stroke' ? attrs : shape.attrs,
+    ...(shape.children ? { children: shape.children.map((child) => scaleStrokes(child, pixel)) } : null),
+  }
+}
+
 function prefixIds(shape: SvgShape, prefix: string, pixel: number): SvgShape {
   if (!prefix && pixel === 1) return shape
   const attrs = { ...shape.attrs }

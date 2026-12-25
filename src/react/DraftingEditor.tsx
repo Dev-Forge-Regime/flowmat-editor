@@ -330,6 +330,16 @@ const DEFAULT_LABELS = {
   'layout-lock': 'Lock the view',
   'layout-hidden': 'Hidden in this viewport:',
   'layout-show-all': 'Show all',
+  'layout-print': 'Print or save as PDF',
+  'layout-save-svg': 'Save SVG',
+  'layout-title-block': 'Add title block',
+  'layout-clear-paper': 'Clear the paper',
+  'layout-tb-title': 'Title',
+  'layout-tb-number': 'Drawing no.',
+  'layout-tb-drawn': 'Drawn by',
+  'layout-tb-date': 'Date',
+  'layout-tb-scale': 'Scale',
+  'layout-tb-as-noted': 'As noted',
   'layout-draw': 'Draw on the paper',
   'layout-draw-done': 'Back to the sheet',
   'layout-no-units': 'The drawing has no unit, so this is not a true scale. Set the unit first.',
@@ -872,7 +882,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     try {
       // Before reading it all into memory: a byte is at least a third of a character.
       if (file.size > 90_000_000) throw new DxfError('file-too-large')
-      const result = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
+      // A file's layouts come in only where layouts are on: with them the drawing is schemaVersion 6.
+      const result = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())), withLayouts ? { layouts: true } : undefined)
       if (onImport) {
         const yes = await onImport(result)
         // A file opened since takes this one's place.
@@ -925,10 +936,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function printSheet(chosen: NonNullable<typeof sheet>) {
+    printPage(layOut(chosen), chosen.title)
+  }
+
+  function printPage(page: Parameters<typeof toPrintHtml>[0], title: string) {
     // A frame of its own, so that only the sheet prints.
     const frame = window.document.createElement('iframe')
     frame.style.cssText = 'position:fixed;width:0;height:0;border:0'
-    frame.srcdoc = toPrintHtml(layOut(chosen), chosen.title)
+    frame.srcdoc = toPrintHtml(page, title)
     frame.onload = () => {
       frame.contentWindow!.onafterprint = () => frame.remove()
       frame.contentWindow!.print()
@@ -937,10 +952,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   function saveSheet(chosen: NonNullable<typeof sheet>) {
-    const url = URL.createObjectURL(new Blob([layOut(chosen).svg], { type: 'image/svg+xml' }))
+    saveSvg(layOut(chosen).svg, chosen.title)
+  }
+
+  function saveSvg(svg: string, title: string) {
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
     const link = window.document.createElement('a')
     link.href = url
-    link.download = `${chosen.title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'drawing'}.svg`
+    link.download = `${title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'drawing'}.svg`
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
@@ -1876,6 +1895,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   // Gone with an undo, or removed by someone else, a layout gives way to the model.
   const paper = withLayouts ? (document.layouts?.find((layout) => layout.id === sheetId) ?? null) : null
 
+  // A layout taken away, by undo too, takes what had the focus with it: the editor keeps the keyboard.
+  const shownSheet = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    // Whatever had it is gone, or is now another control in its place.
+    if (shownSheet.current && !document.layouts?.some((layout) => layout.id === shownSheet.current)) root.current?.focus()
+    shownSheet.current = paper?.id ?? null
+  })
+
   /** To the model or a layout; what was under way on the one does not go on to the other. */
   function showSheet(id: string | null) {
     cancel()
@@ -1886,7 +1913,9 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     // On a layout the model is out of sight: only undo and redo reach the drawing.
     if (paper) {
       const letter = event.key.toLowerCase()
-      const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement
+      // A field still being typed in keeps its own undo; one that says what the drawing has passes it on.
+      const field =
+        event.target instanceof HTMLInputElement && event.target.type !== 'checkbox' && !('settled' in event.target.dataset)
       if (field || event.defaultPrevented || readOnly || !(event.ctrlKey || event.metaKey) || (letter !== 'z' && letter !== 'y')) return
       event.preventDefault()
       if (letter === 'y' || event.shiftKey) history.redo()
@@ -2765,6 +2794,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           onChange={(next) => {
             if (!readOnly && next !== document) commit(next)
           }}
+          onPrint={() => {
+            const made = toSvgLayout(document, paper.id)
+            if (made) printPage({ ...made, scale: 1, fits: true }, paper.name)
+          }}
+          onSave={() => {
+            const made = toSvgLayout(document, paper.id)
+            if (made) saveSvg(made.svg, paper.name)
+          }}
           drawing={() => {
             const view = paperView(paper)
             const size = paperSizeOf(paper)
@@ -2780,9 +2817,25 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
                   width: view.width,
                   height: view.height,
                   underlay: (
-                    <g className="flowmat-drafting-underlay" pointerEvents="none">
+                    // The paper stands on (0, 0), its lower left corner there.
+                    <g className="flowmat-drafting-underlay" pointerEvents="none" transform={`translate(0 ${-size.height})`}>
                       <rect width={size.width} height={size.height} fill="#ffffff" stroke="#64748b" vectorEffect="non-scaling-stroke" />
                       <image href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(under.svg)}`} width={size.width} height={size.height} />
+                      {/* The windows' edges, to draw by; they are not printed. */}
+                      {paper.viewports.map((viewport) => (
+                        <rect
+                          key={viewport.id}
+                          className="flowmat-drafting-underlay-window"
+                          x={viewport.x}
+                          y={viewport.y}
+                          width={viewport.width}
+                          height={viewport.height}
+                          fill="none"
+                          stroke="#94a3b8"
+                          strokeDasharray="6 4"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
                     </g>
                   ),
                 }}
