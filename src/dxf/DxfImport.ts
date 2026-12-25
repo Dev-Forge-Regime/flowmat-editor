@@ -132,7 +132,17 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     approximated[type] = (approximated[type] ?? 0) + 1
   }
 
-  const dimensionStyles = readDimensionStyles(sections.HEADER ?? [], sections.TABLES ?? [])
+  // Arrowheads are blocks, named by the handles of their records.
+  const blockRecords = new Map(
+    (sections.TABLES ?? [])
+      .filter((entry) => entry.type === 'BLOCK_RECORD')
+      .map((entry) => [(first(entry, 5) ?? '').trim().toUpperCase(), (first(entry, 2) ?? '').trim()]),
+  )
+  const blockOf = (value: string) => {
+    const handle = value.trim().toUpperCase()
+    return blockRecords.get(handle) ?? (handle === '0' ? '' : value.trim())
+  }
+  const dimensionStyles = readDimensionStyles(sections.HEADER ?? [], sections.TABLES ?? [], blockOf)
   const units = readUnits(sections.HEADER ?? [])
   // The named styles the dimensions and leaders use become styles of the drawing. `Standard` is what files have anyway.
   const usedStyles = new Set(
@@ -146,6 +156,11 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   const [scale] = scales
   const drawingScale = scales.size === 1 && scale > 0 && scale !== 1 ? scale : undefined
   const millimetres = units ? MILLIMETRES[units] : 25.4 / 96
+  const ofDimensions = new Set(
+    [...(sections.ENTITIES ?? []), ...(sections.BLOCKS ?? [])]
+      .filter((entity) => entity.type === 'DIMENSION')
+      .map((entity) => (first(entity, 3) ?? '').toUpperCase()),
+  )
   const madeStyles = new Map(
     [...usedStyles].map((name, index) => {
       const values = dimensionStyles.get(name)!
@@ -158,7 +173,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         id: `dimstyle-${index + 1}`,
         name: values.name || name,
         textHeight: (values.txt > 0 ? values.txt : 2.5) * unit,
-        ...beyondUsual(values, unit),
+        ...beyondUsual(values, unit, !ofDimensions.has(name)),
         ...(values.dec !== undefined && values.dec >= 0 ? { precision: Math.min(8, Math.round(values.dec)) } : null),
         ...(stroke ? { color: stroke } : null),
         ...(textColor ? { textColor } : null),
@@ -172,10 +187,16 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     if (made.type !== 'dimension' && made.type !== 'leader') return made
     const name = (first(entity, 3) ?? '').toUpperCase()
     const definition = madeStyles.get(name)
-    const marks = ownMarks(entity)
-    if (!definition) return marks.arrow ? { ...made, style: { ...made.style, arrow: marks.arrow } } : made
-    const values = { ...dimensionStyles.get(name)!, ...ownDimensionStyle(entity), ...marks }
-    const looks = beyondUsual(values, values.scale > 0 ? values.scale : 1)
+    const values = { ...(dimensionStyles.get(name) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity, blockOf) }
+    const leader = made.type === 'leader'
+    const { arrow, other } = headOf(values, leader)
+    if (other) approximate(`${entity.type} (arrowhead)`)
+    const looks = beyondUsual(values, values.scale > 0 ? values.scale : 1, leader)
+    if (!definition) {
+      // Without a style of the drawing's own, only the arrowhead is taken over.
+      if (arrow === 'arrow') return made
+      return { ...made, style: { ...made.style, arrow, ...(looks.arrowSize === undefined ? null : { arrowSize: looks.arrowSize }) } }
+    }
     return {
       ...made,
       styleId: definition.id,
@@ -460,7 +481,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
           ...common,
           id: nextId(),
           settings: dimensionSettings(
-            { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity) },
+            { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity, blockOf) },
           ),
           color: style.color,
         })
@@ -651,7 +672,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
       case 'LEADER': {
         const points = pairs(entity, 10, 20).map(({ x, y }) => ({ x: x + 0, y: -y + 0 }))
         const settings = dimensionSettings(
-          { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity) },
+          { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity, blockOf) },
         )
         const made = readLeader(points, note, {
           ...common,
@@ -966,8 +987,14 @@ interface DimensionStyleValues {
   clrt?: number
   /** As the file writes it. */
   name?: string
+  /** The blocks drawn as arrowheads, by name; '' is the usual filled arrow. */
+  blk?: string
+  blk1?: string
+  blk2?: string
+  ldr?: string
+  /** Whether the two ends have their own (`blk1`, `blk2`). */
+  sah?: number
   /** What this editor adds in extended data. */
-  arrow?: 'dot' | 'none'
   color?: string
   textColor?: string
 }
@@ -975,22 +1002,42 @@ interface DimensionStyleValues {
 /** The variables of a style that are lengths, by group code. */
 const STYLE_LENGTHS = { 41: 'asz', 42: 'exo', 43: 'dli', 44: 'exe', 147: 'gap', 142: 'tsz' } as const
 
-/** What this editor wrote of its own about a dimension, a leader or a style. */
-function ownMarks(entity: Entity): Pick<DimensionStyleValues, 'arrow' | 'color' | 'textColor'> {
+/** The variables that name an arrowhead: a block record's handle, and in R12 the block's name. */
+const ARROW_BLOCKS = { 342: 'blk', 343: 'blk1', 344: 'blk2', 341: 'ldr', 5: 'blk', 6: 'blk1', 7: 'blk2' } as const
+
+/** The arrowheads this editor draws, by the name of the block DXF has for them. */
+const ARROW_KINDS: Record<string, 'arrow' | 'tick' | 'dot' | 'none'> = {
+  '': 'arrow', CLOSEDFILLED: 'arrow', ARCHTICK: 'tick', OBLIQUE: 'tick', DOT: 'dot', DOTSMALL: 'dot', DOTBLANK: 'dot', NONE: 'none',
+}
+
+/**
+ * The arrowhead of a dimension or a leader with these variables. `other` where the file has one this editor does not
+ * draw, or a different one at each end: a usual arrow stands for it.
+ */
+function headOf(values: DimensionStyleValues, leader: boolean): { arrow: 'arrow' | 'tick' | 'dot' | 'none'; other: boolean } {
+  if (values.tsz !== undefined && values.tsz > 0) return { arrow: 'tick', other: false }
+  const names = leader ? [values.ldr] : values.sah ? [values.blk1, values.blk2] : [values.blk]
+  const kinds = new Set(names.map((name) => ARROW_KINDS[(name ?? '').trim().toUpperCase().replace(/^_/, '')]))
+  const [kind] = kinds
+  return kinds.size === 1 && kind ? { arrow: kind, other: false } : { arrow: 'arrow', other: true }
+}
+
+/** What this editor wrote of its own about a style. */
+function ownMarks(entity: Entity): Pick<DimensionStyleValues, 'color' | 'textColor'> {
   const marks: Record<string, string> = {}
   const start = entity.groups.findIndex((group) => group.code === 1001 && group.value.trim() === APP_ID)
   for (let index = start + 1; start >= 0 && entity.groups[index]?.code === 1000; index += 1) {
-    const [, key, value] = /^(arrow|color|textColor):(.+)$/.exec(entity.groups[index].value.trim()) ?? []
-    if (key && (key !== 'arrow' || value === 'dot' || value === 'none')) marks[key] = value
+    const [, key, value] = /^(color|textColor):(.+)$/.exec(entity.groups[index].value.trim()) ?? []
+    if (key) marks[key] = value
   }
-  return marks as Pick<DimensionStyleValues, 'arrow' | 'color' | 'textColor'>
+  return marks as Pick<DimensionStyleValues, 'color' | 'textColor'>
 }
 
 /**
  * What a style or a dimension's variables add to the usual look of lettering of this height, in the units of `values`:
  * only what differs from it.
  */
-function beyondUsual(values: DimensionStyleValues, unit: number) {
+function beyondUsual(values: DimensionStyleValues, unit: number, leader = false) {
   const height = values.txt > 0 ? values.txt : 2.5
   const size = height / CAP_HEIGHT
   const tick = values.tsz !== undefined && values.tsz > 0
@@ -1001,8 +1048,8 @@ function beyondUsual(values: DimensionStyleValues, unit: number) {
     const value = given[key]
     if (value !== undefined && value >= 0 && Math.abs(value - usual[key]) > 1e-6 * size) made[key] = value * unit
   }
-  const arrow = tick ? 'tick' : values.arrow
-  if (arrow) made.arrow = arrow
+  const { arrow } = headOf(values, leader)
+  if (arrow !== 'arrow') made.arrow = arrow
   return made
 }
 
@@ -1015,13 +1062,26 @@ function dimensionSettings({ txt, scale, lfac, dec }: DimensionStyleValues): Dim
 }
 
 /** The dimension styles by name; the entry '' is for a dimension that names none that is there. */
-function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[]): Map<string, DimensionStyleValues> {
+function readDimensionStyles(
+  header: readonly Entity[],
+  tables: readonly Entity[],
+  blockOf: (value: string) => string,
+): Map<string, DimensionStyleValues> {
   const variable = (name: string, code: number, fallback: number) => {
     const entry = header.find((item) => item.type === name)
     return entry ? numberOf(entry, code, fallback) : fallback
   }
   const styles = new Map<string, DimensionStyleValues>([
-    ['', { txt: variable('$DIMTXT', 40, 2.5), scale: variable('$DIMSCALE', 40, 1), lfac: variable('$DIMLFAC', 40, 1) }],
+    ['', {
+      txt: variable('$DIMTXT', 40, 2.5), scale: variable('$DIMSCALE', 40, 1), lfac: variable('$DIMLFAC', 40, 1),
+      tsz: variable('$DIMTSZ', 40, 0), sah: variable('$DIMSAH', 70, 0),
+      ...Object.fromEntries(
+        ([['$DIMBLK', 'blk'], ['$DIMBLK1', 'blk1'], ['$DIMBLK2', 'blk2'], ['$DIMLDRBLK', 'ldr']] as const).map(([name, key]) => {
+          const entry = header.find((item) => item.type === name)
+          return [key, (entry && first(entry, 1)) ?? '']
+        }),
+      ),
+    }],
   ])
   for (const entry of tables) {
     if (entry.type !== 'DIMSTYLE') continue
@@ -1038,6 +1098,14 @@ function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[
         }),
       ),
       name: plainText(first(entry, 2) ?? '').trim(),
+      ...(first(entry, 173) === undefined ? null : { sah: numberOf(entry, 173, 0) }),
+      // R12 names the blocks; later releases give handles, and there a record has its own handle in group 105.
+      ...Object.fromEntries(
+        Object.entries(ARROW_BLOCKS).flatMap(([code, key]) => {
+          const value = first(entry, Number(code))
+          return value === undefined || (Number(code) < 100 && first(entry, 105) !== undefined) ? [] : [[key, blockOf(value)]]
+        }),
+      ),
       ...ownMarks(entry),
     })
   }
@@ -1048,15 +1116,20 @@ function readDimensionStyles(header: readonly Entity[], tables: readonly Entity[
  * The style variables set on one dimension alone: in its extended data, `DSTYLE` and then pairs of a variable's group
  * code and its value between braces.
  */
-function ownDimensionStyle(entity: Entity): Partial<DimensionStyleValues> {
+function ownDimensionStyle(entity: Entity, blockOf: (value: string) => string): Partial<DimensionStyleValues> {
   const { groups } = entity
   const start = groups.findIndex((group) => group.code === 1000 && group.value.trim() === 'DSTYLE')
   const own: Partial<DimensionStyleValues> = {}
   if (start < 0) return own
   const names: Record<number, 'scale' | 'txt' | 'lfac' | 'dec' | (typeof STYLE_LENGTHS)[keyof typeof STYLE_LENGTHS]> = { 40: 'scale', 140: 'txt', 144: 'lfac', 271: 'dec', ...STYLE_LENGTHS }
   for (let index = start + 2; groups[index]?.code === 1070 && groups[index + 1]; index += 2) {
-    const name = names[toNumber(groups[index].value)]
-    if (name) own[name] = toNumber(groups[index + 1].value)
+    const code = toNumber(groups[index].value)
+    const { code: kind, value } = groups[index + 1]
+    const name = names[code]
+    if (name) own[name] = toNumber(value)
+    else if (code === 173) own.sah = toNumber(value)
+    // A block is named by a handle or, in R12, in words; R12's codes are also small numbers of other variables.
+    else if (code in ARROW_BLOCKS && (kind === 1005 || kind === 1000)) own[ARROW_BLOCKS[code as keyof typeof ARROW_BLOCKS]] = blockOf(value)
   }
   return own
 }

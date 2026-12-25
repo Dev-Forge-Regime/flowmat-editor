@@ -87,7 +87,8 @@ export function heads(tip: Vec2, back: Vec2, style: HeadStyle): Vec2[][] {
   if (style.arrow === 'none' || !(length > 0)) return []
   const at = (along: number, across: number) => ({ x: tip.x + back.x * along - back.y * across, y: tip.y + back.y * along + back.x * across })
   if (style.arrow === 'dot') {
-    const radius = length / 4
+    // As wide as the arrow size, as the `_DOT` block of other CAD programs is.
+    const radius = length / 2
     return [Array.from({ length: 12 }, (_, index) => {
       const angle = (index * Math.PI) / 6
       return at(Math.cos(angle) * radius, Math.sin(angle) * radius)

@@ -40,7 +40,8 @@ describe('dimension styles in DXF', () => {
     const lines = written.dxf.split(/\r?\n/).map((line) => line.trim())
     const after = (code: string, value: string) => lines.some((line, index) => line === code && lines[index + 1] === value)
     expect([after('2', 'Site'), after('2', 'Dots'), after('3', 'Site'), after('3', 'Dots')]).toEqual([true, true, true, true])
-    expect(written.notes).toContainEqual({ id: 'l', reason: 'arrowhead-approximated' })
+    expect(written.notes).toEqual([])
+    expect(after('2', '_DOT')).toBe(true)
   })
 
   it('reads them back, with the scale, and what they wrote on the elements', () => {
@@ -77,5 +78,43 @@ describe('dimension styles in DXF', () => {
     ])
     const dimension = other.elements.find((element) => element.type === 'dimension') as DimensionElement
     expect([dimension.styleId, dimension.style.arrow, dimension.style.arrowSize, dimension.style.stroke]).toEqual(['dimstyle-1', 'tick', 30, '#ff0000'])
+  })
+})
+
+// Written by ezdxf 1.4.5 and cut down to what is read: the DIMSTYLE and BLOCK_RECORD tables and the entities.
+describe('arrowheads and overrides of a file another library wrote', () => {
+  const file = readFileSync(new URL('./fixtures/arrowheads.dxf', import.meta.url), 'utf8')
+  const first = fromDxf(file)
+  const heads = (document: EditorDocument) =>
+    document.elements.map((element) => (element as DimensionElement).style.arrow ?? 'arrow')
+
+  it('takes the named blocks as arrowheads, and says so where it cannot', () => {
+    // ARCHTICK, OBLIQUE, DOT, DOTSMALL, NONE, plain, DIMTSZ, plain with its own ARCHTICK, OPEN, two different, two
+    // leaders, two dimensions of one style.
+    expect(heads(first.document)).toEqual([
+      'tick', 'tick', 'dot', 'dot', 'none', 'arrow', 'tick', 'tick', 'arrow', 'arrow', 'arrow', 'dot', 'arrow', 'arrow',
+    ])
+    expect(first.approximated).toMatchObject({ 'DIMENSION (arrowhead)': 2 })
+    expect(Object.keys(first.approximated).filter((key) => key.includes('arrowhead'))).toEqual(['DIMENSION (arrowhead)'])
+  })
+
+  it('writes them so that they read the same again', () => {
+    const second = fromDxf(toDxf(first.document).dxf)
+    expect(heads(second.document)).toEqual(heads(first.document))
+    expect(Object.keys(second.approximated).filter((key) => key.includes('arrowhead'))).toEqual([])
+  })
+
+  it('tells what a style says from what a dimension sets over it', () => {
+    const own = first.document.dimensionStyles!.find((style) => style.name === 'OWN')!
+    expect([own.textHeight, own.extensionOffset]).toEqual([3, 1])
+    const [plain, over] = first.document.elements.slice(-2) as DimensionElement[]
+    expect([plain.styleId, over.styleId]).toEqual([own.id, own.id])
+    expect([plain.style.fontSize * 0.72, plain.style.extensionOffset]).toEqual([3, 1])
+    expect([over.style.fontSize * 0.72, over.style.extensionOffset]).toEqual([5, 4])
+    // Changing the style leaves what was set over it.
+    const changed = saveDimensionStyle(first.document, { ...own, textHeight: 6, extensionOffset: 2 }).document
+    const [one, two] = changed.elements.slice(-2) as DimensionElement[]
+    expect([one.style.extensionOffset, two.style.extensionOffset]).toEqual([2, 4])
+    expect(two.style.fontSize).toBe(over.style.fontSize)
   })
 })

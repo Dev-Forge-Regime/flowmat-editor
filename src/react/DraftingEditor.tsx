@@ -369,6 +369,7 @@ const DEFAULT_LABELS = {
   'dxf-note-curves': 'curves as straight pieces',
   'dxf-note-holes': 'holes filled',
   'dxf-note-text': 'text differs from the file',
+  'dxf-note-arrowhead': 'arrowhead shown as a usual arrow',
   'open-failed': 'Could not open the file',
   ...(Object.fromEntries(Object.entries(DXF_ERRORS).map(([code, message]) => [`dxf-${code}`, message])) as Record<
     `dxf-${DxfErrorCode}`,
@@ -557,7 +558,7 @@ export type DraftingPromptStep = keyof typeof PROMPTS
 
 /** The label for each of the reasons `fromDxf` gives in brackets after a type. */
 const DXF_NOTES = [
-  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text',
+  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text', 'arrowhead',
 ] as const
 
 /** The editor's undo history, for the host. */

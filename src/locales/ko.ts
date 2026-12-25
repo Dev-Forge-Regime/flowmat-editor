@@ -54,7 +54,7 @@ const labels: DraftingLabels = {
   'cut-off': '이 축척으로는 도면이 용지에 다 들어가지 않습니다.', 'not-read': '읽지 못한 항목', approximated: '근사한 항목',
   'dxf-note-broken': '깨짐', 'dxf-note-empty': '내용 없음', 'dxf-note-partial': '일부', 'dxf-note-mesh': '3D 또는 메시',
   'dxf-note-uneven-scale': '가로세로 배율 다름', 'dxf-note-no-block': '읽을 블록 없음', 'dxf-note-boundaries': '경계 일부 빠짐',
-  'dxf-note-curves': '곡선을 직선 조각으로', 'dxf-note-holes': '구멍을 채움', 'dxf-note-text': '파일의 글과 다름',
+  'dxf-note-curves': '곡선을 직선 조각으로', 'dxf-note-holes': '구멍을 채움', 'dxf-note-text': '파일의 글과 다름', 'dxf-note-arrowhead': '화살표 모양을 보통 화살표로',
   'open-failed': '파일을 열지 못했습니다',
   'open-changed': '묻는 동안 도면이 바뀌어 파일을 열지 않았습니다',
   'dxf-file-too-large': '파일이 너무 큽니다.',
@@ -114,7 +114,7 @@ const symbolNames: Record<SymbolName, string> = {
 
 /** What `toDxf` counts in `skipped`; the editor saves no DXF itself, so a host shows these. */
 const dxfExportReasons: Record<DxfExportResult['notes'][number]['reason'] | 'drawing-scale', string> = {
-  'left-out': '빠짐', 'hidden-left-out': '숨긴 요소 빠짐', 'group-left-out': '그룹 빠짐', 'arrowhead-left-out': '화살촉 빠짐', 'arrowhead-approximated': '점·없음 화살표는 다시 그리면 화살표가 됨',
+  'left-out': '빠짐', 'hidden-left-out': '숨긴 요소 빠짐', 'group-left-out': '그룹 빠짐', 'arrowhead-left-out': '화살촉 빠짐',
   'opacity-left-out': '투명도 빠짐', 'attribute-name-changed': '속성 이름 바뀜', 'layer-renamed': '도면층 이름 바뀜', 'table-as-block': '표는 선과 글자의 블록으로 씀', 'table-fill-left-out': '표 바탕색 빠짐',
   'ellipse-as-polyline': '타원을 폴리라인으로', 'hatch-left-out': '해치 빠짐', 'block-exploded': '블록을 분해',
   'drawing-scale': '도면 축척 빠짐',
