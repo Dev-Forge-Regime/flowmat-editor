@@ -50,7 +50,15 @@ export function removeLayer(doc: EditorDocument, id: string, moveTo: string | nu
   }
   const onLayer = doc.elements.filter((element) => element.layerId === id).map((element) => element.id)
   const moved = setElementLayer(doc, onLayer, moveTo)
-  return { ...moved, layers: moved.layers!.filter((layer) => layer.id !== id) }
+  // Layouts draw on layers too, and their viewports may name the one that goes.
+  const layouts = moved.layouts?.map((layout) => ({
+    ...layout,
+    elements: layout.elements.map((element) => (element.layerId === id ? { ...element, layerId: moveTo } : element)),
+    viewports: layout.viewports.map((viewport) =>
+      viewport.hiddenLayerIds?.includes(id) ? { ...viewport, hiddenLayerIds: viewport.hiddenLayerIds.filter((entry) => entry !== id) } : viewport,
+    ),
+  }))
+  return { ...moved, layers: moved.layers!.filter((layer) => layer.id !== id), ...(layouts ? { layouts } : null) }
 }
 
 export function setElementLayer(doc: EditorDocument, ids: readonly ElementId[], layerId: string | null): EditorDocument {

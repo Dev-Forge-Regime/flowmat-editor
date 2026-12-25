@@ -236,6 +236,14 @@ scale is written with `DIMSCALE` 1). A dot and no arrowhead are the `_DOT` and `
 - dropped: everything else, among it `DIMPOST`, `DIMTAD`, `DIMTIH`/`DIMTOH`, `DIMTXSTY`, `DIMZIN`, `DIMLUNIT`,
   `DIMADEC`, `DIMCLRE`, line weights and tolerances. Writing the drawing again does not bring them back.
 
+## Layouts
+
+The document model holds layouts (paper space) in `layouts`: a paper size, viewports that each show the model round a
+point at a scale with layers of their own hidden, and elements placed in paper millimetres. `addLayout`,
+`removeLayout`, `paperSizeOf` and `toSvgLayout` are the parts; the editor has no window for them yet and DXF writes the
+model only. PURGE and removing a layer count what layouts use. A drawing with a layout is written with `schemaVersion` 6,
+which older versions refuse; an empty list is kept as such and needs no newer version.
+
 ## Object snap and tracking
 
 `F3` turns object snap on and off, and `osnap` (`os`) chooses the kinds. Typing `end`, `int`, `mid`, `cen`, `qua`,

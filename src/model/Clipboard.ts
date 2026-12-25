@@ -11,6 +11,7 @@ import type { EditorElement } from './EditorElement'
 import type { EditorLayer } from './EditorLayer'
 import { createElementId, type ElementId } from './ElementId'
 import { renameElementIds } from './ElementRefs'
+import { allElements } from './Layout'
 
 /** What was copied: a drawing of just those elements with the layers, blocks and dimension styles they use, and the point to place by. */
 export interface ClipboardContent {
@@ -211,7 +212,7 @@ export function pasteClipboard(
     blockIds.set(block.id, id)
   }
 
-  const taken = new Set(document.elements.map((element) => element.id))
+  const taken = new Set(allElements(document).map((element) => element.id))
   let sequence = Math.max(1, document.nextElementSeq)
   const renamed = new Map<ElementId, ElementId>()
   for (const element of source.elements) {

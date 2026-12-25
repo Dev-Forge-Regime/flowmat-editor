@@ -75,9 +75,9 @@ describe('document format', () => {
   })
 
   it('refuses a newer version', () => {
-    const newer = JSON.stringify({ ...JSON.parse(OLD_DOCUMENT), schemaVersion: 6 })
-    expect(() => deserializeEditorDocument(newer)).toThrow('Unsupported EditorDocument schemaVersion: 6')
-    expect(() => serializeEditorDocument({ ...drawing(), schemaVersion: 6 })).toThrow('schemaVersion')
+    const newer = JSON.stringify({ ...JSON.parse(OLD_DOCUMENT), schemaVersion: 7 })
+    expect(() => deserializeEditorDocument(newer)).toThrow('Unsupported EditorDocument schemaVersion: 7')
+    expect(() => serializeEditorDocument({ ...drawing(), schemaVersion: 7 })).toThrow('schemaVersion')
   })
 
   it('keeps fields it does not know at every level', () => {

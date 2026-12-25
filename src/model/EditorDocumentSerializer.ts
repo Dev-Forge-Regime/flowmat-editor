@@ -1,3 +1,4 @@
+import { LAYOUT_LIMITS, LAYOUT_PAPERS, type Layout, type Viewport } from './Layout'
 import type { DimensionStyleDefinition } from './DimensionStyles'
 import { sum, tableProblem } from '../elements/TableElement'
 import { getSpline, MOST_DEGREE, MOST_SPLINE_POINTS } from '../geometry/Spline'
@@ -10,6 +11,7 @@ import {
   EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION,
   EDITOR_DOCUMENT_SCHEMA_VERSION,
   EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION,
+  EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
 import type { TableCell, SplineDefinition, AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
@@ -29,6 +31,8 @@ export interface SerializedEditorDocument {
   drawingScale?: number
   layers?: EditorLayer[]
   blocks?: BlockDefinition[]
+  dimensionStyles?: DimensionStyleDefinition[]
+  layouts?: Layout[]
 }
 
 const DOCUMENT_KEYS = new Set([
@@ -42,6 +46,7 @@ const DOCUMENT_KEYS = new Set([
   'layers',
   'blocks',
   'dimensionStyles',
+  'layouts',
 ])
 
 type SerializedElementOf<T extends EditorElement> = Omit<T, 'id' | 'parentId'> & {
@@ -131,6 +136,7 @@ export function fromSerializedEditorDocument(value: unknown): EditorDocument {
     ...(value.layers == null ? null : { layers: readLayers(value) }),
     ...(value.blocks == null ? null : { blocks: readBlocks(value) }),
     ...(value.dimensionStyles == null ? null : { dimensionStyles: readDimensionStyles(value) }),
+    ...(value.layouts == null ? null : { layouts: readLayouts(value, ids) }),
     ...(unknown.length === 0 ? null : { extra: Object.fromEntries(unknown) }),
   }
 }
@@ -147,6 +153,9 @@ function toPlainDocument(doc: EditorDocument): SerializedEditorDocument {
     ...(doc.layers === undefined ? null : { layers: doc.layers.map((layer) => ({ ...layer })) }),
     ...(doc.blocks === undefined ? null : { blocks: doc.blocks.map((block) => ({ ...block })) }),
     ...(doc.dimensionStyles === undefined ? null : { dimensionStyles: doc.dimensionStyles.map((style) => ({ ...style })) }),
+    ...(doc.layouts === undefined
+      ? null
+      : { layouts: doc.layouts.map((layout) => ({ ...layout, viewports: [...layout.viewports], elements: [...layout.elements] })) }),
     // An unknown version is passed on, for validation to refuse.
     schemaVersion: isKnownSchemaVersion(doc.schemaVersion) ? requiredSchemaVersion(doc) : doc.schemaVersion,
     elements: doc.elements.map((element) => ({
@@ -231,7 +240,8 @@ function isKnownSchemaVersion(version: number): boolean {
     version === EDITOR_DOCUMENT_DRAFTING_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION ||
-    version === EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION
+    version === EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION ||
+    version === EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION
   )
 }
 
@@ -686,6 +696,76 @@ function readDimensionStyles(record: Record<string, unknown>): DimensionStyleDef
     for (const key of ['color', 'textColor']) if (style[key] !== undefined) readString(style, key)
     return { ...style, id, name: readString(style, 'name') } as DimensionStyleDefinition
   })
+}
+
+/** `taken` holds the ids of the model's elements: those of the layouts are numbered with them. */
+function readLayouts(record: Record<string, unknown>, taken: ReadonlySet<string>): Layout[] {
+  const ids = new Set<string>()
+  const elementIds = new Set(taken)
+  const layouts = readArray(record, 'layouts')
+  if (layouts.length > LAYOUT_LIMITS.layouts) throw new Error(`Too many layouts: ${layouts.length}`)
+  return layouts.map((value) => {
+    const layout = readRecordValue(value, 'layouts[]')
+    const id = readString(layout, 'id')
+    if (ids.has(id)) throw new Error(`Duplicate layout id: ${id}`)
+    ids.add(id)
+    const viewports = readArray(layout, 'viewports')
+    if (viewports.length > LAYOUT_LIMITS.viewports) throw new Error(`Too many viewports: ${viewports.length}`)
+    const elements = readArray(layout, 'elements').map(readElement)
+    for (const element of elements) {
+      if (elementIds.has(element.id)) throw new Error(`Duplicate element id: ${element.id}`)
+      elementIds.add(element.id)
+    }
+    const viewportIds = new Set<string>()
+    return {
+      ...layout,
+      id,
+      name: readString(layout, 'name'),
+      paper: readPaper(layout.paper),
+      landscape: readBoolean(layout, 'landscape'),
+      viewports: viewports.map((entry) => {
+        const viewport = readViewport(entry)
+        if (viewportIds.has(viewport.id)) throw new Error(`Duplicate viewport id: ${viewport.id}`)
+        viewportIds.add(viewport.id)
+        return viewport
+      }),
+      elements,
+    }
+  })
+}
+
+function readPaper(value: unknown): Layout['paper'] {
+  if (typeof value === 'string') {
+    if (Object.prototype.hasOwnProperty.call(LAYOUT_PAPERS, value)) return value as keyof typeof LAYOUT_PAPERS
+    throw new Error(`Unsupported paper: ${value}`)
+  }
+  const size = readRecordValue(value, 'paper')
+  return { ...size, width: readPositiveNumber(size, 'width'), height: readPositiveNumber(size, 'height') }
+}
+
+function readViewport(value: unknown): Viewport {
+  const viewport = readRecordValue(value, 'viewports[]')
+  const center = readRecord(viewport, 'center')
+  return {
+    ...viewport,
+    id: readString(viewport, 'id'),
+    x: readNumber(viewport, 'x'),
+    y: readNumber(viewport, 'y'),
+    width: readPositiveNumber(viewport, 'width'),
+    height: readPositiveNumber(viewport, 'height'),
+    center: { x: readNumber(center, 'x'), y: readNumber(center, 'y') },
+    scale: readPositiveNumber(viewport, 'scale'),
+    ...(viewport.hiddenLayerIds === undefined
+      ? null
+      : { hiddenLayerIds: readArray(viewport, 'hiddenLayerIds').map((id) => readStringValue(id, 'hiddenLayerIds[]')) }),
+    ...(viewport.locked === undefined ? null : { locked: readBoolean(viewport, 'locked') }),
+  }
+}
+
+function readPositiveNumber(record: Record<string, unknown>, key: string): number {
+  const value = readNumber(record, key)
+  if (!(value > 0)) throw new Error(`${key} must be positive.`)
+  return value
 }
 
 function readNonNegativeNumber(record: Record<string, unknown>, key: string): number {

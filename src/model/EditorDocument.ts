@@ -5,6 +5,7 @@ import type { ElementId } from './ElementId'
 import { renameElementIds } from './ElementRefs'
 import type { BlockDefinition } from './Block'
 import type { DimensionStyleDefinition } from './DimensionStyles'
+import type { Layout } from './Layout'
 import type { EditorLayer } from './EditorLayer'
 
 /** The real-world length of one canvas unit. */
@@ -27,12 +28,33 @@ export const EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION = 4
 /** Tables came after version 4. */
 export const EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION = 5
 
+/** Layouts, and dimension styles that change what a dimension says, came after version 5. */
+export const EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION = 6
+
+/**
+ * Whether something is drawn in a style that multiplies or adds to the measured value: a reader that does not know it
+ * would write a wrong number on moving the dimension.
+ */
+function saysOtherNumbers(doc: EditorDocument): boolean {
+  const styles = new Set(
+    (doc.dimensionStyles ?? [])
+      .filter((style) => ['factor', 'prefix', 'suffix'].some((key) => (style as unknown as Record<string, unknown>)[key] !== undefined))
+      .map((style) => style.id),
+  )
+  if (styles.size === 0) return false
+  return [...doc.elements, ...(doc.blocks?.flatMap((block) => block.elements) ?? [])].some(
+    (element) => (element.type === 'dimension' || element.type === 'leader') && styles.has(element.styleId ?? ''),
+  )
+}
+
 /** The oldest format that holds everything in the document. */
 export function requiredSchemaVersion(doc: EditorDocument): number {
   const holds = (...types: EditorElement['type'][]) => {
     const found = (element: EditorElement) => types.includes(element.type)
     return doc.elements.some(found) || (doc.blocks?.some((block) => block.elements.some(found)) ?? false)
   }
+  // An empty list of layouts holds nothing an older reader could lose.
+  if ((doc.layouts?.length ?? 0) > 0 || saysOtherNumbers(doc)) return EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION
   if (holds('table')) return EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION
   if (holds('point', 'xline', 'ray')) return EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION
   if (holds('leader')) {
@@ -66,6 +88,8 @@ export interface EditorDocument {
   layers?: readonly EditorLayer[]
   blocks?: readonly BlockDefinition[]
   dimensionStyles?: readonly DimensionStyleDefinition[]
+  /** Sheets of paper with viewports on the model. Left out and an empty list are told apart. */
+  layouts?: readonly Layout[]
   /** Fields of a read document that this version does not know. They are written back unchanged. */
   extra?: Readonly<Record<string, unknown>>
 }
