@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createLineElement } from '../elements/LineElement'
 import { createEmptyEditorDocument, type EditorDocument } from '../model/EditorDocument'
+import { serializeEditorDocument } from '../model/EditorDocumentSerializer'
 import { createLayer } from '../model/EditorLayer'
 import { toElementId } from '../model/ElementId'
 import type { Layout } from '../model/Layout'
@@ -76,5 +78,96 @@ describe('paper space on reading', () => {
     const both = fromDxf(file(entity(false, 10), entity(true, 99)))
     expect([both.document.elements.length, both.skipped]).toEqual([1, { 'LINE (paper space)': 1 }])
     expect(fromDxf(file(entity(true, 99))).document.elements).toHaveLength(1)
+  })
+})
+
+describe('reading layouts back', () => {
+  // A drawing in metres with paper in millimetres, and two scales on one sheet.
+  const metres: EditorDocument = {
+    ...createEmptyEditorDocument(),
+    units: 'm',
+    layers: [createLayer({ id: 'w', name: 'Pipes' })],
+    elements: [line('a', 20)],
+    layouts: [
+      sheet('평면', {
+        viewports: [
+          { id: 'one', x: 10, y: 10, width: 200, height: 150, center: { x: 10, y: -2 }, scale: 50, hiddenLayerIds: ['w'] },
+          { id: 'two', x: 220, y: 20, width: 180, height: 120, center: { x: 1, y: 3 }, scale: 10, locked: true },
+        ],
+        elements: [line('p', 100)],
+      }),
+      sheet('세로', { paper: 'A4', landscape: false, viewports: [{ id: 'v', x: 5, y: 5, width: 100, height: 100, center: { x: 0, y: 0 }, scale: 100 }] }),
+      sheet('자유', { paper: { width: 500, height: 100 }, elements: [line('q', 9)] }),
+    ],
+  }
+  const { dxf } = toDxf(metres)
+
+  it('gives the same sheets, windows and paper elements', () => {
+    const { document, skipped } = fromDxf(dxf, { layouts: true })
+    expect(skipped).toEqual({})
+    expect(document.elements).toHaveLength(1)
+    const strip = (layouts: readonly Layout[]) =>
+      layouts.map(({ name, paper, landscape, viewports, elements }) => ({
+        name,
+        paper,
+        landscape,
+        viewports: viewports.map(({ x, y, width, height, center, scale, locked, hiddenLayerIds }) => ({
+          numbers: [x, y, width, height, center.x, center.y, scale].map((value) => Number(value.toFixed(6))),
+          locked: Boolean(locked),
+          hidden: hiddenLayerIds?.length ?? 0,
+        })),
+        ends: elements.map((element) => [element.x, element.y, element.width].map((value) => Number(value.toFixed(6)))),
+      }))
+    expect(strip(document.layouts!)).toEqual(strip(metres.layouts!))
+    expect(document.layouts![0].viewports[0].hiddenLayerIds).toEqual([document.layers![0].id])
+    expect(() => serializeEditorDocument(document)).not.toThrow()
+  })
+
+  it('is only done where asked', () => {
+    const { document, skipped } = fromDxf(dxf)
+    expect(document.layouts).toBeUndefined()
+    expect(skipped['VIEWPORT (paper space)']).toBeGreaterThan(0)
+  })
+
+  it('names the windows it cannot show as they are', () => {
+    /** The file with one value of the first window asked for (number 2) changed. */
+    const changed = (code: string, value: string) => {
+      const lines = dxf.split(/\r?\n/)
+      const at = lines.findIndex((entry, index) => entry.trim() === '69' && lines[index + 1].trim() === '2')
+      let index = at + 2
+      while (lines[index].trim() !== code) index += 2
+      lines[index + 1] = value
+      return fromDxf(lines.join('\n'), { layouts: true })
+    }
+    for (const [code, value, what] of [['51', '30', 'rotated'], ['90', '65536', 'clipped'], ['90', '131072', 'off'], ['16', '1', '3D view']]) {
+      const result = changed(code, value)
+      expect(result.skipped[`VIEWPORT (${what})`]).toBe(1)
+      // Three are asked for in all.
+      expect(result.document.layouts!.flatMap((layout) => layout.viewports)).toHaveLength(2)
+    }
+  })
+})
+
+// Written by ezdxf 1.4.5 and cut down to what is read. The model is in metres; one sheet is in millimetres with margins
+// of 5 at the left and 10 at the bottom, the other in inches.
+describe('layouts another library wrote', () => {
+  const { document, skipped } = fromDxf(readFileSync(new URL('./fixtures/layouts.dxf', import.meta.url), 'utf8'), { layouts: true })
+  const windows = (at: number) =>
+    document.layouts![at].viewports.map((view) => [view.x, view.y, view.width, view.height, view.center.x, view.center.y, view.scale].map((n) => Number(n.toFixed(4))))
+
+  it('reads each window’s place, what it shows and its scale, and names the turned one', () => {
+    expect(document.layouts!.map((layout) => [layout.name, layout.paper, layout.landscape])).toEqual([
+      ['Layout1', 'A3', true],
+      ['Inch', { width: 279.4, height: expect.closeTo(215.9, 6) }, true],
+    ])
+    expect(windows(0)).toEqual([[10, 122, 200, 150, 10, -2, 50], [225, 137, 180, 120, 1, 3, 10]])
+    expect(windows(1)).toEqual([[38.1, 31.75, 203.2, 152.4, 0, 0, 20]])
+    expect(document.layouts![0].viewports[0].hiddenLayerIds).toHaveLength(1)
+    expect(skipped).toEqual({ 'VIEWPORT (rotated)': 1 })
+  })
+
+  it('puts what stands on an inch sheet in millimetres', () => {
+    const [own] = document.layouts![1].elements
+    expect([own.x, own.y, own.width].map((n) => Number(n.toFixed(4)))).toEqual([25.4, 190.5, 50.8])
   })
 })

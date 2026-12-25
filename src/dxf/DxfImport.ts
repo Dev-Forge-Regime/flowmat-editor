@@ -22,6 +22,8 @@ import type { SplineDefinition, ByLayer, EditorElement, StrokeStyle } from '../m
 import { createLayer, type EditorLayer } from '../model/EditorLayer'
 import { createElementId, type ElementId } from '../model/ElementId'
 import { APP_ID } from './DxfModernExport'
+import { layoutOf, readSheets } from './DxfLayoutImport'
+import { LAYOUT_LIMITS } from '../model/Layout'
 import { interpolateSpline, MOST_SPLINE_POINTS, sampleSpline, splinePoints } from '../geometry/Spline'
 
 export interface DxfImportLimits {
@@ -29,6 +31,11 @@ export interface DxfImportLimits {
   characters?: number
   /** Entities, those inside blocks and every placing of them included. */
   entities?: number
+  /**
+   * Read the file's paper layouts into `layouts`. A drawing with layouts is schemaVersion 6, so a host asks only where
+   * it can keep one; without this, paper space is left out.
+   */
+  layouts?: boolean
 }
 
 export interface DxfImportResult {
@@ -708,8 +715,46 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   const onPaper = (entity: Entity) => numberOf(entity, 67, 0) === 1
   const found = sections.ENTITIES ?? []
   const model = found.filter((entity) => !onPaper(entity))
-  if (model.length > 0) for (const entity of found.filter(onPaper)) skip(`${entity.type} (paper space)`)
-  const elements = convert(model.length > 0 ? model : found, 0)
+  // Layouts, where asked for: the first paper space is among the entities, each other one in a block of its own.
+  const paperBlocks = new Map<string, Entity[]>()
+  let block: Entity[] | null = null
+  for (const entity of limits.layouts ? (sections.BLOCKS ?? []) : []) {
+    if (entity.type === 'ENDBLK') block = null
+    else if (block) block.push(entity)
+    else if (entity.type === 'BLOCK' && /^\*paper_space\d*$/i.test((first(entity, 2) ?? '').trim())) {
+      paperBlocks.set((first(entity, 2) ?? '').trim().toUpperCase(), (block = []))
+    }
+  }
+  const sheets = limits.layouts
+    ? readSheets(sections.OBJECTS ?? [], blockRecords, (name) => [
+        ...(name === '*PAPER_SPACE' ? found.filter(onPaper) : []),
+        ...(paperBlocks.get(name) ?? []),
+      ])
+    : []
+  // A file drawn on paper alone, with no window on a model, is read as a drawing.
+  const asLayouts = sheets.length > 0 && (model.length > 0 || sheets.some((sheet) => sheet.viewports.length > 0))
+  if (!asLayouts && model.length > 0) for (const entity of found.filter(onPaper)) skip(`${entity.type} (paper space)`)
+  const elements = convert(model.length > 0 || asLayouts ? model : found, 0)
+
+  const layerHandles = new Map(
+    (sections.TABLES ?? [])
+      .filter((entry) => entry.type === 'LAYER')
+      .flatMap((entry) => {
+        const layer = layerIds.get(plainText(first(entry, 2) ?? '').trim().toUpperCase())
+        return layer ? [[(first(entry, 5) ?? '').trim().toUpperCase(), layer.id] as const] : []
+      }),
+  )
+  if (asLayouts) for (let extra = LAYOUT_LIMITS.layouts; extra < sheets.length; extra += 1) skip('LAYOUT (too many)')
+  const layouts = asLayouts
+    ? sheets.slice(0, LAYOUT_LIMITS.layouts).map((sheet, index) =>
+        layoutOf(sheet, `layout-${index + 1}`, {
+          convert: (entities) => convert(entities, 0),
+          modelUnit: millimetres,
+          layerOf: (handle) => layerHandles.get(handle.trim().toUpperCase()),
+          skip,
+        }),
+      )
+    : []
   const document: EditorDocument = {
     ...createEmptyEditorDocument({ nextElementSeq: sequence + 1 }),
     elements,
@@ -718,6 +763,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     ...(blocks.length ? { blocks } : null),
     ...(drawingScale === undefined ? null : { drawingScale }),
     ...(madeStyles.size ? { dimensionStyles: [...madeStyles.values()] } : null),
+    ...(layouts.length ? { layouts } : null),
   }
   const blockBytes = blocks.length ? new TextEncoder().encode(JSON.stringify(blocks)).length : 0
   return { document, skipped, approximated, blockBytes }

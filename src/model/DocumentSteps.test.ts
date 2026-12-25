@@ -112,3 +112,16 @@ describe('a step with dimension styles and layouts', () => {
     expect(applyStep(now, after, before).layouts![0].name).toBe('renamed')
   })
 })
+
+describe('a layer used inside a block', () => {
+  it('is kept while the block stays, and goes with the block when both are taken back', () => {
+    const block = { id: 'k', name: 'K', base: { x: 0, y: 0 }, elements: [line('i', 0, 'w')] }
+    const none = doc({ layers: [], blocks: [] })
+    const layered = doc({ layers: [createLayer({ id: 'w', name: 'W' })], blocks: [] })
+    // Another made a block that draws on it.
+    expect(applyStep(theirs({ ...layered, blocks: [block] }), layered, none).layers).toHaveLength(1)
+    const both = doc({ layers: layered.layers, blocks: [block] })
+    const undone = applyStep(theirs({ ...both, units: 'mm' }), both, none)
+    expect([undone.layers, undone.blocks]).toEqual([[], []])
+  })
+})

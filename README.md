@@ -241,8 +241,10 @@ scale is written with `DIMSCALE` 1). A dot and no arrowhead are the `_DOT` and `
 The document model holds layouts (paper space) in `layouts`: a paper size, viewports that each show the model round a
 point at a scale with layers of their own hidden, and elements placed in paper millimetres. `addLayout`,
 `removeLayout`, `paperSizeOf` and `toSvgLayout` are the parts; the editor has no window for them yet. DXF (not R12) writes
-each layout as a paper space with its viewports on an unprinted `VIEWPORTS` layer; reading layouts back is not done yet,
-and what a file has on paper space is left out, and reported, where the file has a model. PURGE and removing a layer count what layouts use. A drawing with a layout is written with `schemaVersion` 6,
+each layout as a paper space with its viewports on an unprinted `VIEWPORTS` layer; and `fromDxf(file, { layouts: true })`
+reads them back, a viewport's scale being what it shows against its height on paper. Turned, clipped, 3D and switched-off
+viewports are left out and named in `skipped`. Without `layouts`, which the editor does not pass yet, what a file has on
+paper space is left out, and reported, where the file has a model. PURGE and removing a layer count what layouts use. A drawing with a layout is written with `schemaVersion` 6,
 which older versions refuse; an empty list is kept as such and needs no newer version.
 
 ## Object snap and tracking
