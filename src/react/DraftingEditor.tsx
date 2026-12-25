@@ -3,6 +3,7 @@ import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
 import { useToolbarKeys } from './useToolbarKeys'
 import { LayoutPaper, LayoutTabs } from './LayoutView'
+import { toSvgLayout } from '../renderer/svg/SvgLayout'
 import { DimensionStylePanel } from './DimensionStylePanel'
 import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
@@ -327,6 +328,16 @@ const DEFAULT_LABELS = {
   'layout-lock': 'Lock the view',
   'layout-hidden': 'Hidden in this viewport:',
   'layout-show-all': 'Show all',
+  'layout-print': 'Print or save as PDF',
+  'layout-save-svg': 'Save SVG',
+  'layout-title-block': 'Add title block',
+  'layout-clear-paper': 'Clear the paper',
+  'layout-text': 'Text',
+  'layout-tb-title': 'Title',
+  'layout-tb-number': 'Drawing no.',
+  'layout-tb-drawn': 'Drawn by',
+  'layout-tb-date': 'Date',
+  'layout-tb-scale': 'Scale',
   'group-clipboard': 'Clipboard',
   'group-inspect': 'Check and clean',
   toolbar: 'Commands',
@@ -862,7 +873,8 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
     try {
       // Before reading it all into memory: a byte is at least a third of a character.
       if (file.size > 90_000_000) throw new DxfError('file-too-large')
-      const result = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())))
+      // A file's layouts come in only where layouts are on: with them the drawing is schemaVersion 6.
+      const result = fromDxf(decodeDxf(new Uint8Array(await file.arrayBuffer())), withLayouts ? { layouts: true } : undefined)
       if (onImport) {
         const yes = await onImport(result)
         // A file opened since takes this one's place.
@@ -915,10 +927,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function printSheet(chosen: NonNullable<typeof sheet>) {
+    printPage(layOut(chosen), chosen.title)
+  }
+
+  function printPage(page: Parameters<typeof toPrintHtml>[0], title: string) {
     // A frame of its own, so that only the sheet prints.
     const frame = window.document.createElement('iframe')
     frame.style.cssText = 'position:fixed;width:0;height:0;border:0'
-    frame.srcdoc = toPrintHtml(layOut(chosen), chosen.title)
+    frame.srcdoc = toPrintHtml(page, title)
     frame.onload = () => {
       frame.contentWindow!.onafterprint = () => frame.remove()
       frame.contentWindow!.print()
@@ -927,10 +943,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
   }
 
   function saveSheet(chosen: NonNullable<typeof sheet>) {
-    const url = URL.createObjectURL(new Blob([layOut(chosen).svg], { type: 'image/svg+xml' }))
+    saveSvg(layOut(chosen).svg, chosen.title)
+  }
+
+  function saveSvg(svg: string, title: string) {
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
     const link = window.document.createElement('a')
     link.href = url
-    link.download = `${chosen.title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'drawing'}.svg`
+    link.download = `${title.trim().replace(/[\\/:*?"<>|]+/g, '_') || 'drawing'}.svg`
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
@@ -2752,6 +2772,14 @@ export function DraftingEditor({ document: given, onChange, width = 1200, height
           onRedo={history.redo}
           onChange={(next) => {
             if (!readOnly && next !== document) commit(next)
+          }}
+          onPrint={() => {
+            const made = toSvgLayout(document, paper.id)
+            if (made) printPage({ ...made, scale: 1, fits: true }, paper.name)
+          }}
+          onSave={() => {
+            const made = toSvgLayout(document, paper.id)
+            if (made) saveSvg(made.svg, paper.name)
           }}
         />
       )}

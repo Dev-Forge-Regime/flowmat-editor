@@ -1,3 +1,5 @@
+import { toDxf } from '../dxf/DxfExport'
+import { serializeEditorDocument } from '../model/EditorDocumentSerializer'
 import { createEllipseElement } from '../elements/EllipseElement'
 import type { LineElement } from '../model/EditorElement'
 import { toCanvasPoint } from '../geometry/Placement'
@@ -2058,5 +2060,93 @@ describe('viewports on a layout', () => {
     click(field('Lock the view'))
     click(button('Show all')!)
     expect(view(now).scale).not.toBe(25)
+  })
+})
+
+describe('a sheet’s title block, printing and reading', () => {
+  function sheet() {
+    let latest: EditorDocument = { ...drawing, units: 'mm' }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ layouts: true, document: next, onChange })
+    }
+    const shown = show({ layouts: true, document: latest })
+    shown.again({ layouts: true, document: latest, onChange })
+    click(button('New layout')!)
+    return () => latest
+  }
+  const field = (name: string) => all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim() === name)!.querySelector('input')!
+  const write = (name: string, value: string) => {
+    const input = field(name)
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  }
+
+  it('puts a frame and title block on the paper, takes new words and clears it, each undone alone', () => {
+    const now = sheet()
+    click(button('Add title block')!)
+    const texts = () => now().layouts![0].elements.filter((element) => element.type === 'text').map((element) => (element as { text: string }).text)
+    expect(texts()).toEqual(expect.arrayContaining(['Title', 'Layout1', 'Drawing no.', 'Scale']))
+    expect(button('Add title block')!.disabled).toBe(true)
+    write('Drawing no.', 'P-001')
+    expect(texts()).toContain('P-001')
+    write('Drawing no.', '   ')
+    expect(texts()).toContain('P-001')
+    expect(() => serializeEditorDocument(now())).not.toThrow()
+    key('z', { ctrlKey: true })
+    expect(texts()).not.toContain('P-001')
+    click(button('Clear the paper')!)
+    expect(now().layouts![0].elements).toEqual([])
+  })
+
+  it('draws the title block anew for another paper, its words kept', () => {
+    const now = sheet()
+    click(button('Add title block')!)
+    write('Drawing no.', 'P-001')
+    const paper = all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim().startsWith('Paper'))!.querySelector('select')!
+    act(() => {
+      paper.value = 'A4'
+      paper.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const elements = now().layouts![0].elements
+    expect(Math.max(...elements.map((element) => element.x + element.width))).toBeLessThanOrEqual(297 - 10 + 1e-9)
+    expect(elements.some((element) => element.type === 'text' && element.text === 'P-001')).toBe(true)
+  })
+
+  it('saves the sheet as SVG under its name', () => {
+    sheet()
+    const made: Blob[] = []
+    const create = vi.fn((blob: Blob) => (made.push(blob), 'blob:x'))
+    const before = URL.createObjectURL
+    URL.createObjectURL = create as typeof URL.createObjectURL
+    URL.revokeObjectURL = () => {}
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('Layout1.svg')
+    })
+    click(button('Save SVG')!)
+    expect([clicked.mock.calls.length, made[0].type]).toEqual([1, 'image/svg+xml'])
+    clicked.mockRestore()
+    URL.createObjectURL = before
+  })
+
+  const file = toDxf({
+    ...createEmptyEditorDocument(),
+    units: 'mm',
+    elements: [createLineElement({ id: toElementId('m'), start: { x: 0, y: 0 }, end: { x: 10, y: 0 } })],
+    layouts: [{ id: 'l', name: 'Sheet', paper: 'A4', landscape: true, viewports: [{ id: 'v', x: 10, y: 10, width: 50, height: 50, center: { x: 5, y: 0 }, scale: 1 }], elements: [] }],
+  }).dxf
+
+  it('brings a DXF file’s layouts in only where layouts are on', async () => {
+    for (const layouts of [true, false]) {
+      const shown = show({ layouts })
+      await open(file)
+      const read = shown.onChange.mock.calls[shown.onChange.mock.calls.length - 1][0] as EditorDocument
+      expect(read.layouts?.map((entry) => entry.name)).toEqual(layouts ? ['Sheet'] : undefined)
+      act(() => root!.unmount())
+      host.remove()
+    }
   })
 })

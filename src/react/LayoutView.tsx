@@ -3,12 +3,14 @@ import type { EditorDocument } from '../model/EditorDocument'
 import { addLayout, LAYOUT_LIMITS, sameName, LAYOUT_PAPERS, paperSizeOf, removeLayout, type Layout } from '../model/Layout'
 import { LayoutSheet, type ViewportLabel } from './LayoutSheet'
 import { freshId, newLayout, onPaper } from './layoutWindows'
+import { hasTitleBlock, paperTexts, retitled, TITLE_ROWS, titleBlock, withWords, type TitleRow } from './layoutPaperwork'
 import { useToolbarKeys } from './useToolbarKeys'
 
 export type LayoutLabel =
   | ViewportLabel
   | 'layout-model' | 'layout-tabs' | 'layout-new' | 'layout-default' | 'layout-name' | 'layout-delete' | 'layout-preview'
-  | 'layout-custom' | 'layout-taken' | 'paper' | 'landscape' | 'undo' | 'redo'
+  | 'layout-custom' | 'layout-taken' | 'layout-print' | 'layout-save-svg' | 'layout-title-block' | 'layout-clear-paper' | 'layout-text'
+  | `layout-tb-${TitleRow}` | 'paper' | 'landscape' | 'undo' | 'redo'
 
 /** The tabs under the drawing: the model and each layout, and a button for a new one. */
 export function LayoutTabs({ document, current, onCurrent, labels, readOnly, onChange }: {
@@ -83,8 +85,29 @@ function NameField({ name, others, label, takenText, onName }: {
   )
 }
 
+/** One text on the sheet, taken on Enter or on leaving the field; left empty, it stays as it was. */
+function PaperTextField({ label, value, onValue }: { label: string; value: string; onValue: (value: string) => void }) {
+  const [typed, setTyped] = useState(value)
+  const submit = () => {
+    if (typed.trim() !== '' && typed !== value) onValue(typed)
+    else setTyped(value)
+  }
+  return (
+    <label>
+      {label}{' '}
+      <input
+        size={12}
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={submit}
+        onKeyDown={(event) => event.key === 'Enter' && submit()}
+      />
+    </label>
+  )
+}
+
 /** A layout as it will be printed, with what can be said about its sheet. */
-export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRedo, onUndo, onRedo, onChange }: {
+export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRedo, onUndo, onRedo, onChange, onPrint, onSave }: {
   document: EditorDocument
   layout: Layout
   labels: Record<LayoutLabel, string>
@@ -94,6 +117,8 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
   onUndo: () => void
   onRedo: () => void
   onChange: (next: EditorDocument) => void
+  onPrint: () => void
+  onSave: () => void
 }) {
   const size = paperSizeOf(layout)
   const change = (changes: Partial<Layout>) =>
@@ -117,7 +142,7 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
             {labels.paper}{' '}
             <select
               value={typeof layout.paper === 'string' ? layout.paper : ''}
-              onChange={(event) => change(onPaper(document, layout, { paper: event.target.value as keyof typeof LAYOUT_PAPERS }))}
+              onChange={(event) => change(retitled(onPaper(document, layout, { paper: event.target.value as keyof typeof LAYOUT_PAPERS })))}
             >
               {typeof layout.paper !== 'string' && (
                 <option value="">{`${labels['layout-custom']} ${Math.round(size.width)}×${Math.round(size.height)}`}</option>
@@ -129,12 +154,50 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
           </label>
           {typeof layout.paper === 'string' && (
             <label>
-              <input type="checkbox" checked={layout.landscape} onChange={(event) => change(onPaper(document, layout, { landscape: event.target.checked }))} /> {labels.landscape}
+              <input type="checkbox" checked={layout.landscape} onChange={(event) => change(retitled(onPaper(document, layout, { landscape: event.target.checked })))} /> {labels.landscape}
             </label>
           )}
           <button type="button" onClick={() => onChange(removeLayout(document, layout.id))}>{labels['layout-delete']}</button>
         </div>
       )}
+      <div className="flowmat-drafting-paper-fields">
+        <button type="button" onClick={onPrint}>{labels['layout-print']}</button>
+        <button type="button" onClick={onSave}>{labels['layout-save-svg']}</button>
+        {!readOnly && (
+          <>
+            <button
+              type="button"
+              disabled={hasTitleBlock(layout)}
+              onClick={() => {
+                const scale = layout.viewports[0]?.scale
+                const names = Object.fromEntries(TITLE_ROWS.map((row) => [row, labels[`layout-tb-${row}`]])) as Record<TitleRow, string>
+                const made = titleBlock(layout, names, {
+                  title: layout.name,
+                  number: '-',
+                  drawn: '-',
+                  date: new Date().toLocaleDateString('sv-SE'),
+                  scale: scale ? `1:${Number(scale.toFixed(4))}` : '-',
+                })
+                change({ elements: [...layout.elements, ...made] })
+              }}
+            >
+              {labels['layout-title-block']}
+            </button>
+            <button type="button" disabled={layout.elements.length === 0} onClick={() => change({ elements: [] })}>
+              {labels['layout-clear-paper']}
+            </button>
+            {paperTexts(layout).map(({ element, name }, index) => (
+              <PaperTextField
+                // Made anew when the words change from elsewhere.
+                key={`${element.id} ${element.text}`}
+                label={name ?? `${labels['layout-text']} ${index + 1}`}
+                value={element.text}
+                onValue={(value) => change(withWords(layout, element, value))}
+              />
+            ))}
+          </>
+        )}
+      </div>
       <LayoutSheet key={layout.id} document={document} layout={layout} labels={labels} readOnly={readOnly} onChange={(next) => change(next)} />
     </div>
   )
