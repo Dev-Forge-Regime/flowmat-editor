@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { PROPERTY_KEYS, propertiesOf, setProperty, type PropertyKey } from '../edit/Properties'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { PROPERTY_KEYS, propertiesOf, setProperty, SIZES, type PropertyKey } from '../edit/Properties'
+import { parseLength } from '../input/PointInput'
 import type { EditorDocument } from '../model/EditorDocument'
 import type { EditorElement } from '../model/EditorElement'
 import { applyLayers, setElementLayer } from '../model/EditorLayer'
@@ -8,7 +9,7 @@ import { usePanel } from './FindPanel'
 
 export type PropertiesLabel =
   | 'properties' | 'prop-none' | 'prop-count' | 'prop-several' | 'prop-locked' | 'prop-layer' | 'prop-no-layer'
-  | 'prop-color' | 'prop-bylayer' | `prop-${PropertyKey}`
+  | 'prop-color' | 'prop-bylayer' | 'prop-not-number' | 'prop-not-positive' | 'prop-not-colour' | `prop-${PropertyKey}`
 
 const COLOR = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/]+\)|var\(--[\w-]+(,[^()]*)?\))$/i
 
@@ -32,6 +33,9 @@ function inColor(element: EditorElement, color: string): EditorElement {
   return { ...next, byLayer: rest }
 }
 
+/** Commas that set off thousands, as in 1,000.5. */
+const THOUSANDS = /^[+-]?\d{1,3}(,\d{3})+(\.\d*)?(?!\d)/
+
 /** A value to be typed over; taken on Enter or on leaving, and only when it was changed. */
 function Field({ label, value, several, disabled, onValue }: {
   label: string
@@ -39,21 +43,25 @@ function Field({ label, value, several, disabled, onValue }: {
   value: string | null
   several: string
   disabled?: boolean
-  onValue: (typed: string) => void
+  /** Null when taken; else why not, to be said beside the field with what was typed left in it. */
+  onValue: (typed: string) => string | null
 }) {
   const said = value ?? ''
   const [typed, setTyped] = useState(said)
   // Changed from elsewhere, the field says the new value; it stays the same field, so the focus stays on it.
   const [seen, setSeen] = useState(said)
+  const [refused, setRefused] = useState<string | null>(null)
   if (seen !== said) {
     setSeen(said)
     setTyped(said)
+    setRefused(null)
   }
   const submit = () => {
     const next = typed.trim()
+    const why = next !== '' && next !== said ? onValue(next) : null
+    setRefused(why)
     // What is kept may not be what was typed: the field says the drawing's value, the new one when it comes.
-    setTyped(said)
-    if (next !== '' && next !== said) onValue(next)
+    if (why === null) setTyped(said)
   }
   return (
     <label>
@@ -64,10 +72,15 @@ function Field({ label, value, several, disabled, onValue }: {
         placeholder={value === null ? several : undefined}
         disabled={disabled}
         data-settled={typed === said || undefined}
-        onChange={(event) => setTyped(event.target.value)}
+        aria-invalid={refused !== null || undefined}
+        onChange={(event) => {
+          setTyped(event.target.value)
+          setRefused(null)
+        }}
         onBlur={submit}
         onKeyDown={(event) => event.key === 'Enter' && submit()}
       />
+      {refused !== null && <span role="alert"> {refused}</span>}
     </label>
   )
 }
@@ -92,6 +105,17 @@ export function PropertiesPanel({ document, selected, labels, readOnly, autoFocu
   const open = new Set(applied.filter((element) => chosenIds.has(element.id) && !element.locked).map((element) => element.id))
   const chosen = document.elements.filter((element) => chosenIds.has(element.id))
   const fixed = readOnly || open.size === 0
+
+  // The canvas keeps the focus where it is as it is pressed: a field is left first, so that what was typed goes to
+  // what was chosen as it was typed, and not to what the press chooses.
+  useEffect(() => {
+    const leave = (event: Event) => {
+      const active = window.document.activeElement as HTMLElement | null
+      if (active && panel.ref.current?.contains(active) && !panel.ref.current.contains(event.target as Node)) active.blur()
+    }
+    window.document.addEventListener('pointerdown', leave, true)
+    return () => window.document.removeEventListener('pointerdown', leave, true)
+  }, [])
 
   // Fields that go, with an undo or another choice, would take the keyboard out of the editor with them.
   const held = useRef(false)
@@ -119,7 +143,16 @@ export function PropertiesPanel({ document, selected, labels, readOnly, autoFocu
       value={common(read.map((found) => shown(found.get(key)!.value)))}
       several={labels['prop-several']}
       disabled={fixed || !read.every((found) => found.get(key)!.editable)}
-      onValue={(typed) => change((element) => setProperty(element, key, Number(typed), document.blocks))}
+      onValue={(typed) => {
+        const plain = THOUSANDS.test(typed) ? typed.replace(THOUSANDS, (grouped) => grouped.replace(/,/g, '')) : typed
+        // A length may carry its unit, as typed points do; angles, turns and scales are plain numbers.
+        const lengthless = key === 'angle' || key === 'rotation' || key === 'scale' || key === 'area'
+        const value = parseLength(plain, lengthless ? undefined : document.units)
+        if (value === null) return labels['prop-not-number']
+        if (SIZES.has(key) && !(value > 0)) return labels['prop-not-positive']
+        change((element) => setProperty(element, key, value, document.blocks))
+        return null
+      }}
     />
   ))
   const layer = common(chosen.map((element) => element.layerId ?? ''))
@@ -171,7 +204,11 @@ export function PropertiesPanel({ document, selected, labels, readOnly, autoFocu
               value={color === '' ? labels['prop-bylayer'] : color}
               several={labels['prop-several']}
               disabled={fixed}
-              onValue={(typed) => COLOR.test(typed) && typed !== labels['prop-bylayer'] && change((element) => inColor(element, typed))}
+              onValue={(typed) => {
+                if (!COLOR.test(typed)) return labels['prop-not-colour']
+                change((element) => inColor(element, typed))
+                return null
+              }}
             />
           )}
           {fields}

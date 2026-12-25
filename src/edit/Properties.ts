@@ -25,7 +25,7 @@ export interface Property {
 }
 
 /** Only sizes above 0 are taken for these. */
-const SIZES: ReadonlySet<PropertyKey> = new Set(['length', 'radius', 'radius-x', 'radius-y', 'width', 'height', 'scale', 'text-height'])
+export const SIZES: ReadonlySet<PropertyKey> = new Set(['length', 'radius', 'radius-x', 'radius-y', 'width', 'height', 'scale', 'text-height'])
 
 const round = (element: EditorElement) =>
   element.type === 'ellipse' && Math.abs(element.width - element.height) <= 1e-9 * Math.max(element.width, element.height)

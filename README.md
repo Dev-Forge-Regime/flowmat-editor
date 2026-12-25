@@ -89,7 +89,9 @@ one another without a kink, within 0.1% of the longer half-axis, so it is writte
 
 `PROPERTIES` (`pr`) opens a window on what is chosen: layer, colour, and by kind the place, length, radius, angle,
 size, turn, scale and text height, with y going up and angles counterclockwise as they are typed. With several chosen it
-shows what all have, and "Several values" where they differ; a value typed goes to all of them as one step. What is on a
+shows what all have, and "Several values" where they differ; a value typed goes to all of them as one step. It is taken on Enter or on leaving the field, a press on the drawing included;
+a length may have commas between thousands or a unit, and a value that cannot be taken stays in the field with the reason
+beside it. What is on a
 locked layer is only read. A dimension's and a leader's points are moved on the drawing, not here.
 
 ## Editing
