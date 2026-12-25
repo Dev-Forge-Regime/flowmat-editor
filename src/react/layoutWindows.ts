@@ -17,7 +17,7 @@ function usualScale(needed: number): number {
   }
 }
 
-const millimetresOf = (document: EditorDocument) => (document.units ? MILLIMETRES[document.units] : 25.4 / 96)
+export const millimetresOf = (document: EditorDocument) => (document.units ? MILLIMETRES[document.units] : 25.4 / 96)
 
 /** What the model covers, construction lines aside; null when it draws nothing. */
 function modelBounds(document: EditorDocument) {

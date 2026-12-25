@@ -3,11 +3,11 @@ import type { EditorDocument } from '../model/EditorDocument'
 import { LAYOUT_LIMITS, paperSizeOf, type Layout, type Viewport } from '../model/Layout'
 import { toSvgLayout } from '../renderer/svg/SvgLayout'
 import { clientToViewBox } from './SvgEditorSurface'
-import { newViewport, showingAll } from './layoutWindows'
+import { millimetresOf, newViewport, showingAll } from './layoutWindows'
 
 export type ViewportLabel =
   | 'layout-preview' | 'layout-viewport' | 'layout-add-viewport' | 'layout-remove-viewport' | 'layout-x' | 'layout-y' | 'layout-width'
-  | 'layout-height' | 'layout-scale' | 'layout-lock' | 'layout-hidden' | 'layout-show-all' | 'layout-no-units'
+  | 'layout-height' | 'layout-scale' | 'layout-pan' | 'layout-lock' | 'layout-hidden' | 'layout-show-all' | 'layout-no-units'
 
 /** The smallest a window is made by dragging or typing, in millimetres. */
 const LEAST = 10
@@ -20,6 +20,17 @@ function kept(box: Box, paper: { width: number; height: number }): Box {
   const within = (value: number, room: number) => Math.min(Math.max(value, Math.min(0, room)), Math.max(0, room))
   const round = (value: number) => Math.round(value * 100) / 100
   return { x: round(within(box.x, paper.width - width)), y: round(within(box.y, paper.height - height)), width: round(width), height: round(height) }
+}
+
+/**
+ * What a window would show with its view moved, three windows wide and high so that there is something to draw in from
+ * each side. Made once, as a drag of the view starts.
+ */
+function around(document: EditorDocument, layout: Layout, viewport: Viewport): string {
+  const paper = { width: viewport.width * 3, height: viewport.height * 3 }
+  const view = { ...viewport, x: 0, y: 0, ...paper }
+  const sheet: Layout = { ...layout, paper, viewports: [view], elements: [] }
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSvgLayout({ ...document, layouts: [sheet] }, sheet.id)!.svg)}`
 }
 
 /** A number to be typed; taken on Enter or on leaving the field, and only if it can be read and is allowed. */
@@ -77,6 +88,11 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   // Decided as a window is chosen, so that its fields do not jump while it is moved: away from it, above or below.
   const [placed, setPlaced] = useState<{ id: string | null; below: boolean }>({ id: null, below: true })
   if (chosen && placed.id !== chosen.id) setPlaced({ id: chosen.id, below: chosen.y + chosen.height / 2 < size.height / 2 })
+  /** The window whose view is moved, not itself, by dragging it and by the arrows. A locked view stays. */
+  const [panningId, setPanning] = useState<string | null>(null)
+  const panning = !readOnly && chosen && chosen.id === panningId && !chosen.locked ? chosen.id : null
+  /** A view while it is dragged, in millimetres of paper from where it was. */
+  const [shift, setShift] = useState<{ id: string; from: { x: number; y: number }; by: { x: number; y: number }; picture: string } | null>(null)
   /** A window while it is dragged: put in the drawing when let go. */
   const [drag, setDrag] = useState<{ id: string; from: { x: number; y: number }; box: Box; size: boolean; now: Box } | null>(null)
 
@@ -92,17 +108,27 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   const remove = (id: string) => {
     const at = layout.viewports.findIndex((viewport) => viewport.id === id)
     const next = layout.viewports[at + 1] ?? layout.viewports[at - 1]
+    setPanning(null)
     if (next) windows.current.get(next.id)?.focus()
     else addButton.current?.focus()
     setChosen(next?.id ?? null)
     onChange({ ...layout, viewports: layout.viewports.filter((viewport) => viewport.id !== id) })
   }
 
-  /** Escape lets a drag go, or else the window chosen. */
+  /** The view moved by so much on the paper: what is shown goes along, the window stays. */
+  const pan = (viewport: Viewport, dx: number, dy: number) => {
+    const units = viewport.scale / millimetresOf(document)
+    change(viewport.id, { center: { x: viewport.center.x - dx * units, y: viewport.center.y - dy * units } })
+  }
+
+  /** Escape lets a drag go, or else the moving of a view, or else the window chosen. */
   function escape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || (!drag && !chosen)) return
+    if (event.key !== 'Escape' || (!drag && !shift && !chosen)) return
     event.preventDefault()
-    if (drag) setDrag(null)
+    if (drag || shift) {
+      setDrag(null)
+      setShift(null)
+    } else if (panning) setPanning(null)
     else {
       windows.current.get(chosen!.id)?.blur()
       setChosen(null)
@@ -119,6 +145,11 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
     event.stopPropagation()
     setChosen(viewport.id)
     if (readOnly) return
+    if (viewport.id === panningId && !viewport.locked && !resizing) {
+      event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId)
+      setShift({ id: viewport.id, from: onPaper(event), by: { x: 0, y: 0 }, picture: around(document, layout, viewport) })
+      return
+    }
     const { x, y, width, height } = viewport
     const box = { x, y, width, height }
     event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId)
@@ -126,6 +157,10 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   }
 
   function move(event: PointerEvent<SVGElement>) {
+    if (shift) {
+      const at = onPaper(event)
+      setShift({ ...shift, by: { x: at.x - shift.from.x, y: at.y - shift.from.y } })
+    }
     if (!drag) return
     const at = onPaper(event)
     const [dx, dy] = [at.x - drag.from.x, at.y - drag.from.y]
@@ -138,6 +173,11 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   }
 
   function release() {
+    if (shift) {
+      const viewport = layout.viewports.find((entry) => entry.id === shift.id)
+      setShift(null)
+      if (viewport && !viewport.locked && (shift.by.x !== 0 || shift.by.y !== 0)) pan(viewport, shift.by.x, shift.by.y)
+    }
     if (!drag) return
     const { id, box, now } = drag
     setDrag(null)
@@ -161,7 +201,8 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
     if (!by) return
     event.preventDefault()
     setChosen(viewport.id)
-    change(viewport.id, kept({ ...viewport, x: viewport.x + by[0], y: viewport.y + by[1] }, size))
+    if (viewport.id === panningId && !viewport.locked) pan(viewport, by[0], by[1])
+    else change(viewport.id, kept({ ...viewport, x: viewport.x + by[0], y: viewport.y + by[1] }, size))
   }
 
   return (
@@ -202,6 +243,9 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
               onValue={(scale) => change(chosen.id, { scale })}
             />
             {!document.units && <span role="note">{labels['layout-no-units']}</span>}
+            <button type="button" aria-pressed={panning !== null} disabled={chosen.locked} onClick={() => setPanning(panning ? null : chosen.id)}>
+              {labels['layout-pan']}
+            </button>
             <button type="button" disabled={chosen.locked} onClick={() => change(chosen.id, showingAll(document, chosen))}>
               {labels['layout-show-all']}
             </button>
@@ -241,15 +285,30 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
             onPointerDown={() => setChosen(null)}
             onPointerMove={move}
             onPointerUp={release}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={() => {
+              setDrag(null)
+              setShift(null)
+            }}
           >
             {layout.viewports.map((viewport, index) => {
               const box = drag?.id === viewport.id ? drag.now : viewport
               const active = viewport.id === chosenId
               return (
                 <g key={viewport.id}>
+                  {shift?.id === viewport.id && (
+                    <svg x={viewport.x} y={viewport.y} width={viewport.width} height={viewport.height} pointerEvents="none">
+                      <rect className="flowmat-drafting-sheet-paper" width={viewport.width} height={viewport.height} />
+                      <image
+                        href={shift.picture}
+                        x={shift.by.x - viewport.width}
+                        y={shift.by.y - viewport.height}
+                        width={viewport.width * 3}
+                        height={viewport.height * 3}
+                      />
+                    </svg>
+                  )}
                   <rect
-                    className="flowmat-drafting-window"
+                    className={`flowmat-drafting-window${panning === viewport.id ? ' flowmat-drafting-window--view' : ''}`}
                     role="button"
                     tabIndex={0}
                     aria-label={`${labels['layout-viewport']} ${index + 1}`}
@@ -267,7 +326,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
                     onKeyDown={(event) => keyDown(event, viewport)}
                     onFocus={() => setChosen(viewport.id)}
                   />
-                  {active && !readOnly && (
+                  {active && !readOnly && panning !== viewport.id && (
                     <circle
                       className="flowmat-drafting-window-grip"
                       cx={box.x + box.width}
