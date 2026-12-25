@@ -8,6 +8,7 @@ import type { EditorDocument } from './EditorDocument'
 import type { DimensionElement, EditorElement, LineElement } from './EditorElement'
 import { applyLayers, type EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
+import { allElements } from './Layout'
 import { renameElementIds } from './ElementRefs'
 import { cleanupEmptyEditorGroups } from './EditorGroupOperations'
 
@@ -362,8 +363,9 @@ export function findUnused(document: EditorDocument, keepLayer?: string | null, 
       visit(byId.get(element.blockId)?.elements ?? [])
     }
   }
-  visit(document.elements)
-  const drawn = [...document.elements, ...(document.blocks ?? []).filter((block) => used.has(block.id)).flatMap((block) => block.elements)]
+  const shown = allElements(document)
+  visit(shown)
+  const drawn = [...shown, ...(document.blocks ?? []).filter((block) => used.has(block.id)).flatMap((block) => block.elements)]
   const onLayers = new Set(drawn.map((element) => element.layerId))
   const inStyles = new Set(drawn.map((element) => (isAnnotation(element) ? element.styleId : undefined)))
   return {

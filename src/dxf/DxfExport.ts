@@ -40,6 +40,8 @@ export function toDxf(document: EditorDocument, options: DxfExportOptions = {}):
   const skipped: Record<string, number> = {}
   for (const { reason } of notes) skipped[reason] = (skipped[reason] ?? 0) + 1
   if (document.drawingScale !== undefined) skipped['drawing-scale'] = 1
+  // Only the model is written so far.
+  if (document.layouts?.length) skipped.layouts = document.layouts.length
   return { dxf, notes: notes as DxfExportResult['notes'], skipped }
 }
 
