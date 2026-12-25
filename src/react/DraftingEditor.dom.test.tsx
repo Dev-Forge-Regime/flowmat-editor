@@ -2108,6 +2108,32 @@ describe('viewports on a layout', () => {
     expect(view(now).x).toBe(before.x + 1)
   })
 
+  it('stop moving the view when another window is chosen, or none', () => {
+    const now = sheet()
+    click(button('Add viewport')!)
+    for (const choice of ['another', 'none']) {
+      choose(0)
+      click(button('Move the view')!)
+      if (choice === 'another') choose(1)
+      else press(windows()[0], 'Escape'), press(windows()[0], 'Escape')
+      const before = view(now)
+      choose(0)
+      expect(button('Move the view')!.getAttribute('aria-pressed')).toBe('false')
+      press(windows()[0], 'ArrowRight')
+      expect([view(now).x, view(now).center]).toEqual([before.x + 1, before.center])
+    }
+    // By pressing outside the windows, too.
+    choose(0)
+    click(button('Move the view')!)
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointerdown', 1, 1)
+    const before = view(now)
+    pointer(windows()[0], 'pointerdown', 600, 400)
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointermove', 610, 400)
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointerup', 610, 400)
+    expect(view(now).center).toEqual(before.center)
+    expect(view(now).x).toBeGreaterThan(before.x)
+  })
+
   it('do not move a locked view', () => {
     const now = sheet()
     choose()

@@ -90,6 +90,8 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
   if (chosen && placed.id !== chosen.id) setPlaced({ id: chosen.id, below: chosen.y + chosen.height / 2 < size.height / 2 })
   /** The window whose view is moved, not itself, by dragging it and by the arrows. A locked view stays. */
   const [panningId, setPanning] = useState<string | null>(null)
+  // It ends with the choice: another window, or none, is moved as usual.
+  if (panningId !== null && chosen?.id !== panningId) setPanning(null)
   const panning = !readOnly && chosen && chosen.id === panningId && !chosen.locked ? chosen.id : null
   /** A view while it is dragged, in millimetres of paper from where it was. */
   const [shift, setShift] = useState<{ id: string; from: { x: number; y: number }; by: { x: number; y: number }; picture: string } | null>(null)
@@ -145,7 +147,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
     event.stopPropagation()
     setChosen(viewport.id)
     if (readOnly) return
-    if (viewport.id === panningId && !viewport.locked && !resizing) {
+    if (viewport.id === panning && !resizing) {
       event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId)
       setShift({ id: viewport.id, from: onPaper(event), by: { x: 0, y: 0 }, picture: around(document, layout, viewport) })
       return
@@ -201,7 +203,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange }: {
     if (!by) return
     event.preventDefault()
     setChosen(viewport.id)
-    if (viewport.id === panningId && !viewport.locked) pan(viewport, by[0], by[1])
+    if (viewport.id === panning) pan(viewport, by[0], by[1])
     else change(viewport.id, kept({ ...viewport, x: viewport.x + by[0], y: viewport.y + by[1] }, size))
   }
 
