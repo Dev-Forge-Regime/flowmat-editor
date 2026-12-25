@@ -1978,3 +1978,124 @@ describe('layout tabs', () => {
     expect(button('Delete layout')).toBeUndefined()
   })
 })
+
+describe('viewports on a layout', () => {
+  function sheet() {
+    let latest: EditorDocument = { ...drawing, units: 'mm', layers: [createLayer({ id: 'w', name: 'Pipes' })] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ layouts: true, document: next, onChange })
+    }
+    const shown = show({ layouts: true, document: latest })
+    shown.again({ layouts: true, document: latest, onChange })
+    click(button('New layout')!)
+    return () => latest
+  }
+  const windows = () => all<SVGRectElement>('.flowmat-drafting-window')
+  const view = (now: () => EditorDocument, index = 0) => now().layouts![0].viewports[index]
+  const field = (name: string) => all<HTMLLabelElement>('label').find((entry) => entry.textContent!.trim().startsWith(name))!.querySelector('input')!
+  const write = (name: string, value: string) => {
+    const input = field(name)
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  }
+  const press = (target: Element, key: string, extra: KeyboardEventInit = {}) =>
+    act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra })))
+  const pointer = (target: Element, type: string, x: number, y: number) =>
+    act(() => void target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true })))
+  const choose = (index = 0) => act(() => (windows()[index] as unknown as HTMLElement).focus())
+
+  it('are added, moved and sized by keys and fields, each step undone alone', () => {
+    const now = sheet()
+    click(button('Add viewport')!)
+    expect(windows()).toHaveLength(2)
+    expect([view(now, 1).width, view(now, 1).height]).toEqual([210, 148.5])
+    choose(1)
+    press(windows()[1], 'ArrowRight', { shiftKey: true })
+    expect(view(now, 1).x).toBe(115)
+    write('Width (mm)', '100')
+    expect(view(now, 1).width).toBe(100)
+    key('z', { ctrlKey: true })
+    expect([view(now, 1).x, view(now, 1).width]).toEqual([115, 210])
+    press(windows()[1], 'Delete')
+    expect(windows()).toHaveLength(1)
+  })
+
+  it('are moved by dragging and sized by the corner, kept on the paper, as one step', () => {
+    const now = sheet()
+    click(button('Add viewport')!)
+    // A3 lies 420 by 297 in the middle of the 1200 by 800 the test's surface measures.
+    const scale = Math.min(1200 / 420, 800 / 297)
+    const at = (x: number, y: number) => [(1200 - 420 * scale) / 2 + x * scale, (800 - 297 * scale) / 2 + y * scale] as const
+    const surface = () => host.querySelector('.flowmat-drafting-windows')!
+    const before = view(now, 1)
+    pointer(windows()[1], 'pointerdown', ...at(200, 100))
+    pointer(surface(), 'pointermove', ...at(220, 110))
+    pointer(surface(), 'pointerup', ...at(220, 110))
+    expect([view(now, 1).x, view(now, 1).y]).toEqual([before.x + 20, before.y + 10])
+    pointer(host.querySelector('.flowmat-drafting-window-grip')!, 'pointerdown', ...at(300, 200))
+    pointer(surface(), 'pointermove', ...at(900, 200))
+    pointer(surface(), 'pointerup', ...at(900, 200))
+    // Pulled past the paper it stops at its edge, the left side where it was.
+    expect([view(now, 1).x, view(now, 1).width]).toEqual([before.x + 20, Number((420 - (before.x + 20)).toFixed(2))])
+    key('z', { ctrlKey: true })
+    expect(view(now, 1).width).toBe(before.width)
+  })
+
+  it('keep the focus on the fields as values change, and on a window or the button after one is deleted', () => {
+    const now = sheet()
+    choose()
+    const height = field('Height (mm)')
+    act(() => field('Width (mm)').focus())
+    write('Width (mm)', '100')
+    // The same field still, so that Tab goes on to it.
+    expect(field('Height (mm)')).toBe(height)
+    expect(document.activeElement).toBe(field('Width (mm)'))
+    click(button('Add viewport')!)
+    choose(0)
+    press(windows()[0], 'Delete')
+    expect(document.activeElement).toBe(windows()[0])
+    press(windows()[0], 'Delete')
+    expect(document.activeElement).toBe(button('Add viewport'))
+    expect(now().layouts![0].viewports).toEqual([])
+  })
+
+  it('lets go of the window, or of a drag, on Escape', () => {
+    const now = sheet()
+    choose()
+    press(windows()[0], 'Escape')
+    expect(host.querySelector('.flowmat-drafting-viewport-fields')).toBeNull()
+    const before = view(now)
+    pointer(windows()[0], 'pointerdown', 600, 400)
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointermove', 700, 400)
+    press(windows()[0], 'Escape')
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointerup', 700, 400)
+    expect(view(now)).toEqual(before)
+  })
+
+  it('says the scale is not true in a drawing without a unit', () => {
+    show({ layouts: true, document: { ...drawing, layouts: [{ id: 'l', name: 'A', paper: 'A4', landscape: true, elements: [], viewports: [{ id: 'v', x: 10, y: 10, width: 50, height: 50, center: { x: 0, y: 0 }, scale: 50 }] }] } })
+    click(all<HTMLButtonElement>('.flowmat-drafting-sheets [role="tab"]')[1])
+    act(() => (host.querySelector('.flowmat-drafting-window') as unknown as HTMLElement).focus())
+    expect(host.querySelector('[role="note"]')!.textContent).toContain('no unit')
+  })
+
+  it('take a scale, hide layers of their own and keep their view when locked', () => {
+    const now = sheet()
+    choose()
+    write('Scale 1:', '1:25')
+    expect(view(now).scale).toBe(25)
+    write('Scale 1:', 'abc')
+    expect(view(now).scale).toBe(25)
+    click(field('Pipes'))
+    expect(view(now).hiddenLayerIds).toEqual(['w'])
+    click(field('Lock the view'))
+    expect([view(now).locked, field('Scale 1:').disabled, button('Show all')!.disabled]).toEqual([true, true, true])
+    click(field('Lock the view'))
+    click(button('Show all')!)
+    expect(view(now).scale).not.toBe(25)
+  })
+})

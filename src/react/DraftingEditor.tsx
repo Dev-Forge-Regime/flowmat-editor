@@ -316,6 +316,18 @@ const DEFAULT_LABELS = {
   'layout-preview': 'Sheet',
   'layout-custom': 'Custom',
   'layout-taken': 'There is a layout of this name already',
+  'layout-viewport': 'Viewport',
+  'layout-add-viewport': 'Add viewport',
+  'layout-remove-viewport': 'Delete viewport',
+  'layout-x': 'Left (mm)',
+  'layout-y': 'Top (mm)',
+  'layout-width': 'Width (mm)',
+  'layout-height': 'Height (mm)',
+  'layout-scale': 'Scale 1:',
+  'layout-lock': 'Lock the view',
+  'layout-hidden': 'Hidden in this viewport:',
+  'layout-show-all': 'Show all',
+  'layout-no-units': 'The drawing has no unit, so this is not a true scale. Set the unit first.',
   'group-clipboard': 'Clipboard',
   'group-inspect': 'Check and clean',
   toolbar: 'Commands',
@@ -545,10 +557,19 @@ const STYLE = `
 .flowmat-drafting-sheets [aria-selected="true"] { text-shadow: 0 0 0.5px currentColor; border-top: 2px solid var(--flowmat-selection, #0f766e); }
 /* On a layout everything of the model is out of sight. */
 .flowmat-drafting.flowmat-drafting--paper > :not(style, .flowmat-drafting-paper, .flowmat-drafting-sheets) { display: none; }
-.flowmat-drafting-paper { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
+.flowmat-drafting-paper, .flowmat-drafting-sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
 .flowmat-drafting-paper-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
-.flowmat-drafting-paper-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: rgba(127, 127, 127, 0.15); padding: 8px; }
-.flowmat-drafting-paper-view img { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #ffffff; box-shadow: 0 0 4px rgba(0, 0, 0, 0.4); object-fit: contain; }
+.flowmat-drafting-paper-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: rgba(127, 127, 127, 0.15); padding: 8px; position: relative; }
+.flowmat-drafting-paper-stack { position: relative; width: 100%; height: 100%; }
+.flowmat-drafting-paper-stack > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.flowmat-drafting-sheet-paper { fill: #ffffff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.4)); }
+.flowmat-drafting-windows { touch-action: none; }
+.flowmat-drafting-window { fill: transparent; stroke: #64748b; stroke-dasharray: 4 3; cursor: move; }
+.flowmat-drafting-window[aria-pressed="true"], .flowmat-drafting-window:focus-visible { stroke: var(--flowmat-selection, #0f766e); stroke-dasharray: none; stroke-width: 2; }
+.flowmat-drafting-window-grip { fill: var(--flowmat-window, #2563eb); cursor: nwse-resize; }
+.flowmat-drafting-viewport-fields { position: absolute; inset-inline: 0; inset-block-start: 0; z-index: 1; max-height: 50%; overflow: auto; padding: 4px; background: var(--flowmat-background, #ffffff); }
+.flowmat-drafting-viewport-fields--below { inset-block: auto 0; }
+.flowmat-drafting-viewport-fields, .flowmat-drafting-viewport-layers { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .flowmat-drafting-tabpanels { display: grid; flex-basis: 100%; min-width: 0; }
 .flowmat-drafting-tabpanels > * { grid-area: 1 / 1; align-content: start; }
 .flowmat-drafting-tabpanels > [hidden] { display: flex; visibility: hidden; }
