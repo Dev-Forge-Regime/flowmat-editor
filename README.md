@@ -240,7 +240,10 @@ scale is written with `DIMSCALE` 1). A dot and no arrowhead are the `_DOT` and `
 
 The document model holds layouts (paper space) in `layouts`: a paper size, viewports that each show the model round a
 point at a scale with layers of their own hidden, and elements placed in paper millimetres. `addLayout`,
-`removeLayout`, `paperSizeOf` and `toSvgLayout` are the parts; the editor has no window for them yet. DXF (not R12) writes
+`removeLayout`, `paperSizeOf` and `toSvgLayout` are the parts; `<DraftingEditor layouts>`
+shows tabs under the drawing for the model and each layout: a new layout is an A3 sheet with one viewport on the whole
+model, and can be renamed, given another paper or removed; its viewports cannot be edited yet. Without the prop the
+editor is as before, and layouts in a document are kept. DXF (not R12) writes
 each layout as a paper space with its viewports on an unprinted `VIEWPORTS` layer; and `fromDxf(file, { layouts: true })`
 reads them back, a viewport's scale being what it shows against its height on paper. Turned, clipped, 3D and switched-off
 viewports are left out and named in `skipped`; a sheet with nothing on it is no layout. The paper space is stood inside
