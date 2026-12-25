@@ -327,6 +327,7 @@ const DEFAULT_LABELS = {
   'layout-lock': 'Lock the view',
   'layout-hidden': 'Hidden in this viewport:',
   'layout-show-all': 'Show all',
+  'layout-no-units': 'The drawing has no unit, so this is not a true scale. Set the unit first.',
   'group-clipboard': 'Clipboard',
   'group-inspect': 'Check and clean',
   toolbar: 'Commands',
@@ -556,7 +557,7 @@ const STYLE = `
 .flowmat-drafting-sheets [aria-selected="true"] { text-shadow: 0 0 0.5px currentColor; border-top: 2px solid var(--flowmat-selection, #0f766e); }
 /* On a layout everything of the model is out of sight. */
 .flowmat-drafting.flowmat-drafting--paper > :not(style, .flowmat-drafting-paper, .flowmat-drafting-sheets) { display: none; }
-.flowmat-drafting-paper { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
+.flowmat-drafting-paper, .flowmat-drafting-sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 4px; }
 .flowmat-drafting-paper-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .flowmat-drafting-paper-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: rgba(127, 127, 127, 0.15); padding: 8px; position: relative; }
 .flowmat-drafting-paper-stack { position: relative; width: 100%; height: 100%; }

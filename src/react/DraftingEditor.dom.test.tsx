@@ -2039,9 +2039,48 @@ describe('viewports on a layout', () => {
     pointer(host.querySelector('.flowmat-drafting-window-grip')!, 'pointerdown', ...at(300, 200))
     pointer(surface(), 'pointermove', ...at(900, 200))
     pointer(surface(), 'pointerup', ...at(900, 200))
-    expect([view(now, 1).width, view(now, 1).x]).toEqual([Number((before.width + 600).toFixed(2)), 0])
+    // Pulled past the paper it stops at its edge, the left side where it was.
+    expect([view(now, 1).x, view(now, 1).width]).toEqual([before.x + 20, Number((420 - (before.x + 20)).toFixed(2))])
     key('z', { ctrlKey: true })
     expect(view(now, 1).width).toBe(before.width)
+  })
+
+  it('keep the focus on the fields as values change, and on a window or the button after one is deleted', () => {
+    const now = sheet()
+    choose()
+    const height = field('Height (mm)')
+    act(() => field('Width (mm)').focus())
+    write('Width (mm)', '100')
+    // The same field still, so that Tab goes on to it.
+    expect(field('Height (mm)')).toBe(height)
+    expect(document.activeElement).toBe(field('Width (mm)'))
+    click(button('Add viewport')!)
+    choose(0)
+    press(windows()[0], 'Delete')
+    expect(document.activeElement).toBe(windows()[0])
+    press(windows()[0], 'Delete')
+    expect(document.activeElement).toBe(button('Add viewport'))
+    expect(now().layouts![0].viewports).toEqual([])
+  })
+
+  it('lets go of the window, or of a drag, on Escape', () => {
+    const now = sheet()
+    choose()
+    press(windows()[0], 'Escape')
+    expect(host.querySelector('.flowmat-drafting-viewport-fields')).toBeNull()
+    const before = view(now)
+    pointer(windows()[0], 'pointerdown', 600, 400)
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointermove', 700, 400)
+    press(windows()[0], 'Escape')
+    pointer(host.querySelector('.flowmat-drafting-windows')!, 'pointerup', 700, 400)
+    expect(view(now)).toEqual(before)
+  })
+
+  it('says the scale is not true in a drawing without a unit', () => {
+    show({ layouts: true, document: { ...drawing, layouts: [{ id: 'l', name: 'A', paper: 'A4', landscape: true, elements: [], viewports: [{ id: 'v', x: 10, y: 10, width: 50, height: 50, center: { x: 0, y: 0 }, scale: 50 }] }] } })
+    click(all<HTMLButtonElement>('.flowmat-drafting-sheets [role="tab"]')[1])
+    act(() => (host.querySelector('.flowmat-drafting-window') as unknown as HTMLElement).focus())
+    expect(host.querySelector('[role="note"]')!.textContent).toContain('no unit')
   })
 
   it('take a scale, hide layers of their own and keep their view when locked', () => {

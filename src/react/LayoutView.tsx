@@ -57,6 +57,13 @@ function NameField({ name, others, label, takenText, onName }: {
   const [typed, setTyped] = useState(name)
   const next = typed.trim()
   const [refused, setRefused] = useState(false)
+  // Changed from elsewhere, the field says the new name and stays the same field.
+  const [seen, setSeen] = useState(name)
+  if (seen !== name) {
+    setSeen(name)
+    setTyped(name)
+    setRefused(false)
+  }
   const submit = () => {
     if (next && others.some((other) => sameName(other, next))) return setRefused(true)
     if (next && next !== name) onName(next)
@@ -105,8 +112,7 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
           <button type="button" disabled={!canUndo} onClick={onUndo}>{labels.undo}</button>
           <button type="button" disabled={!canRedo} onClick={onRedo}>{labels.redo}</button>
           <NameField
-            // Made anew when the name changes from elsewhere.
-            key={`${layout.id} ${layout.name}`}
+            key={layout.id}
             name={layout.name}
             others={document.layouts!.filter((entry) => entry.id !== layout.id).map((entry) => entry.name)}
             label={labels['layout-name']}
