@@ -254,7 +254,7 @@ file, printing and PURGE are not offered there, and a layer, block or style the 
 A frame and title block can be put on the paper and its words changed; its scale
 follows the viewports unless other words were typed there. Other texts on the paper are changed by drawing on it. A
 title block is known by its elements' ids, which DXF does not keep: after a sheet has been through DXF, "Add title
-block" puts a second one over it, so clear the paper first. a sheet can be printed (and saved as PDF from
+block" puts a second one over it, so clear the paper first. A sheet can be printed (and saved as PDF from
 the print dialog) or saved as SVG; and a DXF file opened in the editor brings its layouts. Without the prop the
 editor is as before, and layouts in a document are kept. DXF (not R12) writes
 each layout as a paper space with its viewports on an unprinted `VIEWPORTS` layer; and `fromDxf(file, { layouts: true })`
