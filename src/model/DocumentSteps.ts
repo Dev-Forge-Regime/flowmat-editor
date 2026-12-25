@@ -99,14 +99,15 @@ export function applyStep(current: EditorDocument, from: EditorDocument, to: Edi
   // Then what the step takes away goes, unless something still there uses it, on a layout too.
   const drawn = [...elements, ...layouts.flatMap((layout) => layout.elements)]
   const inBlocks = blocksBack.flatMap((block) => block.elements)
-  const usedLayers = new Set(drawn.map((element) => element.layerId))
   const usedBlocks = new Set([...drawn, ...inBlocks].flatMap((element) => (element.type === 'insert' ? [element.blockId] : [])))
   const usedStyles = new Set(
     [...drawn, ...inBlocks].map((element) => (element.type === 'dimension' || element.type === 'leader' ? element.styleId : undefined)),
   )
   const styles = applyItems(stylesBack, from.dimensionStyles ?? [], to.dimensionStyles ?? [], (style) => usedStyles.has(style.id))
-  const layers = applyItems(layersBack, from.layers ?? [], to.layers ?? [], (layer) => usedLayers.has(layer.id))
   const blocks = applyItems(blocksBack, from.blocks ?? [], to.blocks ?? [], (block) => usedBlocks.has(block.id))
+  // What the blocks that stay draw on counts too.
+  const usedLayers = new Set([...drawn, ...blocks.flatMap((block) => block.elements)].map((element) => element.layerId))
+  const layers = applyItems(layersBack, from.layers ?? [], to.layers ?? [], (layer) => usedLayers.has(layer.id))
 
   let next = current
   if (elements !== current.elements) next = { ...next, elements }

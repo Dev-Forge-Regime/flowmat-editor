@@ -94,5 +94,10 @@ describe('layouts', () => {
     expect(page.querySelectorAll('g[clip-path] line')).toHaveLength(1)
     expect(sheet.svg.indexOf('clip-path')).toBeLessThan(sheet.svg.lastIndexOf('<line'))
     expect(toSvgLayout(drawing, 'nope')).toBeNull()
+    // Two sheets in one page do not cut each other's windows.
+    const two = addLayout(drawing, { ...layout, id: 'l2', name: 'B', elements: [] })
+    const made = ['l1', 'l2'].flatMap((name) => [...toSvgLayout(two, name)!.svg.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]))
+    expect(new Set(made).size).toBe(made.length)
+    expect(toSvgLayout(two, 'l1', { idPrefix: 'page2' })!.svg).toContain('url(#page2viewport-0-clip)')
   })
 })
