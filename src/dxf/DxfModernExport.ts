@@ -12,6 +12,7 @@ import type { Vec2 } from '../geometry/Vec2'
 import { CAP_TOP, isTextBlock, layoutText } from '../elements/TextLayout'
 import { getBlockById, getInsertionPoint, placeAttributes, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import type { EditorDocument } from '../model/EditorDocument'
+import { fromPaper } from '../model/PaperSize'
 import { PIXELS_PER_MILLIMETRE, type ByLayer, type DimensionElement, type EditorElement, type Hatch, type InsertElement, type LeaderElement, type PolylineElement, type SplineDefinition, type TableElement, type TextElement } from '../model/EditorElement'
 import type { EditorLayer } from '../model/EditorLayer'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, UNIT_CODES, Writer } from './DxfWriter'
@@ -154,8 +155,45 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   const layerTaken = new Set(['0', 'DEFPOINTS'])
   const layerNames = new Map((document.layers ?? []).map((layer) => [layer.id, uniqueName(layer.name, layerTaken, 'LAYER')]))
   const layers = new Map((document.layers ?? []).map((layer) => [layer.id, layer]))
-  const blockTaken = new Set<string>()
+  const blockTaken = new Set<string>(['_DOT', '_NONE'])
   const blockNames = new Map((document.blocks ?? []).map((block) => [block.id, uniqueName(block.name, blockTaken, 'BLOCK')]))
+
+  const styleTaken = new Set(['STANDARD'])
+  const styleNames = new Map((document.dimensionStyles ?? []).map((style) => [style.id, uniqueName(style.name, styleTaken, 'STYLE')]))
+  const styleNameOf = (element: DimensionElement | LeaderElement) => (element.styleId && styleNames.get(element.styleId)) || 'Standard'
+
+  /** The variables of an element's lettering beside its height, among what it sets over its style. */
+  function writeStyleLengths(out: Writer, element: DimensionElement | LeaderElement) {
+    const { style } = element
+    const size = style.fontSize
+    const arrow = style.arrowSize ?? size * 0.7
+    out.pair(1070, 41).pair(1040, arrow)
+    const tick = style.arrow === 'tick' ? arrow : 0
+    if (tick > 0 || element.styleId !== undefined) out.pair(1070, 142).pair(1040, tick)
+    // With the scale set to 1 here, the style's own lengths would be read at 1:1: in a style, all are said.
+    for (const [code, value, usual] of [
+      [42, style.extensionOffset, size * 0.15], [43, style.baselineSpacing, 1.5 * CAP_HEIGHT * size],
+      [44, style.extensionBeyond, size * 0.25], [147, style.textGap, size * 0.3],
+    ] as const) {
+      if (value !== undefined || element.styleId !== undefined) out.pair(1070, code).pair(1040, value ?? usual)
+    }
+    // Said where the element has a dot or nothing, or a usual arrow where its style has one of those.
+    const own = headHandle(style.arrow)
+    const inStyle = headHandle(document.dimensionStyles?.find((entry) => entry.id === element.styleId)?.arrow)
+    if (own !== '0' || inStyle !== '0') out.pair(1070, element.type === 'leader' ? 341 : 342).pair(1005, own)
+  }
+
+  // A dot and no arrowhead are blocks that DXF knows by name; a style or an element points at one by its handle.
+  const annotations = [...document.elements, ...(document.blocks ?? []).flatMap((block) => block.elements)]
+  const heads = new Set(
+    [
+      ...(document.dimensionStyles ?? []).map((style) => style.arrow),
+      ...annotations.map((element) => (element.type === 'dimension' || element.type === 'leader' ? element.style.arrow : undefined)),
+    ].filter((arrow): arrow is 'dot' | 'none' => arrow === 'dot' || arrow === 'none'),
+  )
+  const arrowRecords = new Map([...heads].map((arrow) => [arrow, handle()]))
+  /** The handle of the arrowhead's block; 0 is the usual arrow. */
+  const headHandle = (arrow: string | undefined) => (arrow === 'dot' || arrow === 'none' ? arrowRecords.get(arrow)! : '0')
 
   /** The blocks written for tables. */
   const tableBlocks: { name: string; record: string; body: Writer }[] = []
@@ -369,7 +407,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
           : place(getDimensionLine(element)[1])
     out.pair(2, name).point(definition).point(at, 11).pair(70, 32 | types[element.kind]).pair(71, 8)
     if (element.text !== undefined) out.pair(1, mtext(element.text))
-    out.pair(3, 'Standard')
+    out.pair(3, text(styleNameOf(element)))
     if (element.kind === 'radius') {
       out.pair(100, 'AcDbRadialDimension').point(to, 15).pair(40, 0)
     } else if (element.kind === 'angular') {
@@ -383,7 +421,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     // What this dimension has of its own, over its style: the scale and text height, and its decimal places.
     out.pair(1001, 'ACAD').pair(1000, 'DSTYLE').pair(1002, '{')
     out.pair(1070, 40).pair(1040, 1).pair(1070, 140).pair(1040, style.fontSize * CAP_HEIGHT)
-    out.pair(1070, 41).pair(1040, style.fontSize * 0.7)
+    writeStyleLengths(out, element)
     if (element.precision !== undefined) out.pair(1070, 271).pair(1070, element.precision)
     out.pair(1002, '}')
   }
@@ -406,13 +444,13 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     const noteId = noted ? handle() : null
 
     const out = head(target, 'LEADER', look, 'AcDbLeader')
-    out.pair(3, 'Standard').pair(71, geometry.arrow ? 1 : 0).pair(72, 0).pair(73, noted ? 0 : 3).pair(74, 1).pair(75, 0)
+    out.pair(3, text(styleNameOf(element))).pair(71, geometry.arrow ? 1 : 0).pair(72, 0).pair(73, noted ? 0 : 3).pair(74, 1).pair(75, 0)
     out.pair(40, height).pair(41, 0).pair(76, geometry.path.length)
     for (const point of geometry.path) out.point(place(point))
     if (noteId) out.pair(340, noteId)
     out.pair(1001, 'ACAD').pair(1000, 'DSTYLE').pair(1002, '{')
     out.pair(1070, 40).pair(1040, 1).pair(1070, 140).pair(1040, height)
-    out.pair(1070, 41).pair(1040, style.fontSize * 0.7)
+    writeStyleLengths(out, element)
     out.pair(1002, '}')
     if (!noteId) return
 
@@ -581,6 +619,9 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   const blocks = [
     { name: '*Model_Space', record: modelRecord, base: { x: 0, y: 0 }, body: new Writer(), flags: 0 },
     { name: '*Paper_Space', record: paperRecord, base: { x: 0, y: 0 }, body: new Writer(), flags: 0 },
+    ...[...arrowRecords].map(([arrow, record]) => ({
+      name: arrow === 'dot' ? '_DOT' : '_NONE', record, base: { x: 0, y: 0 }, body: arrow === 'dot' ? dotBlock(record, handle) : new Writer(), flags: 0,
+    })),
     ...definitions,
     ...pictures.map((picture) => ({ ...picture, base: { x: 0, y: 0 }, flags: 1 })),
     ...tableBlocks.map((table) => ({ ...table, base: { x: 0, y: 0 }, flags: 0 })),
@@ -594,7 +635,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       : boxFromPoints([{ x: 0, y: 0 }, { x: 420, y: 297 }])
 
   const tables = new Writer()
-  writeTables(tables, document, layerNames, blocks, bounds, handle)
+  writeTables(tables, document, layerNames, styleNames, arrowRecords, blocks, bounds, handle)
 
   const blockSection = new Writer()
   for (const block of blocks) {
@@ -628,10 +669,27 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   return { dxf: out.toString(), notes }
 }
 
+/**
+ * The `_DOT` arrowhead as other programs define it, one unit across with its tip at the origin and its line running back
+ * from the dot to where the dimension line stops.
+ */
+function dotBlock(owner: string, handle: () => string): Writer {
+  const out = new Writer()
+  const start = (type: string, subclass: string) =>
+    out.pair(0, type).pair(5, handle()).pair(330, owner).pair(100, 'AcDbEntity').pair(8, '0').pair(6, 'ByBlock').pair(62, 0).pair(100, subclass)
+  start('LINE', 'AcDbLine').pair(10, -0.5).pair(20, 0).pair(30, 0).pair(11, -1).pair(21, 0).pair(31, 0)
+  // A circle drawn so wide that it is filled.
+  start('LWPOLYLINE', 'AcDbPolyline').pair(90, 2).pair(70, 1).pair(43, 0.5)
+    .pair(10, -0.25).pair(20, 0).pair(42, 1).pair(10, 0.25).pair(20, 0).pair(42, 1)
+  return out
+}
+
 function writeTables(
   out: Writer,
   document: EditorDocument,
   layerNames: ReadonlyMap<string, string>,
+  styleNames: ReadonlyMap<string, string>,
+  arrowRecords: ReadonlyMap<string, string>,
   blocks: readonly { name: string; record: string }[],
   bounds: Box2,
   handle: () => string,
@@ -700,12 +758,43 @@ function writeTables(
   table('APPID', 2, (owner) => {
     for (const name of ['ACAD', APP_ID]) record('APPID', owner, 'AcDbRegAppTableRecord', name).pair(70, 0)
   })
+  const styles = document.dimensionStyles ?? []
   table(
     'DIMSTYLE',
-    1,
+    styles.length + 1,
     (owner) => {
       record('DIMSTYLE', owner, 'AcDbDimStyleTableRecord', 'Standard')
         .pair(70, 0).pair(40, 1).pair(41, 2.5).pair(42, 0.625).pair(44, 1.25).pair(140, 2.5).pair(144, 1).pair(147, 0.625).pair(78, 8)
+      // The lengths of a style are paper millimetres: here in the drawing's units, and DIMSCALE holds the scale.
+      const unit = fromPaper({ units: document.units, drawingScale: 1 }, 1)!
+      for (const style of styles) {
+        const height = style.textHeight * unit
+        const size = height / CAP_HEIGHT
+        const arrow = style.arrowSize === undefined ? size * 0.7 : style.arrowSize * unit
+        const length = (value: number | undefined, usual: number) => (value === undefined ? usual : value * unit)
+        record('DIMSTYLE', owner, 'AcDbDimStyleTableRecord', text(styleNames.get(style.id)!))
+          .pair(70, 0).pair(40, document.drawingScale ?? 1).pair(41, arrow)
+          .pair(42, length(style.extensionOffset, size * 0.15)).pair(43, length(style.baselineSpacing, 1.5 * height))
+          .pair(44, length(style.extensionBeyond, size * 0.25)).pair(140, height).pair(142, style.arrow === 'tick' ? arrow : 0)
+          .pair(144, 1).pair(147, length(style.textGap, size * 0.3)).pair(78, 8)
+        if (style.precision !== undefined) out.pair(271, style.precision)
+        if (style.color !== undefined) out.pair(176, colorIndex(style.color))
+        if (style.textColor !== undefined) out.pair(178, colorIndex(style.textColor))
+        // Its arrowheads, for dimensions and for leaders.
+        if (style.arrow === 'dot' || style.arrow === 'none') {
+          const block = arrowRecords.get(style.arrow)!
+          out.pair(173, 0).pair(341, block).pair(342, block)
+        }
+        // The indices above are only near these.
+        const own = [
+          ...(style.color === undefined ? [] : [`color:${text(style.color)}`]),
+          ...(style.textColor === undefined ? [] : [`textColor:${text(style.textColor)}`]),
+        ]
+        if (own.length > 0) {
+          out.pair(1001, APP_ID)
+          for (const value of own) out.pair(1000, value)
+        }
+      }
     },
     'AcDbDimStyleTable',
   )

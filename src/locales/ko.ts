@@ -54,7 +54,7 @@ const labels: DraftingLabels = {
   'cut-off': '이 축척으로는 도면이 용지에 다 들어가지 않습니다.', 'not-read': '읽지 못한 항목', approximated: '근사한 항목',
   'dxf-note-broken': '깨짐', 'dxf-note-empty': '내용 없음', 'dxf-note-partial': '일부', 'dxf-note-mesh': '3D 또는 메시',
   'dxf-note-uneven-scale': '가로세로 배율 다름', 'dxf-note-no-block': '읽을 블록 없음', 'dxf-note-boundaries': '경계 일부 빠짐',
-  'dxf-note-curves': '곡선을 직선 조각으로', 'dxf-note-holes': '구멍을 채움', 'dxf-note-text': '파일의 글과 다름',
+  'dxf-note-curves': '곡선을 직선 조각으로', 'dxf-note-holes': '구멍을 채움', 'dxf-note-text': '파일의 글과 다름', 'dxf-note-arrowhead': '화살표 모양을 보통 화살표로',
   'open-failed': '파일을 열지 못했습니다',
   'open-changed': '묻는 동안 도면이 바뀌어 파일을 열지 않았습니다',
   'dxf-file-too-large': '파일이 너무 큽니다.',
