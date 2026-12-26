@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { PROPERTY_KEYS, propertiesOf, setProperty, SIZES, type PropertyKey } from '../edit/Properties'
 import { parseLength } from '../input/PointInput'
 import type { EditorDocument } from '../model/EditorDocument'
@@ -51,6 +51,7 @@ function Field({ label, value, several, disabled, onValue }: {
   // Changed from elsewhere, the field says the new value; it stays the same field, so the focus stays on it.
   const [seen, setSeen] = useState(said)
   const [refused, setRefused] = useState<string | null>(null)
+  const reason = useId()
   if (seen !== said) {
     setSeen(said)
     setTyped(said)
@@ -64,24 +65,28 @@ function Field({ label, value, several, disabled, onValue }: {
     if (why === null) setTyped(said)
   }
   return (
-    <label>
-      {label}{' '}
-      <input
-        size={9}
-        value={typed}
-        placeholder={value === null ? several : undefined}
-        disabled={disabled}
-        data-settled={typed === said || undefined}
-        aria-invalid={refused !== null || undefined}
-        onChange={(event) => {
-          setTyped(event.target.value)
-          setRefused(null)
-        }}
-        onBlur={submit}
-        onKeyDown={(event) => event.key === 'Enter' && submit()}
-      />
-      {refused !== null && <span role="alert"> {refused}</span>}
-    </label>
+    <span>
+      <label>
+        {label}{' '}
+        <input
+          size={9}
+          value={typed}
+          placeholder={value === null ? several : undefined}
+          disabled={disabled}
+          data-settled={typed === said || undefined}
+          aria-invalid={refused !== null || undefined}
+          aria-describedby={refused !== null ? reason : undefined}
+          onChange={(event) => {
+            setTyped(event.target.value)
+            setRefused(null)
+          }}
+          onBlur={submit}
+          onKeyDown={(event) => event.key === 'Enter' && submit()}
+        />
+      </label>
+      {/* Beside the label, not in it, so that the field keeps its name. */}
+      {refused !== null && <span role="alert" id={reason}> {refused}</span>}
+    </span>
   )
 }
 

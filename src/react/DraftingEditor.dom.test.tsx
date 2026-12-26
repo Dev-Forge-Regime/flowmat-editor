@@ -2499,7 +2499,7 @@ describe('the properties window', () => {
     click(button('Properties')!)
     return { now: () => latest, changes }
   }
-  const field = (name: string) => all<HTMLLabelElement>('.flowmat-drafting-properties label').find((entry) => entry.firstChild!.textContent!.trim() === name)!.querySelector('input')!
+  const field = (name: string) => all<HTMLLabelElement>('.flowmat-drafting-properties label').find((entry) => entry.textContent!.trim() === name)!.querySelector('input')!
   const write = (name: string, value: string) => {
     const input = field(name)
     act(() => input.focus())
@@ -2565,14 +2565,15 @@ describe('the properties window', () => {
     point(150, 100)
     for (const [typed, why] of [['abc', 'Not a number.'], ['0', 'Must be above 0.'], ['-5', 'Must be above 0.'], ['1,00', 'Not a number.']]) {
       write('Length', typed)
-      const label = field('Length').closest('label')!
-      expect([field('Length').value, label.querySelector('[role="alert"]')!.textContent!.trim()]).toEqual([typed, why])
+      // The reason is tied to the field and is no part of its name.
+      const told = document.getElementById(field('Length').getAttribute('aria-describedby')!)!
+      expect([field('Length').value, told.textContent!.trim()]).toEqual([typed, why])
     }
     expect(changes).not.toHaveBeenCalled()
     write('Length', '1,000')
     expect(lengths(now)).toEqual([1000, 300])
     expect(field('Length').value).toBe('1000')
-    expect(field('Length').closest('label')!.querySelector('[role="alert"]')).toBeNull()
+    expect(field('Length').getAttribute('aria-describedby')).toBeNull()
   })
 
   it('puts the chosen on a layer and in a colour', () => {
@@ -2626,5 +2627,126 @@ describe('the ELLIPSE tool', () => {
     point(500, 300)
     point(400, 350)
     expect(latest.elements[0]).toMatchObject({ type: 'ellipse', x: 300, y: 250, width: 200, height: 100 })
+  })
+})
+
+describe('editing a block’s definition', () => {
+  const block = { id: 'mark', name: 'Mark', base: { x: 0, y: 0 }, elements: [createLineElement({ id: toElementId('l'), start: { x: 0, y: 0 }, end: { x: 100, y: 0 } })] }
+  const two: EditorDocument = {
+    ...drawing,
+    nextElementSeq: 10,
+    blocks: [block],
+    elements: [
+      createInsertElement(block, { id: toElementId('a'), at: { x: 100, y: 100 } }),
+      createInsertElement(block, { id: toElementId('b'), at: { x: 100, y: 300 } }),
+    ],
+  }
+  function open() {
+    let latest = two
+    const changes = vi.fn()
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      changes()
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    point(150, 100)
+    click(all<HTMLButtonElement>('[role="tab"]').find((entry) => entry.getAttribute('data-group') === 'blocks')!)
+    click(button('Edit block')!)
+    return { now: () => latest, changes, fromOutside: (document: EditorDocument) => shown.again({ document, onChange }) }
+  }
+  const inner = () => host.querySelector<HTMLElement>('.flowmat-drafting-block-editor .flowmat-drafting')!
+  const command = (...values: string[]) => {
+    const input = inner().querySelector<HTMLInputElement>('.flowmat-drafting-input input')!
+    for (const value of values) {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() => void input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    }
+  }
+  const save = () => click(button('Save and close')!)
+  const heights = (now: () => EditorDocument) => now().elements.map((element) => element.height)
+
+  it('opens the chosen insert’s block, and saving changes every insert as one step', () => {
+    const { now, changes } = open()
+    expect(host.textContent).toContain('Editing block: Mark')
+    expect(document.activeElement).toBe(inner())
+    command('line', '0,0', '0,50', '')
+    expect(changes).not.toHaveBeenCalled()
+    save()
+    expect(host.querySelector('.flowmat-drafting-block-editor')).toBeNull()
+    expect(changes).toHaveBeenCalledTimes(1)
+    expect(now().blocks![0].elements).toHaveLength(2)
+    expect(heights(now)).toEqual([50, 50])
+    // Back on the drawing with the keyboard, one undo takes the whole edit back.
+    expect(host.querySelector('.flowmat-drafting')!.contains(document.activeElement)).toBe(true)
+    key('z', { ctrlKey: true })
+    expect(heights(now)).toEqual([0, 0])
+  })
+
+  it('leaves the drawing as it was on Cancel, and on saving what was not changed', () => {
+    const { now, changes } = open()
+    const outer = () => host.querySelector<HTMLElement>('.flowmat-drafting')!
+    // Nothing drawn: left at once.
+    click(button('Cancel')!)
+    expect(host.querySelector('.flowmat-drafting-block-editor')).toBeNull()
+    click(button('Edit block')!)
+    command('line', '0,0', '0,50', '')
+    expect(outer().dataset.unsaved).toBe('true')
+    click(button('Cancel')!)
+    expect(host.textContent).toContain('not saved')
+    click(button('Keep editing')!)
+    expect(document.activeElement).toBe(inner())
+    click(button('Cancel')!)
+    click(button('Discard')!)
+    expect(outer().dataset.unsaved).toBeUndefined()
+    click(button('Edit block')!)
+    save()
+    expect(changes).not.toHaveBeenCalled()
+    expect(now()).toBe(two)
+  })
+
+  it('keeps its keys to itself: undo and Delete there do not reach the drawing', () => {
+    const { changes } = open()
+    command('line', '0,0', '0,50', '')
+    act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })))
+    act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })))
+    expect(changes).not.toHaveBeenCalled()
+    save()
+    expect(changes).not.toHaveBeenCalled()
+  })
+
+  it('refuses an empty block', () => {
+    open()
+    act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true })))
+    act(() => void inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })))
+    save()
+    expect(host.textContent).toContain('a block needs something in it')
+  })
+
+  it('says why when another removes the block and there is nothing to lose', () => {
+    const paper = open()
+    paper.fromOutside(drawing)
+    expect(host.querySelector('.flowmat-drafting-block-editor')).toBeNull()
+    expect(host.textContent).toContain('Another removed the block being edited.')
+    expect(host.querySelector('.flowmat-drafting')!.contains(document.activeElement)).toBe(true)
+  })
+
+  it('stays open with the work when another removes the block, and makes it again on saving', () => {
+    const paper = open()
+    command('line', '0,0', '0,50', '')
+    paper.fromOutside({ ...two, blocks: [], elements: [] })
+    expect(host.textContent).toContain('saving makes it again')
+    save()
+    expect(paper.now().blocks!.map((entry) => entry.elements.length)).toEqual([2])
+  })
+
+  it('says so when another has changed the block meanwhile', () => {
+    const paper = open()
+    paper.fromOutside({ ...two, blocks: [{ ...block, name: 'Mark', elements: [] }] })
+    expect(host.textContent).toContain('changed by another')
   })
 })
