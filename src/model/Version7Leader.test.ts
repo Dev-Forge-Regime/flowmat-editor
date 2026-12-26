@@ -73,7 +73,7 @@ describe('a leader’s further lines', () => {
     expect(findObjectSnap([leader], { x: 40, y: 0 }, { radius: 2, kinds: ['endpoint'] })!.point).toEqual({ x: 40, y: 0 })
   })
 
-  it('says a tolerance is left out of DXF, and nothing of the further lines', () => {
+  it('leaves nothing of themselves out of DXF', () => {
     for (const version of ['2007', 'R12'] as const) {
       const { notes } = toDxf(document, { version })
       expect(notes.map((note) => note.id)).not.toContain('l')

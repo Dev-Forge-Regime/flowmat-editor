@@ -11,7 +11,7 @@ import type { EditorElement } from '../model/EditorElement'
 import { explodeInserts } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import type { ElementId } from '../model/ElementId'
-import { hasFill, writeModernDxf, type DxfNoteReason, lacks } from './DxfModernExport'
+import { hasFill, writeModernDxf, type DxfNoteReason } from './DxfModernExport'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, text, UNIT_CODES, Writer } from './DxfWriter'
 
 export type DxfVersion = 'R12' | '2007'
@@ -79,7 +79,6 @@ function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'note
       continue
     }
     const layer = (element.layerId != null && layerNames.get(element.layerId)) || '0'
-    if (lacks(element)) notes.push({ id: element.id, reason: 'annotation-left-out' })
     writeElement(entities, element, layer, notes)
   }
 
@@ -246,7 +245,7 @@ function writeArc(out: Writer, arc: Arc, look: Look) {
 /** A dimension is written as what it looks like: lines, arrowheads and text. */
 function writeDimension(out: Writer, element: Extract<EditorElement, { type: 'dimension' }>, look: Look) {
   const place = toCanvasPoint(element)
-  const { line, arc, extensions, arrows, textAt, textAngle, text: value } = getDimensionGeometry(element)
+  const { line, arc, extensions, arrows, textAngle, runs } = getDimensionGeometry(element)
   const solid = { ...look, lineType: 'CONTINUOUS' }
 
   for (const [a, b] of [...(line ? [line] : []), ...extensions]) head(out, 'LINE', look).point(place(a)).point(place(b), 11)
@@ -257,14 +256,16 @@ function writeDimension(out: Writer, element: Extract<EditorElement, { type: 'di
   for (const [a, b, c] of arrows.flatMap((corners) => triangles(corners.map(place)))) {
     head(out, 'SOLID', solid).point(a).point(b, 11).point(c, 12).point(c, 13)
   }
-  const at = place(textAt)
-  head(out, 'TEXT', { ...solid, color: colorIndex(element.style.color) })
-    .point(at)
-    .pair(40, element.style.fontSize * CAP_HEIGHT)
-    .pair(1, text(value))
-    .pair(50, -(textAngle + element.rotation))
-    .pair(72, 1)
-    .point(at, 11)
+  for (const run of runs) {
+    const at = place(run.at)
+    head(out, 'TEXT', { ...solid, color: colorIndex(element.style.color) })
+      .point(at)
+      .pair(40, run.size * CAP_HEIGHT)
+      .pair(1, text(run.text))
+      .pair(50, -(textAngle + element.rotation))
+      .pair(72, 1)
+      .point(at, 11)
+  }
 }
 
 /** R12 has no leader: its line, arrowhead and note are written as what they look like. */

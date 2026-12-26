@@ -12,6 +12,7 @@ import { usePanel } from './FindPanel'
 
 const LENGTHS = ['textHeight', 'arrowSize', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing', 'precision'] as const
 const WORDING = ['factor', 'prefix', 'suffix'] as const
+const TOLERANCE = ['upper', 'lower', 'tolerance-precision'] as const
 /** Characters of a prefix and a suffix together. */
 const MOST_WORDING = 80
 const HEADS = ['arrow', 'tick', 'dot', 'none'] as const
@@ -22,8 +23,9 @@ export type DimensionStyleLabel =
   | `dimstyle-${(typeof LENGTHS)[number]}`
   | `head-${(typeof HEADS)[number]}`
   | `dimstyle-${(typeof WORDING)[number]}`
+  | `dimstyle-${(typeof TOLERANCE)[number]}` | 'dimstyle-limits'
 
-type Draft = Record<(typeof LENGTHS)[number] | (typeof WORDING)[number] | 'name' | 'arrow' | 'color' | 'textColor', string>
+type Draft = Record<(typeof LENGTHS)[number] | (typeof WORDING)[number] | (typeof TOLERANCE)[number] | 'limits' | 'name' | 'arrow' | 'color' | 'textColor', string>
 
 const draftOf = (style: DimensionStyleDefinition | undefined): Draft => ({
   name: style?.name ?? '',
@@ -38,6 +40,10 @@ const draftOf = (style: DimensionStyleDefinition | undefined): Draft => ({
   factor: String(style?.factor ?? ''),
   prefix: style?.prefix ?? '',
   suffix: style?.suffix ?? '',
+  upper: String(style?.tolerance?.upper ?? ''),
+  lower: String(style?.tolerance?.lower ?? ''),
+  'tolerance-precision': String(style?.tolerance?.precision ?? ''),
+  limits: style?.tolerance?.limits ? 'on' : '',
   color: style?.color ?? '',
   textColor: style?.textColor ?? '',
 })
@@ -56,6 +62,18 @@ function styleOf(draft: Draft, id: string): DimensionStyleDefinition | null {
     if (!(factor > 0 && Number.isFinite(factor))) return null
     // Times 1 says nothing, and is not worth the newer document version.
     if (factor !== 1) made.factor = factor
+  }
+  // One difference alone is both.
+  if (draft.upper.trim() !== '' || draft.lower.trim() !== '') {
+    const [upper, lower] = [parseLength(draft.upper.trim() || draft.lower), parseLength(draft.lower.trim() || draft.upper)]
+    const places = draft['tolerance-precision'].trim() === '' ? undefined : parseLength(draft['tolerance-precision'])
+    if (upper === null || lower === null || upper < 0 || lower < 0 || places === null || (places !== undefined && places < 0)) return null
+    made.tolerance = {
+      upper,
+      lower,
+      ...(draft.limits ? { limits: true } : null),
+      ...(places === undefined ? null : { precision: Math.min(8, Math.round(places)) }),
+    }
   }
   // DXF holds the two in one string of 255 bytes.
   if (draft.prefix.length + draft.suffix.length > MOST_WORDING) return null
@@ -91,9 +109,7 @@ export function DimensionStylePanel({ document, current, onCurrent, selected, la
 
   let id = chosen?.id
   if (!id) for (let n = 1; !id; n++) if (!styles.some((style) => style.id === `dimstyle-${n}`)) id = `dimstyle-${n}`
-  const typed = styleOf(draft, id)
-  // The window has no field for a tolerance yet: saving keeps the one the style has.
-  const made = typed && chosen?.tolerance ? { ...typed, tolerance: chosen.tolerance } : typed
+  const made = styleOf(draft, id)
   const taken = made && styles.some((style) => style.id !== made.id && style.name === made.name)
   const saved = made && !taken ? saveDimensionStyle(document, made) : null
   const field = (key: keyof Draft, label: string) => (
@@ -119,6 +135,11 @@ export function DimensionStylePanel({ document, current, onCurrent, selected, la
           {field('name', labels['dimstyle-name'])}
           {LENGTHS.map((key) => field(key, labels[`dimstyle-${key}`]))}
           {WORDING.map((key) => field(key, labels[`dimstyle-${key}`]))}
+          {TOLERANCE.map((key) => field(key, labels[`dimstyle-${key}`]))}
+          <label>
+            <input type="checkbox" checked={draft.limits === 'on'} onChange={(event) => setDraft({ ...draft, limits: event.target.checked ? 'on' : '' })} />{' '}
+            {labels['dimstyle-limits']}
+          </label>
           <label>
             {labels['dimstyle-arrow']}{' '}
             <select value={draft.arrow} onChange={(event) => setDraft({ ...draft, arrow: event.target.value })}>
