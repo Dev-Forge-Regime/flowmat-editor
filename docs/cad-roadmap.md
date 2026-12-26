@@ -418,6 +418,66 @@ interface WipeoutElement extends BaseElement {
 1. 편집기: 모델·읽기 검사·판 7(화면에서는 아직 못 만든다) → 서버가 받게 한 뒤
 2. 지름·세로좌표 치수 → 공차 → 가리기 → 여러 지시선. 하나에 PR 하나이고, 저마다 그리기·DXF·화면을 함께 한다.
 
+## 밑그림 (IMAGE, PDF) — 짧은 설계 (아직 만들지 않았다)
+
+건물 도면이나 스캔을 깔고 그 위에 설비를 놓는 것이다. **파일은 문서에 담지 않는다.** 문서에는 무엇을 어디에 얼마만 하게
+놓았는지만 두고, 파일의 보관과 내주기는 호스트가 한다.
+
+### 문서에 담는 것
+
+```ts
+interface ImageElement extends BaseElement {   // x, y, width, height, rotation, opacity(흐리게), 층, 잠금, order는 공통
+  type: 'image'
+  source: {
+    id: string        // 호스트가 파일을 찾는 열쇠. 주소가 아니다
+    name: string      // 사람에게 보일 파일 이름, DXF에 쓰는 이름
+    page?: number     // PDF의 쪽(1부터)
+  }
+  pixels: { width: number; height: number }    // 원본 크기. 비율을 지키고 DXF에 쓴다
+}
+```
+
+- 새 종류라 판을 올린다. 판 7을 서버에 넣기 전에 함께 정하면 7에 넣고, 아니면 8이다.
+- 주소나 파일 내용을 담지 않으므로 문서를 여는 것만으로 밖의 것을 불러오지 않는다. 문서 크기도 늘지 않는다.
+
+### 호스트가 주는 것 (`DraftingEditor`의 prop)
+
+```ts
+images?: {
+  /** 보일 주소(`blob:`, `data:`, 같은 출처의 주소). 없거나 볼 권한이 없으면 null. */
+  resolve(id: string, page?: number): Promise<string | null>
+  /** 고른 파일을 올리고 열쇠를 준다. 없으면 밑그림을 새로 넣을 수 없다. */
+  add?(file: File): Promise<{ id: string; name: string; width: number; height: number; pages?: number }>
+}
+```
+
+- PDF를 그림으로 바꾸는 것도 호스트의 몫이다(편집기는 실행 의존성을 늘리지 않는다). 호스트는 `resolve`에서 그 쪽의
+  그림을 준다.
+- 파일 형식·크기 제한, 권한, 삭제, 도면을 복사할 때 파일을 함께 복사할지는 호스트가 정한다.
+- prop이 없거나 `resolve`가 null이면 **테두리와 파일 이름**을 그린다. 요소는 지우지 않는다. 다른 도면에서 붙여넣은
+  밑그림도 같다.
+
+### 동작
+
+- 넣기: 파일 고르기 → 첫 모서리 → 크기(폭을 치거나 끌기). 새 밑그림은 맨 뒤에 놓는다.
+- **축척 맞추기:** 밑그림 위의 두 점을 찍고 실제 거리를 치면 첫 점을 그대로 두고 크기를 맞춘다. 되돌리기 한 번이다.
+- 밑그림 속의 선에는 스냅하지 않는다(그림이다). 네 모서리와 테두리만 잡는다. 안쪽을 눌러 고르는 것은 잠기지 않았을
+  때만 한다. 그 위에 그리기가 먼저다.
+- SVG·인쇄: 호스트가 준 주소를 그대로 넣는다. 파일 하나로 나가는 SVG가 필요하면 호스트가 `data:`를 준다. 없으면
+  테두리와 이름이다.
+
+### DXF
+
+- 그림은 `IMAGE` + `IMAGEDEF`, PDF는 `PDFUNDERLAY` + `PDFDEFINITION`으로 쓴다. 파일은 DXF 밖에 있고 이름만 적힌다(내보낼
+  때 호스트가 파일을 함께 내주면 열린다).
+- 읽을 때는 파일이 없으므로 이름이 든 빈 테두리로 두고 알린다. 사람이 파일을 다시 고르면 `source.id`를 채운다.
+- ezdxf 1.4.5에 이 도형들이 있는 것만 확인했다. 그룹 코드와 AutoCAD에서 열리는지는 만들 때 확인한다.
+
+### FlowMat에서 함께 할 일
+
+파일 저장소와 프로젝트 권한, `element_type`에 `image` 추가, `geometry`의 `source`·`pixels` 검사, 화면의 `images` prop,
+내보내기에 파일 함께 묶기. 서버가 먼저다.
+
 ## 참고 자료
 
 - AutoCAD 공식 도움말(help.autodesk.com)에는 작성 때 접속하지 못했다. 명령 이름과 뜻은 널리 알려진 내용에 기댔으므로
