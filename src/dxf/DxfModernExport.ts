@@ -33,6 +33,8 @@ export type DxfNoteReason =
   | 'table-as-block'
   /** The colour behind a table is not drawn. */
   | 'table-fill-left-out'
+  /** A tolerance, a leader's further lines or its balloon: the rest of the element is written. */
+  | 'annotation-left-out'
 
 export interface DxfNote {
   id: string
@@ -145,6 +147,11 @@ function xdataPieces(value: string): string[] | null {
 const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${char}`)
 /** A caret begins a code too: with a space after it, it is a caret. */
 const letters = (value: string) => mtext(value).replace(/\^/g, '^ ')
+
+/** Whether the element says something that is not written yet. */
+export const lacks = (element: EditorElement) =>
+  (element.type === 'leader' && (element.branches !== undefined || element.frame !== undefined)) ||
+  (element.type === 'dimension' && element.style.tolerance !== undefined)
 
 /**
  * DIMPOST: `<>` marks where the value goes. It is read as MTEXT is, so the words are written as letters, not codes, and a
@@ -570,6 +577,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         note(element.id, 'left-out')
         continue
       }
+      if (lacks(element)) note(element.id, 'annotation-left-out')
       switch (element.type) {
         case 'text': {
           if (element.text.trim() === '') break

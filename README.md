@@ -498,7 +498,9 @@ The model reads, checks and keeps what version 7 holds, and nothing in the edito
 `ordinate` dimensions, `tolerance` on a dimension or its style, `branches` and `frame` of a leader, and the `wipeout` and
 `image` elements. Diameter and ordinate dimensions are drawn; a wipeout is drawn as its outline without hiding anything,
 an underlay as its frame and file name, and tolerances, further leader lines and balloons are not drawn yet. DXF export
-leaves wipeouts, underlays and the two new dimensions out, with a note. `test/fixtures/version-7` holds documents to be
+leaves wipeouts, underlays and the two new dimensions out, and writes a toleranced dimension and a leader with further
+lines or a balloon without them, with a note. A leader's further lines move, turn, scale, mirror, stretch and copy with
+it, have grips, and can be picked and snapped to already. `test/fixtures/version-7` holds documents to be
 taken and to be refused, for a server to test with.
 
 ## Undo and changes from outside

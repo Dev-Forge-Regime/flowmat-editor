@@ -1,3 +1,4 @@
+import { branchPaths } from '../geometry/Leader'
 import { drawnPoints, getSpline } from '../geometry/Spline'
 import { constructionSegment } from '../geometry/Construction'
 import {
@@ -134,29 +135,34 @@ export function findObjectSnaps(
       continue
     }
 
-    const outline = getOutline(element)
-    if (!outline) continue
-    const points = outline.points.map(place)
-    const count = outline.closed ? points.length : points.length - 1
+    const first = getOutline(element)
+    if (!first) continue
+    // A leader has a line for each of its tips.
+    const further = element.type === 'leader' ? branchPaths(element).map((points) => ({ points: points as readonly PolylineVertex[], closed: false, corners: true, center: undefined })) : []
+    for (const outline of [first, ...further]) {
+      const points = outline.points.map(place)
+      const count = outline.closed ? points.length : points.length - 1
 
-    if (outline.center) offer('center', place(outline.center), element.id)
-    const ends = outline.corners ? points : [points[0], points[points.length - 1]]
-    for (const end of ends) if (end) offer('endpoint', end, element.id)
+      if (outline.center) offer('center', place(outline.center), element.id)
+      const ends = outline.corners ? points : [points[0], points[points.length - 1]]
+      for (const end of ends) if (end) offer('endpoint', end, element.id)
 
-    for (let index = 0; index < count; index += 1) {
-      const a = points[index]
-      const b = points[(index + 1) % points.length]
-      // Placing only moves and turns, which leaves a bulge as it is.
-      const arc = arcFromBulge(a, b, outline.points[index].bulge)
-      if (arc) offer('center', arc.center, element.id)
-      if (outline.corners) offer('midpoint', arc ? pointOnArc(arc, 0.5) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, element.id)
-      if (from) {
-        for (const foot of arc ? arcFeet(arc, from) : [perpendicularFoot(a, b, from)]) {
-          if (foot) offer('perpendicular', foot, element.id)
+      for (let index = 0; index < count; index += 1) {
+        const a = points[index]
+        const b = points[(index + 1) % points.length]
+        // Placing only moves and turns, which leaves a bulge as it is.
+        const arc = arcFromBulge(a, b, outline.points[index].bulge)
+        if (arc) offer('center', arc.center, element.id)
+        if (outline.corners) offer('midpoint', arc ? pointOnArc(arc, 0.5) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, element.id)
+        if (from) {
+          for (const foot of arc ? arcFeet(arc, from) : [perpendicularFoot(a, b, from)]) {
+            if (foot) offer('perpendicular', foot, element.id)
+          }
         }
+        const distance = arc ? distanceToArc(cursor, arc) : distanceToSegment(cursor, a, b)
+        if (distance <= radius) nearSegments.push({ a, b, arc, id: element.id, distance })
       }
-      const distance = arc ? distanceToArc(cursor, arc) : distanceToSegment(cursor, a, b)
-      if (distance <= radius) nearSegments.push({ a, b, arc, id: element.id, distance })
+
     }
   }
 

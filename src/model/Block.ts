@@ -288,8 +288,10 @@ function contentBox(elements: readonly EditorElement[], blocks: readonly BlockDe
     const path = isConstructionLine(element) ? null : getElementPath(element)
     if (path) return getPolylineBounds(path.points, path.closed)
     const place = toCanvasPoint(element)
+    // A leader's further lines may reach past its box.
+    const reaching = element.type === 'leader' ? (element.branches ?? []).flat() : []
     return boxFromPoints(
-      [{ x: 0, y: 0 }, { x: element.width, y: 0 }, { x: element.width, y: element.height }, { x: 0, y: element.height }].map(place),
+      [{ x: 0, y: 0 }, { x: element.width, y: 0 }, { x: element.width, y: element.height }, { x: 0, y: element.height }, ...reaching].map(place),
     )
   })
   return unionBoxes(boxes)

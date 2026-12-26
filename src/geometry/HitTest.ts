@@ -1,3 +1,4 @@
+import { branchPaths } from './Leader'
 import { drawnPoints } from './Spline'
 import { constructionSegment } from './Construction'
 import { getElementBounds } from './Bounds'
@@ -61,7 +62,7 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
       )
     case 'leader': {
       const { path, textCorners } = getLeaderGeometry(element)
-      return hitTestPolyline(path, localPoint, tolerance) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))
+      return [path, ...branchPaths(element)].some((line) => hitTestPolyline(line, localPoint, tolerance)) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))
     }
     case 'dimension': {
       const { line, arc, extensions, textAt } = getDimensionGeometry(element)

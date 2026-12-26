@@ -1,9 +1,10 @@
+import { mapLeader } from './Leader'
 import { sum } from '../elements/TableElement'
 import { getSpline, mapSpline, splinePoints, withHandles } from './Spline'
 import type { Vec2 } from './Vec2'
 import { createLineElement } from '../elements/LineElement'
 import type { EditorElement } from '../model/EditorElement'
-import type { DimensionElement, LineElement } from '../model/EditorElement'
+import type { DimensionElement, LeaderElement, LineElement } from '../model/EditorElement'
 import { getPolylineBounds } from './Arc'
 import { getElementBounds } from './Bounds'
 import { boxCenter, boxFromPoints, normalizeBox, type Box2 } from './Box2'
@@ -133,7 +134,18 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
       const rows = element.rows.map((size) => size * heightScale)
       return { ...element, x: nextBox.x, y: nextBox.y, width: sum(columns), height: sum(rows), columns, rows } as T
     }
-    case 'leader':
+    case 'leader': {
+      // Further lines may reach past the element's own box: what is stretched is the box round all of them.
+      const offset = { x: currentBox.x - element.x, y: currentBox.y - element.y }
+      const placed = {
+        ...element,
+        x: nextBox.x - offset.x * widthScale,
+        y: nextBox.y - offset.y * heightScale,
+        width: element.width * widthScale,
+        height: element.height * heightScale,
+      }
+      return mapLeader(placed as LeaderElement, (point) => ({ x: point.x * widthScale, y: point.y * heightScale })) as T
+    }
     case 'xline':
     case 'ray':
       return {

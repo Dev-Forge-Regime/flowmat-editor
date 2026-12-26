@@ -1,3 +1,4 @@
+import { leaderPoints, mapLeader } from '../geometry/Leader'
 import { getSpline, mapSpline, splineHandles, splinePoints, withHandles } from '../geometry/Spline'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { createLineElement } from '../elements/LineElement'
@@ -107,9 +108,17 @@ function stretch(element: EditorElement, box: Box2, by: Vec2): EditorElement {
         rotation: 0,
       }
     }
-    case 'xline':
-    case 'ray':
     case 'leader': {
+      const given = leaderPoints(element).map(place)
+      const count = given.filter(inside).length
+      if (count === 0) return element
+      if (count === given.length) return translateElement(element, by)
+      const placedLeader = mapLeader(element, (point) => move(place(point)))
+      const box = boxFromPoints(placedLeader.points)
+      return { ...mapLeader(placedLeader, (point) => ({ x: point.x - box.x, y: point.y - box.y })), ...box, rotation: 0 }
+    }
+    case 'xline':
+    case 'ray': {
       const points = element.points.map(place)
       const count = points.filter(inside).length
       if (count === 0) return element

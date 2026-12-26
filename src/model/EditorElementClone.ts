@@ -1,3 +1,4 @@
+import { mapLeader } from '../geometry/Leader'
 import type { EditorElement } from './EditorElement'
 import type { ElementId } from './ElementId'
 import type { Vec2 } from '../geometry/Vec2'
@@ -20,7 +21,6 @@ export function cloneEditorElement(
     case 'polygon':
     case 'wipeout':
     case 'polyline':
-    case 'leader':
     case 'xline':
     case 'ray':
       return {
@@ -32,6 +32,8 @@ export function cloneEditorElement(
         parentId: null,
         points: element.points.map((point) => ({ ...point })),
       }
+    case 'leader':
+      return mapLeader({ ...element, id, x: element.x + offset.x, y: element.y + offset.y, order, parentId: null }, (point) => ({ ...point }))
     case 'freehand':
       return {
         ...element,

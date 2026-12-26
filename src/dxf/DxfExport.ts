@@ -11,7 +11,7 @@ import type { EditorElement } from '../model/EditorElement'
 import { explodeInserts } from '../model/Block'
 import { applyLayers } from '../model/EditorLayer'
 import type { ElementId } from '../model/ElementId'
-import { hasFill, writeModernDxf, type DxfNoteReason } from './DxfModernExport'
+import { hasFill, writeModernDxf, type DxfNoteReason, lacks } from './DxfModernExport'
 import { arcToAngles, CAP_HEIGHT, colorIndex, LINE_TYPES, text, UNIT_CODES, Writer } from './DxfWriter'
 
 export type DxfVersion = 'R12' | '2007'
@@ -79,6 +79,7 @@ function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'note
       continue
     }
     const layer = (element.layerId != null && layerNames.get(element.layerId)) || '0'
+    if (lacks(element)) notes.push({ id: element.id, reason: 'annotation-left-out' })
     writeElement(entities, element, layer, notes)
   }
 
