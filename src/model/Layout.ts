@@ -66,3 +66,20 @@ export function removeLayout(document: EditorDocument, id: string): EditorDocume
   const layouts = document.layouts?.filter((entry) => entry.id !== id)
   return layouts && layouts.length < document.layouts!.length ? { ...document, layouts } : document
 }
+
+/** Every wipeout of the drawing: in the model, on the layouts and in the blocks. */
+export const allWipeouts = (document: EditorDocument) =>
+  [...allElements(document), ...(document.blocks ?? []).flatMap((block) => block.elements)].filter((element) => element.type === 'wipeout')
+
+/** The outlines of all of them shown or hidden, as AutoCAD's one frames setting does. */
+export function withWipeoutFrames(document: EditorDocument, frame: boolean): EditorDocument {
+  const all = <T extends { elements: readonly EditorElement[] }>(holder: T): T =>
+    holder.elements.some((element) => element.type === 'wipeout' && element.frame !== frame)
+      ? { ...holder, elements: holder.elements.map((element) => (element.type === 'wipeout' ? { ...element, frame } : element)) }
+      : holder
+  return {
+    ...all(document),
+    ...(document.blocks ? { blocks: document.blocks.map(all) } : null),
+    ...(document.layouts ? { layouts: document.layouts.map(all) } : null),
+  }
+}

@@ -1,4 +1,4 @@
-import { leaderPoints, mapLeader } from '../geometry/Leader'
+import { leaderPoints, mapLeader, promotedLine } from '../geometry/Leader'
 import { getSpline, mapSpline, splineHandles, splinePoints, withHandles } from '../geometry/Spline'
 import { boxFromPoints, normalizeBox, type Box2 } from '../geometry/Box2'
 import { arcFromBulge, bulgeThrough, getPolylineBounds, pointOnArc, type PolylineVertex } from '../geometry/Arc'
@@ -353,14 +353,16 @@ export function addLeaderLine(element: LeaderElement, tip: Vec2): LeaderElement 
 }
 
 /**
- * A leader without one of its lines, 0 being the first. When the first goes, the next takes its place, down to where the
- * first ended. The only line stays.
+ * A leader without one of its lines, 0 being the first. When the first goes, another takes its place, down to where the
+ * first ended, and the note stays where it was. The only line stays.
  */
 export function removeLeaderLine(element: LeaderElement, index: number): LeaderElement {
   const { branches = [], ...rest } = element
   if (branches.length === 0 || !(index >= 0 && index <= branches.length)) return element
-  const left = branches.filter((_, at) => at !== Math.max(0, index - 1))
-  const points = index === 0 ? [...branches[0], element.points[element.points.length - 1]] : element.points
+  const promoted = index === 0 ? promotedLine(element) : null
+  const gone = promoted ? promoted.from : index - 1
+  const left = branches.filter((_, at) => at !== gone)
+  const points = promoted ? promoted.points : element.points
   const next: LeaderElement = { ...rest, points, ...(left.length ? { branches: left } : null) }
   if (index !== 0) return next
   const box = boxFromPoints(points)

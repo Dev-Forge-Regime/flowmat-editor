@@ -497,16 +497,19 @@ Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none fr
 `WIPEOUT` takes the corners of an area and hides what is behind it: on screen with the background, in SVG and print with
 `background`, or white. It goes over what is there already; draw order moves it. It is picked and snapped to by its
 outline only, so that what is behind it can still be picked, and its corners have grips. Outlines are shown or hidden for
-the whole drawing at once (`f` before the first corner, or the button). In DXF it is a `WIPEOUT` with
+the whole drawing at once, blocks and layouts too (`f` before the first corner, or the button; not while editing a
+block). In DXF it is a `WIPEOUT` with
 `WIPEOUTVARIABLES`, which holds one outline setting for the file: where only some are outlined, all are written so. R12
 leaves wipeouts out with a note, and an inverted one in a file is not read. Making one from a polyline is not there yet.
 
 ## Leaders with more lines and balloons
 
 A chosen leader has `Add line` and `Remove line` (MLEADEREDIT): each click or typed point is the tip of another line to
-the same note, and a clicked line is taken away, the first one too while another is left. Enter or Escape ends it. The
+the same note, and a clicked line is taken away, the first one too while another is left; the note stays where it was,
+with a short last piece added to another line if none ends the same way. Enter, Escape, another tool or another choice
+ends it. The
 lines move, turn, scale, mirror, stretch and copy with the leader and have grips. `Balloon` in the note's fields puts it
-in a circle that touches the end of the line. In DXF a leader with more lines is several `LEADER`s, marked so that this
+in a circle that touches the end of the line; further lines make for its middle and stop at the circle. In DXF a leader with more lines is several `LEADER`s, marked so that this
 editor reads them as one again; other programs see separate leaders, one of them with the note, and a balloon as a
 `CIRCLE`. It is not written as a `MULTILEADER`.
 

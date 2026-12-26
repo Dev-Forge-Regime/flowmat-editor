@@ -1,3 +1,4 @@
+import { getLeaderGeometry } from '../geometry/Leader'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { toDxf } from '../dxf/DxfExport'
@@ -66,7 +67,9 @@ describe('a leader’s further lines', () => {
   it('are within its bounds, can be picked and snapped to', () => {
     const box = getElementBounds(leader)
     expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 40, 40])
-    expect(hitTestElement(leader, { x: 30, y: 10 }, { tolerance: 1 })).toBe(true)
+    // Half way along the further line as drawn, which in a balloon makes for its middle.
+    const [tip, , end = getLeaderGeometry(leader).branches[0].path[1]] = getLeaderGeometry(leader).branches[0].path
+    expect(hitTestElement(leader, { x: (tip.x + end.x) / 2, y: (tip.y + end.y) / 2 }, { tolerance: 1 })).toBe(true)
     expect(findObjectSnap([leader], { x: 40, y: 0 }, { radius: 2, kinds: ['endpoint'] })!.point).toEqual({ x: 40, y: 0 })
   })
 

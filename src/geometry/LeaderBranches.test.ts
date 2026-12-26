@@ -7,6 +7,7 @@ import { deserializeEditorDocument, serializeEditorDocument } from '../model/Edi
 import type { LeaderElement } from '../model/EditorElement'
 import { toElementId } from '../model/ElementId'
 import { toSvgDocument } from '../renderer/svg/SvgExport'
+import { removeLeaderLine } from '../edit/Grips'
 import { getLeaderGeometry, getLeaderExtent } from './Leader'
 
 const plain = createLeaderElement({ id: toElementId('l'), points: [{ x: 0, y: 0 }, { x: 40, y: -40 }], text: '12', style: { fontSize: 10 } })
@@ -98,5 +99,64 @@ describe('a leader with further lines in DXF', () => {
     const { dxf } = toDxf(documentOf(balloon), { version: 'R12' })
     expect(dxf.match(/\r?\nSOLID\r?\n/g)!.length).toBeGreaterThanOrEqual(3)
     expect(dxf).toMatch(/\r?\nCIRCLE\r?\n/)
+  })
+})
+
+describe('a balloon’s further lines', () => {
+  it('make for its middle and stop at the circle, wherever they come from', () => {
+    const element: LeaderElement = { ...balloon, branches: [[{ x: 120, y: -80 }], [{ x: 40, y: -120 }], [{ x: 0, y: 40 }]] }
+    const { balloon: circle, branches } = getLeaderGeometry(element)
+    for (const [index, { path }] of branches.entries()) {
+      const end = path[path.length - 1]
+      expect(Math.hypot(end.x - circle!.center.x, end.y - circle!.center.y)).toBeCloseTo(circle!.radius, 6)
+      const tip = element.branches![index][0]
+      // Straight from the tip towards the middle: nothing of the line is inside.
+      const cross = (end.x - tip.x) * (circle!.center.y - tip.y) - (end.y - tip.y) * (circle!.center.x - tip.x)
+      expect(cross).toBeCloseTo(0, 4)
+      expect(Math.hypot(tip.x - circle!.center.x, tip.y - circle!.center.y)).toBeGreaterThan(circle!.radius)
+    }
+    const back = fromDxf(toDxf(documentOf(element)).dxf).document.elements[0] as LeaderElement
+    expect(lines(back)).toEqual(lines(element))
+  })
+
+  it('keep their way to the end of the line from a tip inside the circle', () => {
+    const { balloon: circle } = getLeaderGeometry(balloon)
+    const inside: LeaderElement = { ...balloon, branches: [[{ x: circle!.center.x, y: circle!.center.y }]] }
+    expect(getLeaderGeometry(inside).branches[0].path).toEqual([circle!.center, inside.points[1]])
+  })
+})
+
+describe('taking a leader’s first line away', () => {
+  const onCanvas = (element: LeaderElement) => {
+    const { textAt, anchor, balloon: circle } = getLeaderGeometry(element)
+    const centre = { x: element.x + element.width / 2, y: element.y + element.height / 2 }
+    const radians = (element.rotation * Math.PI) / 180
+    const place = (point: { x: number; y: number }) => {
+      const x = element.x + point.x - centre.x
+      const y = element.y + point.y - centre.y
+      return [centre.x + x * Math.cos(radians) - y * Math.sin(radians), centre.y + x * Math.sin(radians) + y * Math.cos(radians)].map((value) => Math.round(value * 1e6) / 1e6)
+    }
+    return { textAt: place(textAt), anchor, center: circle && place(circle.center) }
+  }
+  // The other line comes from the far side, which would turn the note round.
+  const far = { ...plain, branches: [[{ x: 80, y: 20 }]] }
+
+  it.each([
+    ['words', far],
+    ['a balloon', { ...far, frame: 'circle' as const }],
+    ['turned words', { ...far, rotation: 30 }],
+    ['a turned balloon', { ...far, frame: 'circle' as const, rotation: 200 }],
+    ['a line from the same side', { ...plain, branches: [[{ x: -20, y: 0 }]] }],
+  ])('leaves %s where it was', (_, element) => {
+    const next = removeLeaderLine(element, 0)
+    expect(next.branches).toBeUndefined()
+    expect(onCanvas(next)).toEqual(onCanvas(element))
+  })
+
+  it('takes a line that already gets there the same way', () => {
+    const element = { ...plain, branches: [[{ x: 80, y: 20 }], [{ x: -20, y: 0 }]] }
+    const next = removeLeaderLine(element, 0)
+    expect(next.points).toHaveLength(2)
+    expect(next.branches).toHaveLength(1)
   })
 })

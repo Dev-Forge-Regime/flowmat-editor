@@ -1377,7 +1377,9 @@ function leaderParts(entities: readonly Entity[]): { of: Map<Entity, Entity[]>; 
     if (entity.type === 'CIRCLE' && own.tag === 'BALLOON-CIRCLE' && ownTag(owner)?.tag === 'BALLOON') taken.add(entity)
     else if (entity.type === 'LEADER' && own.tag === 'BRANCH' && ownTag(owner)?.tag !== 'BRANCH') {
       taken.add(entity)
-      of.set(owner, [...(of.get(owner) ?? []), entity])
+      const lines = of.get(owner)
+      if (lines) lines.push(entity)
+      else of.set(owner, [entity])
     }
   }
   return { of, taken }

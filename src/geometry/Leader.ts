@@ -64,7 +64,7 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
   const top = baseline - size
   const bottom = baseline + (lines.length - 1) * lineHeight + size * 0.3
 
-  const branches = branchPaths(element).map((path) => ({ path, arrow: element.arrow === 'none' ? null : leaderArrow(path, style) }))
+  const headed = (path: readonly Vec2[]) => ({ path, arrow: element.arrow === 'none' ? null : leaderArrow(path, style) })
   const arrow = element.arrow === 'none' ? null : leaderArrow(points, style)
 
   if (element.frame === 'circle' && lines.length > 0) {
@@ -74,6 +74,9 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
     const length = Math.hypot(last.x - before.x, last.y - before.y)
     const along = length > 0 ? { x: (last.x - before.x) / length, y: (last.y - before.y) / length } : { x: 1, y: 0 }
     const center = { x: last.x + along.x * radius, y: last.y + along.y * radius }
+    // From another side, a line to where the first one ends would cross the note: it makes for the middle and stops at
+    // the circle.
+    const branches = (element.branches ?? []).map((branch) => headed(stoppedAt(branch, center, radius) ?? [...branch, last]))
     return {
       path: points,
       arrow,
@@ -96,7 +99,7 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
   return {
     path: lines.length > 0 ? [...points, end] : points,
     arrow,
-    branches,
+    branches: branchPaths(element).map(headed),
     balloon: null,
     lines,
     textAt,
@@ -105,6 +108,26 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
     lineHeight,
     textCorners: lines.length > 0 ? [place(near, top), place(far, top), place(far, bottom), place(near, bottom)] : null,
   }
+}
+
+/**
+ * A line through the points and on towards the middle of a circle, as far as the circle. Null when its tip is inside, or
+ * the line never gets there.
+ */
+function stoppedAt(points: readonly Vec2[], center: Vec2, radius: number): Vec2[] | null {
+  const inside = (point: Vec2) => Math.hypot(point.x - center.x, point.y - center.y) < radius * (1 - 1e-9)
+  if (points.length === 0 || inside(points[0])) return null
+  const through = [...points, center]
+  const entering = through.findIndex(inside)
+  if (entering < 1) return null
+  const from = through[entering - 1]
+  const along = { x: through[entering].x - from.x, y: through[entering].y - from.y }
+  const out = { x: from.x - center.x, y: from.y - center.y }
+  // Where |out + share · along| is the radius, the first time.
+  const a = along.x * along.x + along.y * along.y
+  const b = out.x * along.x + out.y * along.y
+  const share = (-b - Math.sqrt(Math.max(0, b * b - a * (out.x * out.x + out.y * out.y - radius * radius)))) / a
+  return [...through.slice(0, entering), { x: from.x + along.x * share, y: from.y + along.y * share }]
 }
 
 function leaderArrow(points: readonly Vec2[], style: LeaderShape['style']): Vec2[] | null {
@@ -128,9 +151,36 @@ export const mapLeader = <T extends Branched>(element: T, move: (point: Vec2) =>
   ...(element.branches ? { branches: element.branches.map((branch) => branch.map(move)) } : null),
 })
 
-/** The further lines, each from its tip to where it joins the first. */
-export const branchPaths = (element: Branched): Vec2[][] =>
+/** The further lines as they are kept, each from its tip to where the first one ends. */
+const branchPaths = (element: Branched): Vec2[][] =>
   (element.branches ?? []).map((branch) => [...branch, element.points[element.points.length - 1]])
+
+/**
+ * The first line a leader has once its own is taken away, and which further line gave it. The note is placed by where the
+ * first line ends and the way it gets there, so a line that gets there the same way is taken; without one, the first of
+ * them is given a short last piece that does.
+ */
+export function promotedLine(element: LeaderShape): { points: Vec2[]; from: number } {
+  const { points, style, branches = [] } = element
+  const joint = points[points.length - 1]
+  const before = points[points.length - 2] ?? joint
+  const length = Math.hypot(joint.x - before.x, joint.y - before.y)
+  const along = length > 0 ? { x: (joint.x - before.x) / length, y: (joint.y - before.y) / length } : { x: 1, y: 0 }
+  const side = joint.x < before.x ? -1 : 1
+  const balloon = element.frame === 'circle'
+  const kept = (branch: readonly Vec2[]) => {
+    const last = branch[branch.length - 1]
+    // A balloon sits along the last piece; other words only on one side or the other.
+    if (!balloon) return (joint.x < last.x ? -1 : 1) === side
+    const reach = Math.hypot(joint.x - last.x, joint.y - last.y)
+    return reach > 0 && Math.hypot((joint.x - last.x) / reach - along.x, (joint.y - last.y) / reach - along.y) < 1e-9
+  }
+  const found = branches.findIndex(kept)
+  if (found >= 0) return { points: [...branches[found], joint], from: found }
+  const piece = balloon ? along : { x: side, y: 0 }
+  const knee = { x: joint.x - piece.x * style.fontSize, y: joint.y - piece.y * style.fontSize }
+  return { points: [...branches[0], knee, joint], from: 0 }
+}
 
 /** The box round all a leader draws, in its local coordinates. */
 export function getLeaderExtent(element: LeaderShape): Box2 {

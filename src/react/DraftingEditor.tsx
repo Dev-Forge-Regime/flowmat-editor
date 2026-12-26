@@ -1,6 +1,7 @@
+import { allWipeouts, withWipeoutFrames } from '../model/Layout'
 import { addLeaderLine, removeLeaderLine } from '../edit/Grips'
 import { hitTestPolyline, toLocalPoint } from '../geometry/HitTest'
-import { branchPaths, getLeaderGeometry } from '../geometry/Leader'
+import { getLeaderGeometry } from '../geometry/Leader'
 import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
@@ -1274,12 +1275,15 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
 
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
   // As AutoCAD's frames setting, one for the whole drawing: a new wipeout has an outline unless the others have none.
-  const wipeouts = document.elements.filter((element) => element.type === 'wipeout')
-  const framed = wipeouts.length === 0 || wipeouts.some((element) => element.frame)
-  function toggleFrames() {
-    const doc = history.current.current
-    const frame = !framed
-    commit({ ...doc, elements: doc.elements.map((element) => (element.type === 'wipeout' && element.frame !== frame ? { ...element, frame } : element)) })
+  const wipeouts = allWipeouts(document)
+  const frames = paperSpace?.frames ?? {
+    any: wipeouts.length > 0,
+    framed: wipeouts.length === 0 || wipeouts.some((element) => element.frame),
+    toggle: () => {
+      const doc = history.current.current
+      const now = allWipeouts(doc)
+      commit(withWipeoutFrames(doc, !now.some((element) => element.frame)))
+    },
   }
   const draw = useDrawTool({
     snapping: snapping.settings,
@@ -1289,7 +1293,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     shape: drawShape,
     ortho,
     sides: parseLength(sides) ?? undefined,
-    frame: framed,
+    frame: frames.framed,
     // A leader is lettered as dimensions are: by the drawing's scale where it has one.
     fontSize: (tool === 'leader' ? paperFontSize(document) : null) ?? parseLength(textSize, document.units) ?? undefined,
     nextId: () => newId('shape').id,
@@ -1362,6 +1366,11 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     commit(setAttributeDefinitions(doc, block.id, [...(block.attributeDefinitions ?? []), definition]))
   }
 
+  // Changing lines ends with another tool, or another choice of what to work on.
+  useEffect(() => {
+    if (branching && (tool !== 'select' || selection.length !== 1 || selection[0] !== branching.id)) setBranching(null)
+  }, [branching, tool, selection])
+
   /** The leader whose lines are being changed, while it is still the one chosen. */
   function branchingLeader(): LeaderElement | null {
     if (!branching || readOnly || tool !== 'select') return null
@@ -1377,7 +1386,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     if (branching.way === 'add') next = addLeaderLine(leader, point)
     else {
       const local = toLocalPoint(leader, point)
-      const lines = [getLeaderGeometry(leader).path, ...branchPaths(leader)]
+      const { path, branches } = getLeaderGeometry(leader)
+      const lines = [path, ...branches.map((branch) => branch.path)]
       const reach = 6 / document.camera.zoom
       const found = lines.findIndex((line) => hitTestPolyline(line, local, reach))
       if (found < 0) return
@@ -1786,8 +1796,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
         return true
       }
     }
-    if (tool === 'wipeout' && draw.state.points.length === 0 && wipeouts.length > 0 && typed.trim().toLowerCase() === 'f') {
-      toggleFrames()
+    if (tool === 'wipeout' && draw.state.points.length === 0 && frames.any && frames.toggle && typed.trim().toLowerCase() === 'f') {
+      frames.toggle()
       return true
     }
     const corner = tool === 'mtext' ? parsePointInput(typed, { from: textBox?.from, units: document.units }) : null
@@ -2177,13 +2187,13 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     else if (
       (((tool === 'polyline' || tool === 'spline') && draw.state.points.length > 0 && (tool === 'polyline' ? /^[alc]$/ : /^c$/).test(key)) ||
         (tool === 'ellipse' && draw.state.points.length === 0 && /^[ac]$/.test(key)) ||
-        (tool === 'wipeout' && (draw.state.points.length === 0 ? key === 'f' && wipeouts.length > 0 : key === 'c')) ||
+        (tool === 'wipeout' && (draw.state.points.length === 0 ? key === 'f' && frames.any && Boolean(frames.toggle) : key === 'c')) ||
         (tool === 'dimension-ordinate' && /^[dxy]$/.test(key))) &&
       !event.ctrlKey && !event.metaKey
     ) {
       event.preventDefault()
       if (tool === 'dimension-ordinate') dimension.submit(key)
-      else if (tool === 'wipeout' && key === 'f') toggleFrames()
+      else if (tool === 'wipeout' && key === 'f') frames.toggle?.()
       else draw.submit(key)
     } else if (
       commandLine && !readOnly && !event.ctrlKey && !event.metaKey && !event.altKey &&
@@ -2742,8 +2752,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
               </button>
             </>
           )}
-          {tool === 'wipeout' && draw.state.points.length === 0 && wipeouts.length > 0 && (
-            <button type="button" aria-pressed={framed} onClick={toggleFrames}>{text['wipeout-frames']}</button>
+          {tool === 'wipeout' && draw.state.points.length === 0 && frames.any && frames.toggle && (
+            <button type="button" aria-pressed={frames.framed} onClick={frames.toggle}>{text['wipeout-frames']}</button>
           )}
           {tool === 'wipeout' && draw.state.points.length > 0 && (
             <button type="button" onClick={() => draw.finish(true)}>{text.finish}</button>
@@ -3081,6 +3091,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
                 onChange={() => {}}
                 paperSpace={{
                   history: paperHistory(history, paper.id),
+                  frames,
                   textSize: '3.5',
                   width: view.width,
                   height: view.height,
@@ -3145,6 +3156,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           editor={(space) => (
             <DraftingEditor
               {...space}
+              paperSpace={{ ...space.paperSpace, frames: { any: frames.any, framed: frames.framed } }}
               labels={labels}
               prompt={prompt}
               layerLabels={layerLabels}
@@ -3197,7 +3209,7 @@ function BlockEditor({ document, opened, current, labels, width, height, onSave,
   /** The block is gone and there is nothing to lose; `held` where the keyboard was in here. */
   onGone: (held: boolean) => void
   onUnsaved: (unsaved: boolean) => void
-  editor: (space: Pick<DraftingEditorProps, 'document' | 'onChange'> & { paperSpace: PaperSpace }) => ReactNode
+  editor: (space: Pick<DraftingEditorProps, 'document' | 'onChange'> & { paperSpace: Omit<PaperSpace, 'frames'> }) => ReactNode
 }) {
   const [first] = useState(() => {
     const open = openBlock(document, opened.id)!
