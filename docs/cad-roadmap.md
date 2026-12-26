@@ -312,6 +312,176 @@ AutoCAD에서 자주 쓰는데 편집기에 없는 것이다. AutoCAD 도움말�
 순서는 저장과 서버를 건드리지 않으면서 자주 쓰는 것(1, 2, 4)을 먼저 두되, 공장 배치도에서 값이 큰 밑그림(3)을 앞에
 두었다. **판**을 올리는 것(5, 6, 9, 10)은 한 번에 묶어 올리면 서버를 한 번만 바꾼다.
 
+## 저장 모양 7 — 지름·세로좌표 치수, 공차, 여러 지시선, 가리기, 밑그림 (설계, 아직 만들지 않았다)
+
+판을 올리는 것을 한 번에 묶는다(밑그림 `image` 요소는 아래 "밑그림" 절). 서버가 한 번만 바뀌면 되고, 옛 화면은 판 7을 거절한다(모르는 종류를 틀리게 그리거나
+지우지 않게). 아래 AutoCAD 동작은 공식 도움말에 접속하지 못해 확인하지 않았다. DXF의 도형과 그룹 코드는 ezdxf 1.4.5가
+만든 파일로 확인했다.
+
+### 판을 7로 쓰는 때
+
+도면, 블록, 배치 가운데 어디든 아래 하나가 있으면 7이다. 없으면 전과 같다.
+
+- 치수 `kind`가 `diameter`나 `ordinate`
+- 치수의 `style`에 `tolerance`가 있거나, `tolerance`가 있는 치수 스타일을 치수가 가리킨다
+- 지시선에 `branches`나 `frame`이 있다
+- `wipeout`이나 `image` 요소
+
+### 지름 치수 (DIMDIAMETER)
+
+```ts
+kind: 'diameter'   // from: 원의 중심, to: 원 위의 점. radius와 같은 모양
+```
+
+- 글은 `⌀` + 지름(반지름 × 2 × `factor`). 접두가 있으면 `⌀` 대신 접두다(반지름의 `R`과 같은 규칙).
+- 손잡이·따라가기(`anchors`)는 반지름 치수와 같다.
+- DXF: `DIMENSION` 종류 3. 10과 15는 지름의 양 끝. 지금은 읽으면 반지름 치수에 `⌀` 글로 남는데, 이 판부터 지름 치수가
+  된다(파일에 적힌 글이 따로 있으면 `text`).
+
+### 세로좌표 치수 (DIMORDINATE)
+
+```ts
+kind: 'ordinate'
+from: Vec2                         // 재는 점
+to: Vec2                           // 지시선 끝(글 자리)
+vertex: Vec2                       // 기준점(0으로 치는 곳)
+axis: 'horizontal' | 'vertical'    // 가로(X) 값인지 세로(Y) 값인지
+```
+
+- AutoCAD는 UCS 원점에서 잰다. 우리는 UCS가 없어 **기준점을 치수마다 담는다.** 새로 만들 때 앞의 세로좌표 치수의 기준점을
+  이어 쓰고, 처음이면 (0, 0)이다.
+- 글은 그 축으로 잰 거리의 절댓값 × `factor`(AutoCAD가 부호를 보이는지는 확인하지 못했다).
+- DXF: 종류 6, X 값이면 70에 64를 더한다. 10 = 기준점, 13 = 재는 점, 14 = 지시선 끝.
+
+### 치수 공차 (DIMTOL, DIMLIM)
+
+치수 스타일과 치수의 `style`에 같은 필드를 둔다(`factor`와 같은 방식: 스타일이 치수에 적고, 그리기는 문서를 뒤지지 않는다).
+
+```ts
+tolerance?: {
+  upper: number       // 0 이상. 더하는 쪽
+  lower: number       // 0 이상. 빼는 쪽
+  limits?: boolean    // 참이면 '잰 값 ± 차' 대신 위·아래 한계 두 값
+  precision?: number  // 없으면 치수의 precision
+}
+```
+
+- 위와 아래가 같으면 `값±차` 한 줄, 다르면 값 뒤에 작은 글자 두 줄(위 `+`, 아래 `-`). `limits`면 두 한계를 두 줄로 쓰고
+  잰 값은 쓰지 않는다.
+- `factor`를 곱한 뒤의 값에 붙인다. 차에는 `factor`를 곱하지 않는다. 각도 치수에는 적용하지 않는다(배율·접두·접미와
+  같다). 사람이 적은 `text`가 있으면 그 글 그대로다.
+- DXF: `DIMSTYLE`과 `DSTYLE`의 `DIMTOL` 71, `DIMLIM` 72, `DIMTP` 47, `DIMTM` 48, `DIMTDEC` 272. 글자 크기 비
+  `DIMTFAC` 146은 0.7로 쓰고 읽은 값은 버린다. 기하 공차(`TOLERANCE` 도형)는 하지 않는다.
+
+### 여러 지시선 (MLEADER)과 번호 풍선
+
+지시선 요소에 두 칸을 더한다. 옛 `points`는 첫 선 그대로다.
+
+```ts
+branches?: readonly (readonly Vec2[])[]  // 더한 선마다 화살촉부터의 점들. 첫 선의 마지막 점(글 자리)에 이어 그린다
+frame?: 'circle'                         // 글을 원에 넣는다(번호 풍선)
+```
+
+- 선은 더하거나 뺄 수 있다(AutoCAD의 MLEADEREDIT). 선마다 점은 첫 선과 합쳐 지시선의 점 한도를 넘지 않는다.
+- DXF 1차: 같은 설명을 가진 `LEADER` 여러 개로 쓴다. 첫 `LEADER`만 `MTEXT`를 가리키고, 나머지는 우리 확장 자료
+  (XDATA)에 첫 것의 핸들을 적어 읽을 때 다시 묶는다. 다른 프로그램에서는 낱개 지시선과 글 하나로 보인다.
+  `MULTILEADER`로 쓰는 것은 그 뒤다(스타일 객체가 함께 필요하고, 지금은 선 하나와 글만 읽는다).
+
+### 가리기 (WIPEOUT)
+
+```ts
+interface WipeoutElement extends BaseElement {
+  type: 'wipeout'
+  points: readonly Vec2[]  // 닫힌 다각형, 요소 좌표. 3개 이상
+  frame?: boolean          // 테두리를 그릴지. 없으면 그리지 않는다
+}
+```
+
+- 뒤에 있는 것을 배경색으로 덮는다. 앞뒤는 지금의 그리기 순서(`order`, DRAWORDER)를 따른다. 화면은 테마의 배경색,
+  SVG·인쇄는 흰색이다.
+- 집기와 스냅은 테두리에서 한다(안쪽을 눌러 고르지 않는다. 뒤의 것을 고를 수 있어야 한다).
+- 새 종류로 두는 까닭: 채움색 `'background'`를 가진 폴리라인으로 두면 옛 화면이 검게 칠한다.
+- DXF: `WIPEOUT`과 `WIPEOUTVARIABLES` 객체. R12에는 없어 빼고 알린다.
+
+### FlowMat에서 함께 바꿀 곳 (서버 먼저)
+
+| 곳 | 바꿀 것 |
+|---|---|
+| DB `element_type` 검사 | `wipeout`, `image` 추가(마이그레이션) |
+| `EditorElementRules` | `wipeout`(판 7, `points` 3개 이상), `image`(판 7, `source`·`pixels`). `dimension`의 `kind`에 `diameter`·`ordinate`(`ordinate`는 `vertex`·`axis`). `leader`의 `branches`·`frame` 검사 |
+| 판 정하기 (`settle`) | 위 "판을 7로 쓰는 때"를 **요소 내용으로** 본다. 지금 6을 정할 때 스타일만 보는 것도 요소의 `style`까지 보게 한다 |
+| 요청의 판 한도 | 7 |
+| 화면 변환기 `GEOMETRY_KEYS` | `leader`에 `branches`·`frame`, `wipeout: ['points']`, `image: ['source', 'pixels']`. 지금은 모르는 종류면 변환에서 오류가 난다 |
+
+### 만드는 순서
+
+1. 편집기: 모델·읽기 검사·판 7(화면에서는 아직 못 만든다). 밑그림은 파일이 없을 때의 "테두리와 이름" 그리기까지.
+2. FlowMat 서버가 판 7을 받는다. 서버 시험은 편집기 `test` 아래의 고정 입력을 함께 쓴다.
+3. 지름·세로좌표 치수 → 공차 → 가리기 → 여러 지시선. 하나에 PR 하나이고, 저마다 그리기·DXF·화면을 함께 한다.
+4. 밑그림 넣기 화면과 파일 API(PNG·JPEG부터, PDF는 그다음).
+
+## 밑그림 (IMAGE, PDF) — 짧은 설계 (아직 만들지 않았다)
+
+건물 도면이나 스캔을 깔고 그 위에 설비를 놓는 것이다. **파일은 문서에 담지 않는다.** 문서에는 무엇을 어디에 얼마만 하게
+놓았는지만 두고, 파일의 보관과 내주기는 호스트가 한다.
+
+### 문서에 담는 것
+
+```ts
+interface ImageElement extends BaseElement {   // x, y, width, height, rotation, opacity(흐리게), 층, 잠금, order는 공통
+  type: 'image'
+  source: {
+    id: string        // 호스트가 파일을 찾는 열쇠. 주소가 아니다
+    name: string      // 사람에게 보일 파일 이름, DXF에 쓰는 이름
+    page?: number     // PDF의 쪽(1부터)
+  }
+  pixels: { width: number; height: number }    // 원본 크기. 비율을 지키고 DXF에 쓴다
+}
+```
+
+- 새 종류라 판을 올린다. **판 7에 넣는다**(서버와 옛 화면의 판을 두 번 올리지 않는다).
+- 주소나 파일 내용을 담지 않으므로 문서를 여는 것만으로 밖의 것을 불러오지 않는다. 문서 크기도 늘지 않는다.
+
+### 호스트가 주는 것 (`DraftingEditor`의 prop)
+
+```ts
+images?: {
+  /** 보일 주소(`blob:`, `data:`, 같은 출처의 주소). 없거나 볼 권한이 없으면 null. */
+  resolve(id: string, page?: number): Promise<string | null>
+  /** 고른 파일을 올리고 열쇠를 준다. 없으면 밑그림을 새로 넣을 수 없다. */
+  add?(file: File): Promise<{ id: string; name: string; width: number; height: number; pages?: number }>
+}
+```
+
+- PDF를 그림으로 바꾸는 것도 호스트의 몫이다(편집기는 실행 의존성을 늘리지 않는다). 호스트는 `resolve`에서 그 쪽의
+  그림을 준다.
+- 파일 형식·크기 제한, 권한, 삭제, 도면을 복사할 때 파일을 함께 복사할지는 호스트가 정한다. 형식은 PNG·JPEG부터이고
+  PDF는 그다음이다. **SVG 파일은 받지 않는다.**
+- 편집기는 `resolve`가 준 주소 가운데 `blob:`, `data:image/`(SVG 제외), 같은 출처만 그린다. 나머지는 테두리로 둔다.
+- prop이 없거나 `resolve`가 null이면 **테두리와 파일 이름**을 그린다. 요소는 지우지 않는다. 다른 도면에서 붙여넣은
+  밑그림도 같다.
+
+### 동작
+
+- 넣기: 파일 고르기 → 첫 모서리 → 크기(폭을 치거나 끌기). 새 밑그림은 맨 뒤에 놓는다.
+- **축척 맞추기:** 밑그림 위의 두 점을 찍고 실제 거리를 치면 첫 점을 그대로 두고 크기를 맞춘다. 되돌리기 한 번이다.
+- 밑그림 속의 선에는 스냅하지 않는다(그림이다). 네 모서리와 테두리만 잡는다. 안쪽을 눌러 고르는 것은 잠기지 않았을
+  때만 한다. 그 위에 그리기가 먼저다.
+- SVG·인쇄: 호스트가 준 주소를 그대로 넣는다. 파일 하나로 나가는 SVG가 필요하면 호스트가 `data:`를 준다. 없으면
+  테두리와 이름이다.
+
+### DXF
+
+- 그림은 `IMAGE` + `IMAGEDEF`, PDF는 `PDFUNDERLAY` + `PDFDEFINITION`으로 쓴다. 파일은 DXF 밖에 있고 이름만 적힌다(내보낼
+  때 호스트가 파일을 함께 내주면 열린다).
+- 읽을 때는 파일이 없으므로 이름이 든 빈 테두리로 두고 알린다. 사람이 파일을 다시 고르면 `source.id`를 채운다.
+- ezdxf 1.4.5에 이 도형들이 있는 것만 확인했다. 그룹 코드와 AutoCAD에서 열리는지는 만들 때 확인한다.
+
+### FlowMat에서 함께 할 일
+
+파일 저장소와 프로젝트 권한, `element_type`에 `image` 추가, `geometry`의 `source`·`pixels` 검사, 화면의 `images` prop,
+내보내기에 파일 함께 묶기. 서버가 먼저다.
+
 ## 참고 자료
 
 - AutoCAD 공식 도움말(help.autodesk.com)에는 작성 때 접속하지 못했다. 명령 이름과 뜻은 널리 알려진 내용에 기댔으므로
