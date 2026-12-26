@@ -511,10 +511,19 @@ up, past a line that bends along its axis where its end is off it (the length of
 AutoCAD). A turned one keeps its axes in DXF (group 51). Both are written to DXF and read back. A DXF file holding
 either is read as such, so the drawing is then version 7.
 
-The model also reads, checks and keeps the rest of version 7, which nothing in the editor makes yet: `tolerance` on a
-dimension or its style, `branches` and `frame` of a leader, and the `image` element. An underlay is drawn as its frame
-and file name, and tolerances, further leader lines and balloons are not drawn yet. DXF export leaves underlays out, and writes a toleranced dimension and a leader
-with further lines or a balloon without them, with a note. A leader's further lines move, turn, scale, mirror, stretch
+A dimension style may give a tolerance (`DIMTOL`, `DIMLIM`): how far above and below the part may be. Equal
+differences are written `100±0.1`; different ones as two smaller lines after the value; "as limits" writes the two
+limits instead of the value. Unless the style gives the tolerance decimals of its own, it is written with as many as show
+both differences, and `±` only where the two are the same number. The suffix goes on the differences too; the prefix does
+not (`Unverified.ts`). Where a file's own words hold the value (`<> TYP`), the tolerance is written out there on one
+line, with a note if it had two. The differences are not multiplied by the style's factor, angles take none, typed words
+are written as typed, and DXF reads and writes them (a negative difference, which AutoCAD allows, is not kept and is
+reported). The smaller lines are 0.7 of the text height; that and the layout were not checked against AutoCAD.
+
+The model also reads, checks and keeps the rest of version 7, which nothing in the editor makes yet: `branches` and
+`frame` of a leader, and the `image` element. An underlay is drawn as its frame and file name, and further leader lines
+and balloons are not drawn yet. DXF export leaves underlays out, and writes a leader with further lines or a balloon
+without them, with a note. A leader's further lines move, turn, scale, mirror, stretch
 and copy with it, have grips, and can be picked and snapped to already. `test/fixtures/version-7` holds documents to be
 taken and to be refused, for a server to test with.
 

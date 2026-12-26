@@ -52,7 +52,7 @@ export function matchProperties(source: EditorElement, target: EditorElement): E
     if (next.type === 'dimension' && source.type === 'dimension') {
       if (source.precision === undefined) delete next.precision
       else next.precision = source.precision
-      for (const key of ['factor', 'prefix', 'suffix']) copy(key)
+      for (const key of ['factor', 'prefix', 'suffix', 'tolerance']) copy(key)
     } else if (next.type === 'text') {
       // A text's box grows with its letters.
       const factor = (style.fontSize as number) / was

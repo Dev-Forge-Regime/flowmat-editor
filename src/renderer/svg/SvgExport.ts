@@ -437,18 +437,19 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
       return around(corners(0, 0, wide, Math.max(element.height, fontSize * 1.3)), 0)
     }
     case 'dimension': {
-      const { line, arc, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
-      const { fontSize } = element.style
+      const { line, arc, extensions, arrows, textAngle, runs } = getDimensionGeometry(element)
       const drawn = arc ? Array.from({ length: 33 }, (_, index) => pointOnArc(arc, index / 32)) : (line ?? [])
       const lines = around([...drawn, ...extensions.flat()], strokeReach(element.style))
       const heads = arrows.length > 0 ? [around(arrows.flat(), 0)!] : []
       const radians = (textAngle * Math.PI) / 180
-      const half = estimateTextWidth(text, fontSize) / 2
-      // The text box, turned about the middle of its baseline.
-      const textBox = corners(-half, -fontSize, half * 2, fontSize * 1.3).map(({ x, y }) => ({
-        x: textAt.x + x * Math.cos(radians) - y * Math.sin(radians),
-        y: textAt.y + x * Math.sin(radians) + y * Math.cos(radians),
-      }))
+      // Each piece's box, turned about the middle of its baseline.
+      const textBox = runs.flatMap(({ text, at, size }) => {
+        const half = estimateTextWidth(text, size) / 2
+        return corners(-half, -size, half * 2, size * 1.3).map(({ x, y }) => ({
+          x: at.x + x * Math.cos(radians) - y * Math.sin(radians),
+          y: at.y + x * Math.sin(radians) + y * Math.cos(radians),
+        }))
+      })
       return unionBoxes([...(lines ? [lines] : []), ...heads, around(textBox, 0)!])
     }
     case 'leader': {

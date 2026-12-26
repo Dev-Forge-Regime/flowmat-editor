@@ -1,3 +1,4 @@
+import { TOLERANCE_TEXT_RATIO } from '../geometry/Unverified'
 import { explodeTable } from '../model/Table'
 import { getSpline, splineCurve } from '../geometry/Spline'
 import { isConstructionLine } from '../geometry/Construction'
@@ -5,7 +6,7 @@ import { getElementPath } from '../edit/Path'
 import type { PolylineVertex } from '../geometry/Arc'
 import { getElementBounds } from '../geometry/Bounds'
 import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
-import { getDimensionGeometry, triangles, getDimensionLine } from '../geometry/Dimension'
+import { getDimensionGeometry, triangles, getDimensionLine, tolerancePlaces } from '../geometry/Dimension'
 import { getLeaderGeometry } from '../geometry/Leader'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
@@ -33,7 +34,7 @@ export type DxfNoteReason =
   | 'table-as-block'
   /** The colour behind a table is not drawn. */
   | 'table-fill-left-out'
-  /** A tolerance, a leader's further lines or its balloon: the rest of the element is written. */
+  /** A leader's further lines or its balloon: the rest of the element is written. */
   | 'annotation-left-out'
 
 export interface DxfNote {
@@ -149,9 +150,7 @@ const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${c
 const letters = (value: string) => mtext(value).replace(/\^/g, '^ ')
 
 /** Whether the element says something that is not written yet. */
-export const lacks = (element: EditorElement) =>
-  (element.type === 'leader' && (element.branches !== undefined || element.frame !== undefined)) ||
-  (element.type === 'dimension' && element.style.tolerance !== undefined)
+export const lacks = (element: EditorElement) => element.type === 'leader' && (element.branches !== undefined || element.frame !== undefined)
 
 /**
  * DIMPOST: `<>` marks where the value goes. It is read as MTEXT is, so the words are written as letters, not codes, and a
@@ -206,6 +205,12 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       if (element.style.factor !== undefined || named?.factor !== undefined) out.pair(1070, 144).pair(1040, element.style.factor ?? 1)
       const post = dimensionPost(element.style)
       if (post || (named && dimensionPost(named))) out.pair(1070, 3).pair(1000, text(post))
+      const tolerance = element.style.tolerance
+      if (tolerance || named?.tolerance) {
+        out.pair(1070, 71).pair(1070, tolerance && !tolerance.limits ? 1 : 0).pair(1070, 72).pair(1070, tolerance?.limits ? 1 : 0)
+        out.pair(1070, 47).pair(1040, tolerance?.upper ?? 0).pair(1070, 48).pair(1040, tolerance?.lower ?? 0)
+        out.pair(1070, 272).pair(1070, tolerance ? tolerancePlaces(tolerance, element.precision) : (element.precision ?? 2)).pair(1070, 146).pair(1040, TOLERANCE_TEXT_RATIO)
+      }
     }
     const own = headHandle(style.arrow)
     const inStyle = headHandle(document.dimensionStyles?.find((entry) => entry.id === element.styleId)?.arrow)
@@ -419,9 +424,11 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     }
     const at = place(geometry.textAt)
     const turn = -(geometry.textAngle + element.rotation)
-    // Placed by the middle of its baseline.
-    head(drawn, 'MTEXT', textLook, 'AcDbMText')
-      .point(at).pair(40, style.fontSize * CAP_HEIGHT).pair(41, 0).pair(71, 8).pair(1, letters(geometry.text)).pair(50, turn)
+    // Each piece placed by the middle of its baseline.
+    for (const run of geometry.runs) {
+      head(drawn, 'MTEXT', textLook, 'AcDbMText')
+        .point(place(run.at)).pair(40, run.size * CAP_HEIGHT).pair(41, 0).pair(71, 8).pair(1, letters(run.text)).pair(50, turn)
+    }
 
     const out = head(target, 'DIMENSION', textLook, 'AcDbDimension')
     const types = { linear: 0, aligned: 1, angular: 5, radius: 4, diameter: 3, ordinate: 6 }
@@ -931,6 +938,11 @@ function writeTables(
           .pair(44, length(style.extensionBeyond, size * 0.25)).pair(140, height).pair(142, style.arrow === 'tick' ? arrow : 0)
           .pair(144, style.factor ?? 1).pair(147, length(style.textGap, size * 0.3)).pair(78, 8)
         if (dimensionPost(style)) out.pair(3, text(dimensionPost(style)))
+        const { tolerance } = style
+        if (tolerance) {
+          out.pair(71, tolerance.limits ? 0 : 1).pair(72, tolerance.limits ? 1 : 0).pair(47, tolerance.upper).pair(48, tolerance.lower)
+          out.pair(146, TOLERANCE_TEXT_RATIO).pair(272, tolerancePlaces(tolerance, style.precision))
+        }
         if (style.precision !== undefined) out.pair(271, style.precision)
         if (style.color !== undefined) out.pair(176, colorIndex(style.color))
         if (style.textColor !== undefined) out.pair(178, colorIndex(style.textColor))

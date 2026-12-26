@@ -1,8 +1,8 @@
 import { estimateTextWidth } from '../elements/TextLayout'
-import { ORDINATE_IS_ABSOLUTE, ORDINATE_JOG } from './Unverified'
+import { ORDINATE_IS_ABSOLUTE, ORDINATE_JOG, TOLERANCE_TAKES_PREFIX, TOLERANCE_TEXT_RATIO } from './Unverified'
 import { getArcBounds, type Arc } from './Arc'
 import type { Vec2 } from './Vec2'
-import type { DimensionElement } from '../model/EditorElement'
+import type { DimensionElement, Tolerance } from '../model/EditorElement'
 
 /** Everything a dimension draws, in the element's local coordinates. */
 export interface DimensionGeometry {
@@ -18,6 +18,11 @@ export interface DimensionGeometry {
   /** The middle of the text's baseline, and its turn in degrees, readable from below or from the right. */
   textAt: Vec2
   textAngle: number
+  /**
+   * The pieces the text is drawn in, each by the middle of its baseline and its font size, all turned by `textAngle`:
+   * one, or with a tolerance the value and the two lines beside it, or the two limits.
+   */
+  runs: readonly { text: string; at: Vec2; size: number }[]
 }
 
 type DimensionShape = Pick<DimensionElement, 'kind' | 'axis' | 'vertex' | 'from' | 'to' | 'offset' | 'text' | 'precision' | 'style'> & {
@@ -46,6 +51,70 @@ export function getDimensionLine(element: Pick<DimensionElement, 'kind' | 'axis'
 }
 
 export function getDimensionGeometry(element: DimensionShape): DimensionGeometry {
+  return withRuns(element, plainGeometry(element))
+}
+
+/** The geometry with its text laid out, the style's tolerance included. */
+function withRuns(element: DimensionShape, geometry: PlainGeometry): DimensionGeometry {
+  const { style, kind } = element
+  const size = style.fontSize
+  const plain = { ...geometry, runs: [{ text: geometry.text, at: geometry.textAt, size }] }
+  const tolerance = style.tolerance
+  // Words typed are written as typed, and an angle takes no tolerance, as it takes no factor.
+  if (!tolerance || element.text !== undefined || kind === 'angular') return plain
+
+  const usual = kind === 'radius' ? 'R' : kind === 'diameter' ? '⌀' : ''
+  const said = toleranceWords(geometry.value * (style.factor ?? 1), element.precision, style, tolerance, usual)
+  const radians = (geometry.textAngle * Math.PI) / 180
+  /** A place so far along the text and above its baseline. */
+  const at = (from: Vec2, along: number, up: number) => ({
+    x: from.x + Math.cos(radians) * along + Math.sin(radians) * up,
+    y: from.y + Math.sin(radians) * along - Math.cos(radians) * up,
+  })
+  const small = size * TOLERANCE_TEXT_RATIO
+
+  let runs: { text: string; at: Vec2; size: number }[]
+  /** How much wider the whole is than the value alone. */
+  let wider: number
+  const { main } = said
+  const mainWidth = estimateTextWidth(main, size)
+  if (said.limits) {
+    const { limits } = said
+    runs = [
+      { text: limits[0], at: at(geometry.textAt, 0, small * 1.1), size: small },
+      { text: limits[1], at: geometry.textAt, size: small },
+    ]
+    wider = Math.max(...limits.map((line) => estimateTextWidth(line, small))) - mainWidth
+  } else if (said.both !== undefined) {
+    const { both } = said
+    runs = [{ text: both, at: geometry.textAt, size }]
+    wider = estimateTextWidth(both, size) - mainWidth
+  } else {
+    const lines = said.lines!
+    wider = Math.max(...lines.map((line) => estimateTextWidth(line, small)))
+    const column = at(geometry.textAt, mainWidth / 2, 0)
+    runs = [
+      { text: main, at: at(geometry.textAt, -wider / 2, 0), size },
+      { text: lines[0], at: at(column, 0, small * 1.1), size: small },
+      { text: lines[1], at: column, size: small },
+    ]
+  }
+  // An ordinate's number starts at the end of its line: what is wider goes further on.
+  const last = kind === 'ordinate' ? geometry.extensions[geometry.extensions.length - 1] : undefined
+  const length = last ? Math.hypot(last[1].x - last[0].x, last[1].y - last[0].y) : 0
+  const shift = last && length > 0 ? { x: ((last[1].x - last[0].x) / length) * (wider / 2), y: ((last[1].y - last[0].y) / length) * (wider / 2) } : { x: 0, y: 0 }
+  const moved = (point: Vec2) => ({ x: point.x + shift.x, y: point.y + shift.y })
+  return {
+    ...geometry,
+    text: runs.map((run) => run.text).join(' '),
+    textAt: moved(geometry.textAt),
+    runs: runs.map((run) => ({ ...run, at: moved(run.at) })),
+  }
+}
+
+type PlainGeometry = Omit<DimensionGeometry, 'runs'>
+
+function plainGeometry(element: DimensionShape): PlainGeometry {
   if (element.kind === 'angular') return getAngularGeometry(element)
   if (element.kind === 'radius') return getRadiusGeometry(element)
   if (element.kind === 'diameter') return getDiameterGeometry(element)
@@ -125,7 +194,7 @@ function placeText(middle: Vec2, along: Vec2, style: { fontSize: number; textGap
   return { textAt: { x: middle.x + Math.sin(radians) * lift, y: middle.y - Math.cos(radians) * lift }, textAngle }
 }
 
-function getRadiusGeometry(element: DimensionShape): DimensionGeometry {
+function getRadiusGeometry(element: DimensionShape): PlainGeometry {
   const { from: center, to, style } = element
   const value = Math.hypot(to.x - center.x, to.y - center.y)
   const along = value > 0 ? { x: (to.x - center.x) / value, y: (to.y - center.y) / value } : { x: 1, y: 0 }
@@ -141,7 +210,7 @@ function getRadiusGeometry(element: DimensionShape): DimensionGeometry {
 }
 
 /** Through the centre `from`, from one side of the circle to `to`. */
-function getDiameterGeometry(element: DimensionShape): DimensionGeometry {
+function getDiameterGeometry(element: DimensionShape): PlainGeometry {
   const { from: center, to, style } = element
   const radius = Math.hypot(to.x - center.x, to.y - center.y)
   const along = radius > 0 ? { x: (to.x - center.x) / radius, y: (to.y - center.y) / radius } : { x: 1, y: 0 }
@@ -158,7 +227,7 @@ function getDiameterGeometry(element: DimensionShape): DimensionGeometry {
 }
 
 /** How far `from` is from the datum `vertex`, across or up, at the end `to` of its line. */
-function getOrdinateGeometry(element: DimensionShape): DimensionGeometry {
+function getOrdinateGeometry(element: DimensionShape): PlainGeometry {
   const { from, to, style } = element
   const datum = element.vertex ?? { x: 0, y: 0 }
   // y goes down on the canvas and up as it is read.
@@ -197,7 +266,7 @@ function getOrdinateGeometry(element: DimensionShape): DimensionGeometry {
   }
 }
 
-function getAngularGeometry(element: DimensionShape): DimensionGeometry {
+function getAngularGeometry(element: DimensionShape): PlainGeometry {
   const { from, to, style } = element
   const vertex = element.vertex ?? from
   const size = style.fontSize
@@ -267,6 +336,46 @@ export function dimensionText(
   usual = '',
 ): string {
   return `${style.prefix || usual}${formatDimensionValue(value * (style.factor ?? 1), precision)}${style.suffix ?? ''}`
+}
+
+/**
+ * How many decimals a tolerance is written with: what it says, or else as many as show both of its differences, and no
+ * fewer than the value's.
+ */
+export function tolerancePlaces({ upper, lower, precision }: Tolerance, usual = 2): number {
+  if (precision !== undefined) return precision
+  const needed = (difference: number) => {
+    let places = 0
+    while (places < 8 && Math.abs(Number(difference.toFixed(places)) - difference) > 1e-9) places += 1
+    return places
+  }
+  return Math.min(8, Math.max(usual, needed(upper), needed(lower)))
+}
+
+/** The words of a toleranced value: the value, and what goes with it in one of three ways. */
+export function toleranceWords(
+  value: number,
+  precision: number | undefined,
+  style: { prefix?: string; suffix?: string },
+  tolerance: Tolerance,
+  usual = '',
+): { main: string; both?: string; lines?: [string, string]; limits?: [string, string] } {
+  const places = tolerancePlaces(tolerance, precision)
+  const front = style.prefix || usual
+  const suffix = style.suffix ?? ''
+  const main = `${front}${formatDimensionValue(value, precision)}${suffix}`
+  if (tolerance.limits) {
+    const limit = (number: number) => `${front}${formatDimensionValue(number, places)}${suffix}`
+    return { main, limits: [limit(value + tolerance.upper), limit(value - tolerance.lower)] }
+  }
+  const before = TOLERANCE_TAKES_PREFIX ? (style.prefix ?? '') : ''
+  const difference = (sign: string, number: number) => {
+    const written = formatDimensionValue(number, places)
+    return `${before}${written === '0' ? '' : sign}${written}${suffix}`
+  }
+  // One line for both only where they are the same, not merely written the same.
+  if (tolerance.upper === tolerance.lower) return { main, both: `${main}±${difference('', tolerance.upper)}` }
+  return { main, lines: [difference('+', tolerance.upper), difference('-', tolerance.lower)] }
 }
 
 /** Up to `precision` decimals (2 unless given), without trailing zeros. */
