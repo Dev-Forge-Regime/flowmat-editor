@@ -153,6 +153,27 @@ describe('taking a leader’s first line away', () => {
     expect(onCanvas(next)).toEqual(onCanvas(element))
   })
 
+  it('takes a balloon’s line as it is drawn, without turning back on itself', () => {
+    // The first line comes from below on the left, the other from below on the right.
+    const element: LeaderElement = { ...balloon, branches: [[{ x: 90, y: 0 }]] }
+    const drawnPath = getLeaderGeometry(element).branches[0].path
+    const next = removeLeaderLine(element, 0)
+    expect(next.points).toHaveLength(2)
+    next.points.forEach((point, index) => {
+      expect(point.x + next.x).toBeCloseTo(drawnPath[index].x + element.x, 9)
+      expect(point.y + next.y).toBeCloseTo(drawnPath[index].y + element.y, 9)
+    })
+    expect(onCanvas(next)).toEqual(onCanvas(element))
+  })
+
+  it('adds a last piece to a line whose tip is inside the balloon', () => {
+    const { balloon: circle } = getLeaderGeometry(balloon)
+    const element: LeaderElement = { ...balloon, branches: [[{ x: circle!.center.x, y: circle!.center.y + 1 }]] }
+    const next = removeLeaderLine(element, 0)
+    expect(next.points).toHaveLength(3)
+    expect(onCanvas(next)).toEqual(onCanvas(element))
+  })
+
   it('takes a line that already gets there the same way', () => {
     const element = { ...plain, branches: [[{ x: 80, y: 20 }], [{ x: -20, y: 0 }]] }
     const next = removeLeaderLine(element, 0)

@@ -157,8 +157,8 @@ const branchPaths = (element: Branched): Vec2[][] =>
 
 /**
  * The first line a leader has once its own is taken away, and which further line gave it. The note is placed by where the
- * first line ends and the way it gets there, so a line that gets there the same way is taken; without one, the first of
- * them is given a short last piece that does.
+ * first line ends and the way it gets there, so a line that gets there the same way is taken. Without one, a balloon's
+ * takes a line as it is drawn, and otherwise the first of them is given a short last piece that does.
  */
 export function promotedLine(element: LeaderShape): { points: Vec2[]; from: number } {
   const { points, style, branches = [] } = element
@@ -177,6 +177,15 @@ export function promotedLine(element: LeaderShape): { points: Vec2[]; from: numb
   }
   const found = branches.findIndex(kept)
   if (found >= 0) return { points: [...branches[found], joint], from: found }
+  // A balloon's further line is drawn towards its middle and stops at the circle: as a first line, that very path leaves
+  // the balloon where it is. Not so where the tip is inside the circle.
+  const circle = balloon ? getLeaderGeometry(element).balloon : null
+  if (circle) {
+    for (const [from, branch] of branches.entries()) {
+      const stopped = stoppedAt(branch, circle.center, circle.radius)
+      if (stopped) return { points: stopped, from }
+    }
+  }
   const piece = balloon ? along : { x: side, y: 0 }
   const knee = { x: joint.x - piece.x * style.fontSize, y: joint.y - piece.y * style.fontSize }
   return { points: [...branches[0], knee, joint], from: 0 }
