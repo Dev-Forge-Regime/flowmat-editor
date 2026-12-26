@@ -1,3 +1,4 @@
+import type { Tolerance } from '../model/EditorElement'
 import { ellipseArcVertices } from '../geometry/EllipseArc'
 import type { DimensionStyleDefinition } from '../model/DimensionStyles'
 import { createTableElement, tableProblem } from '../elements/TableElement'
@@ -61,6 +62,7 @@ interface DimensionSettings {
   prefix?: string
   suffix?: string
   precision?: number
+  tolerance?: Tolerance
 }
 
 const MILLIMETRES: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }
@@ -188,6 +190,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
         ...(values.dec !== undefined && values.dec >= 0 ? { precision: Math.min(8, Math.round(values.dec)) } : null),
         ...(values.lfac > 0 && values.lfac !== 1 ? { factor: values.lfac } : null),
         ...wordingOf(values.post),
+        ...(typeof toleranceOf(values) === 'object' ? { tolerance: toleranceOf(values) as Tolerance } : null),
         ...(stroke ? { color: stroke } : null),
         ...(textColor ? { textColor } : null),
       }
@@ -204,6 +207,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     const leader = made.type === 'leader'
     const { arrow, other } = headOf(values, leader)
     if (other) approximate(`${entity.type} (arrowhead)`)
+    if (!leader && toleranceOf(values) === 'below') approximate(`${entity.type} (tolerance below 0)`)
     const looks = beyondUsual(values, values.scale > 0 ? values.scale : 1, leader)
     if (!definition) {
       // Without a style of the drawing's own, only the arrowhead is taken over.
@@ -1039,6 +1043,12 @@ interface DimensionStyleValues {
   scale: number
   lfac: number
   post?: string
+  /** DIMTOL, DIMLIM, DIMTP, DIMTM and DIMTDEC. */
+  tol?: number
+  lim?: number
+  tp?: number
+  tm?: number
+  tdec?: number
   dec?: number
   asz?: number
   exo?: number
@@ -1127,11 +1137,26 @@ function wordingOf(post: string | undefined): { prefix?: string; suffix?: string
   return { ...(prefix ? { prefix } : null), ...(suffix ? { suffix } : null) }
 }
 
-function dimensionSettings({ txt, scale, lfac, dec, post }: DimensionStyleValues): DimensionSettings {
+/** DIMTOL or DIMLIM: what a part may be off by. 'below' where a difference is negative, which is not kept. */
+function toleranceOf({ tol, lim, tp = 0, tm = 0, tdec }: DimensionStyleValues): Tolerance | 'below' | undefined {
+  if (!((tol ?? 0) > 0 || (lim ?? 0) > 0)) return undefined
+  if (!(tp >= 0 && tm >= 0)) return 'below'
+  return {
+    upper: tp,
+    lower: tm,
+    ...((lim ?? 0) > 0 ? { limits: true } : null),
+    ...(tdec !== undefined && tdec >= 0 ? { precision: Math.min(8, Math.round(tdec)) } : null),
+  }
+}
+
+function dimensionSettings(values: DimensionStyleValues): DimensionSettings {
+  const { txt, scale, lfac, dec, post } = values
+  const tolerance = toleranceOf(values)
   return {
     height: (txt > 0 ? txt : 2.5) * (scale > 0 ? scale : 1),
     factor: lfac > 0 ? lfac : 1,
     ...wordingOf(post),
+    ...(tolerance && tolerance !== 'below' ? { tolerance } : null),
     ...(dec !== undefined && dec >= 0 ? { precision: Math.min(8, Math.round(dec)) } : null),
   }
 }
@@ -1150,6 +1175,8 @@ function readDimensionStyles(
     ['', {
       txt: variable('$DIMTXT', 40, 2.5), scale: variable('$DIMSCALE', 40, 1), lfac: variable('$DIMLFAC', 40, 1),
       post: header.find((item) => item.type === '$DIMPOST')?.groups.find((group) => group.code === 1)?.value ?? '',
+      tol: variable('$DIMTOL', 70, 0), lim: variable('$DIMLIM', 70, 0), tp: variable('$DIMTP', 40, 0), tm: variable('$DIMTM', 40, 0),
+      ...(header.some((item) => item.type === '$DIMTDEC') ? { tdec: variable('$DIMTDEC', 70, 4) } : null),
       tsz: variable('$DIMTSZ', 40, 0), sah: variable('$DIMSAH', 70, 0),
       ...Object.fromEntries(
         ([['$DIMBLK', 'blk'], ['$DIMBLK1', 'blk1'], ['$DIMBLK2', 'blk2'], ['$DIMLDRBLK', 'ldr']] as const).map(([name, key]) => {
@@ -1167,6 +1194,12 @@ function readDimensionStyles(
       scale: numberOf(entry, 40, 1),
       lfac: numberOf(entry, 144, 1),
       ...(first(entry, 3) === undefined ? null : { post: first(entry, 3) }),
+      ...Object.fromEntries(
+        ([[71, 'tol'], [72, 'lim'], [47, 'tp'], [48, 'tm'], [272, 'tdec']] as const).flatMap(([code, key]) => {
+          const value = first(entry, code)
+          return value === undefined ? [] : [[key, toNumber(value)]]
+        }),
+      ),
       ...(precision === undefined ? null : { dec: toNumber(precision) }),
       ...Object.fromEntries(
         Object.entries({ ...STYLE_LENGTHS, 176: 'clrd', 178: 'clrt' }).flatMap(([code, key]) => {
@@ -1198,7 +1231,7 @@ function ownDimensionStyle(entity: Entity, blockOf: (value: string) => string): 
   const start = groups.findIndex((group) => group.code === 1000 && group.value.trim() === 'DSTYLE')
   const own: Partial<DimensionStyleValues> = {}
   if (start < 0) return own
-  const names: Record<number, 'scale' | 'txt' | 'lfac' | 'dec' | (typeof STYLE_LENGTHS)[keyof typeof STYLE_LENGTHS]> = { 40: 'scale', 140: 'txt', 144: 'lfac', 271: 'dec', ...STYLE_LENGTHS }
+  const names: Record<number, 'scale' | 'txt' | 'lfac' | 'dec' | 'tol' | 'lim' | 'tp' | 'tm' | 'tdec' | (typeof STYLE_LENGTHS)[keyof typeof STYLE_LENGTHS]> = { 40: 'scale', 140: 'txt', 144: 'lfac', 271: 'dec', 71: 'tol', 72: 'lim', 47: 'tp', 48: 'tm', 272: 'tdec', ...STYLE_LENGTHS }
   for (let index = start + 2; groups[index]?.code === 1070 && groups[index + 1]; index += 2) {
     const code = toNumber(groups[index].value)
     const { code: kind, value } = groups[index + 1]
@@ -1212,12 +1245,14 @@ function ownDimensionStyle(entity: Entity, blockOf: (value: string) => string): 
   return own
 }
 
-/** Whether two dimension texts say the same: the same words and the same numbers, however they are written. */
+/** Whether two dimension texts say the same: the same words and the same numbers, however they are written or stacked. */
 function sameText(a: string, b: string): boolean {
   const plain = (text: string) =>
     text
       .replace(/[Ø∅ø]/g, '⌀')
       .replace(/(\d),(\d)/g, '$1.$2')
+      // A stacked tolerance is read with a slash between its lines.
+      .replace(/\/(?=[+-])/g, '')
       .replace(/\s+/g, '')
       .replace(/\d*\.?\d+/g, (number) => String(Number(number)))
   return plain(a) === plain(b)
@@ -1404,11 +1439,13 @@ function readDimension(
     ...(settings.factor !== 1 ? { factor: settings.factor } : null),
     ...(settings.prefix ? { prefix: settings.prefix } : null),
     ...(settings.suffix ? { suffix: settings.suffix } : null),
+    ...(settings.tolerance ? { tolerance: settings.tolerance } : null),
   }
   /** What the file says to write, where it says something of its own. */
   const text = (measured: number, own = ''): { text?: string } => {
     const value = dimensionText(measured, settings.precision, worded, own)
-    if (override.trim() !== '') return { text: override.replace('<>', value) }
+    // `<>` alone asks for the measured value, which the editor writes by itself.
+    if (override.trim() !== '' && override.trim() !== '<>') return { text: override.replace('<>', value) }
     // The editor writes the value, `R` and `⌀` by itself.
     return {}
   }

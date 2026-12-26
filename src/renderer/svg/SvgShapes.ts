@@ -326,7 +326,7 @@ function getLeaderShape(element: LeaderElement): SvgShape {
 
 function getDimensionShape(element: DimensionElement): SvgShape {
   const { style } = element
-  const { line, arc, extensions, arrows, textAt, textAngle, text } = getDimensionGeometry(element)
+  const { line, arc, extensions, arrows, textAngle, runs } = getDimensionGeometry(element)
   const stroke = {
     stroke: style.stroke,
     strokeWidth: strokeWidthOf(style),
@@ -344,20 +344,19 @@ function getDimensionShape(element: DimensionElement): SvgShape {
         ([a, b]): SvgShape => ({ tag: 'line', attrs: { x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...stroke } }),
       ),
       ...arrows.map((corners): SvgShape => ({ tag: 'polygon', attrs: { points: pointsToSvgPoints(corners), fill: style.stroke } })),
-      {
+      ...runs.map(({ text, at, size }): SvgShape => ({
         tag: 'text',
         attrs: {
-          x: textAt.x,
-          y: textAt.y,
-          transform:
-            textAngle === 0 ? undefined : `rotate(${formatNumber(textAngle)} ${formatNumber(textAt.x)} ${formatNumber(textAt.y)})`,
+          x: at.x,
+          y: at.y,
+          transform: textAngle === 0 ? undefined : `rotate(${formatNumber(textAngle)} ${formatNumber(at.x)} ${formatNumber(at.y)})`,
           textAnchor: 'middle',
           fill: style.color,
           fontFamily: style.fontFamily,
-          fontSize: style.fontSize,
+          fontSize: size,
         },
         text,
-      },
+      })),
     ],
   }
 }

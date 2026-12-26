@@ -69,7 +69,7 @@ function computePaintExtent(element: EditorElement): Box2 {
     }
     case 'dimension': {
       const { fontSize } = element.style
-      const spill = fontSize * Math.max(2, (element.text?.length ?? 8) * 0.7)
+      const spill = fontSize * Math.max(2, (element.text?.length ?? (element.style.tolerance ? 20 : 8)) * 0.7)
       // The measured points, the line and, for an angle, its whole circle.
       const arc =
         element.kind === 'angular' && element.vertex
