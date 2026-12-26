@@ -312,9 +312,9 @@ AutoCAD에서 자주 쓰는데 편집기에 없는 것이다. AutoCAD 도움말�
 순서는 저장과 서버를 건드리지 않으면서 자주 쓰는 것(1, 2, 4)을 먼저 두되, 공장 배치도에서 값이 큰 밑그림(3)을 앞에
 두었다. **판**을 올리는 것(5, 6, 9, 10)은 한 번에 묶어 올리면 서버를 한 번만 바꾼다.
 
-## 저장 모양 7 — 지름·세로좌표 치수, 공차, 여러 지시선, 가리기 (설계, 아직 만들지 않았다)
+## 저장 모양 7 — 지름·세로좌표 치수, 공차, 여러 지시선, 가리기, 밑그림 (설계, 아직 만들지 않았다)
 
-판을 올리는 것 넷을 한 번에 묶는다. 서버가 한 번만 바뀌면 되고, 옛 화면은 판 7을 거절한다(모르는 종류를 틀리게 그리거나
+판을 올리는 것을 한 번에 묶는다(밑그림 `image` 요소는 아래 "밑그림" 절). 서버가 한 번만 바뀌면 되고, 옛 화면은 판 7을 거절한다(모르는 종류를 틀리게 그리거나
 지우지 않게). 아래 AutoCAD 동작은 공식 도움말에 접속하지 못해 확인하지 않았다. DXF의 도형과 그룹 코드는 ezdxf 1.4.5가
 만든 파일로 확인했다.
 
@@ -325,7 +325,7 @@ AutoCAD에서 자주 쓰는데 편집기에 없는 것이다. AutoCAD 도움말�
 - 치수 `kind`가 `diameter`나 `ordinate`
 - 치수의 `style`에 `tolerance`가 있거나, `tolerance`가 있는 치수 스타일을 치수가 가리킨다
 - 지시선에 `branches`나 `frame`이 있다
-- `wipeout` 요소
+- `wipeout`이나 `image` 요소
 
 ### 지름 치수 (DIMDIAMETER)
 
@@ -407,16 +407,18 @@ interface WipeoutElement extends BaseElement {
 
 | 곳 | 바꿀 것 |
 |---|---|
-| DB `element_type` 검사 | `wipeout` 추가(마이그레이션) |
-| `EditorElementRules` | `wipeout`(판 7, `points` 3개 이상). `dimension`의 `kind`에 `diameter`·`ordinate`(`ordinate`는 `vertex`·`axis`). `leader`의 `branches`·`frame` 검사 |
+| DB `element_type` 검사 | `wipeout`, `image` 추가(마이그레이션) |
+| `EditorElementRules` | `wipeout`(판 7, `points` 3개 이상), `image`(판 7, `source`·`pixels`). `dimension`의 `kind`에 `diameter`·`ordinate`(`ordinate`는 `vertex`·`axis`). `leader`의 `branches`·`frame` 검사 |
 | 판 정하기 (`settle`) | 위 "판을 7로 쓰는 때"를 **요소 내용으로** 본다. 지금 6을 정할 때 스타일만 보는 것도 요소의 `style`까지 보게 한다 |
 | 요청의 판 한도 | 7 |
-| 화면 변환기 `GEOMETRY_KEYS` | `leader`에 `branches`·`frame`, `wipeout: ['points']`. 지금은 모르는 종류면 변환에서 오류가 난다 |
+| 화면 변환기 `GEOMETRY_KEYS` | `leader`에 `branches`·`frame`, `wipeout: ['points']`, `image: ['source', 'pixels']`. 지금은 모르는 종류면 변환에서 오류가 난다 |
 
 ### 만드는 순서
 
-1. 편집기: 모델·읽기 검사·판 7(화면에서는 아직 못 만든다) → 서버가 받게 한 뒤
-2. 지름·세로좌표 치수 → 공차 → 가리기 → 여러 지시선. 하나에 PR 하나이고, 저마다 그리기·DXF·화면을 함께 한다.
+1. 편집기: 모델·읽기 검사·판 7(화면에서는 아직 못 만든다). 밑그림은 파일이 없을 때의 "테두리와 이름" 그리기까지.
+2. FlowMat 서버가 판 7을 받는다. 서버 시험은 편집기 `test` 아래의 고정 입력을 함께 쓴다.
+3. 지름·세로좌표 치수 → 공차 → 가리기 → 여러 지시선. 하나에 PR 하나이고, 저마다 그리기·DXF·화면을 함께 한다.
+4. 밑그림 넣기 화면과 파일 API(PNG·JPEG부터, PDF는 그다음).
 
 ## 밑그림 (IMAGE, PDF) — 짧은 설계 (아직 만들지 않았다)
 
@@ -437,7 +439,7 @@ interface ImageElement extends BaseElement {   // x, y, width, height, rotation,
 }
 ```
 
-- 새 종류라 판을 올린다. 판 7을 서버에 넣기 전에 함께 정하면 7에 넣고, 아니면 8이다.
+- 새 종류라 판을 올린다. **판 7에 넣는다**(서버와 옛 화면의 판을 두 번 올리지 않는다).
 - 주소나 파일 내용을 담지 않으므로 문서를 여는 것만으로 밖의 것을 불러오지 않는다. 문서 크기도 늘지 않는다.
 
 ### 호스트가 주는 것 (`DraftingEditor`의 prop)
@@ -453,7 +455,9 @@ images?: {
 
 - PDF를 그림으로 바꾸는 것도 호스트의 몫이다(편집기는 실행 의존성을 늘리지 않는다). 호스트는 `resolve`에서 그 쪽의
   그림을 준다.
-- 파일 형식·크기 제한, 권한, 삭제, 도면을 복사할 때 파일을 함께 복사할지는 호스트가 정한다.
+- 파일 형식·크기 제한, 권한, 삭제, 도면을 복사할 때 파일을 함께 복사할지는 호스트가 정한다. 형식은 PNG·JPEG부터이고
+  PDF는 그다음이다. **SVG 파일은 받지 않는다.**
+- 편집기는 `resolve`가 준 주소 가운데 `blob:`, `data:image/`(SVG 제외), 같은 출처만 그린다. 나머지는 테두리로 둔다.
 - prop이 없거나 `resolve`가 null이면 **테두리와 파일 이름**을 그린다. 요소는 지우지 않는다. 다른 도면에서 붙여넣은
   밑그림도 같다.
 
