@@ -1,5 +1,6 @@
 import type { EditorDocument } from './EditorDocument'
 import type { EditorElement } from './EditorElement'
+import type { Layout } from './Layout'
 
 /** Whether two values of a document say the same, whatever order their keys are in. */
 function same(a: unknown, b: unknown): boolean {
@@ -51,6 +52,57 @@ function applyItems<T extends Item>(
 }
 
 /**
+ * A layout with what the step changed on it changed, where that is still as `from` has it: its elements and viewports
+ * one by one, its other fields each by itself. Itself when nothing of the step is left to do.
+ */
+function applyLayout(current: Layout, from: Layout, to: Layout, placeable: (element: EditorElement) => boolean): Layout {
+  const [now, was, will] = [current, from, to] as unknown as Record<string, unknown>[]
+  const fields: Record<string, unknown> = { ...now }
+  let changed = false
+  for (const key of new Set([...Object.keys(was), ...Object.keys(will)])) {
+    if (key === 'id' || key === 'elements' || key === 'viewports' || same(was[key], will[key]) || !same(now[key], was[key])) continue
+    changed = true
+    if (will[key] === undefined) delete fields[key]
+    else fields[key] = will[key]
+  }
+  const elements = applyItems(current.elements, from.elements, to.elements, undefined, placeable)
+  const viewports = applyItems(current.viewports, from.viewports, to.viewports)
+  if (!changed && elements === current.elements && viewports === current.viewports) return current
+  return { ...(fields as unknown as Layout), elements, viewports }
+}
+
+/** The layouts with the step taken on each, and those it adds or takes away, as long as nobody has changed them. */
+function applyLayouts(
+  current: readonly Layout[],
+  from: readonly Layout[],
+  to: readonly Layout[],
+  placeable: (element: EditorElement) => boolean,
+): readonly Layout[] {
+  const before = new Map(from.map((layout) => [layout.id, layout]))
+  const after = new Map(to.map((layout) => [layout.id, layout]))
+  const merged = current.map((layout) => {
+    const [was, will] = [before.get(layout.id), after.get(layout.id)]
+    return was && will && was !== will ? applyLayout(layout, was, will, placeable) : layout
+  })
+  const kept = merged.some((layout, index) => layout !== current[index]) ? merged : current
+  // Whole layouts come and go as items do: one another has changed since stays.
+  const gone = from.filter((layout) => !after.has(layout.id))
+  const come = to.filter((layout) => !before.has(layout.id))
+  return applyItems(kept, gone, come, undefined, (layout) => layout.elements.every(placeable))
+}
+
+/**
+ * Whether the step worked on a layout that is not in the document any more: there is nothing of that to take back, and
+ * what came before it is not what was asked for.
+ */
+export function stepLostItsLayout(current: EditorDocument, from: EditorDocument, to: EditorDocument): boolean {
+  return (from.layouts ?? []).some((was) => {
+    const will = to.layouts?.find((layout) => layout.id === was.id)
+    return (!will || !same(was, will)) && !current.layouts?.some((layout) => layout.id === was.id)
+  })
+}
+
+/**
  * The document with a list that may be left out altogether. Where nothing is in it, it is there or not as the step
  * says, as long as that is still as `from` has it.
  */
@@ -94,7 +146,7 @@ export function applyStep(current: EditorDocument, from: EditorDocument, to: Edi
   const stylesBack = added(currentStyles, from.dimensionStyles ?? [], to.dimensionStyles ?? [])
   const elements = applyItems(current.elements, from.elements, to.elements, undefined, placeable)
   const currentLayouts = current.layouts ?? []
-  const layouts = applyItems(currentLayouts, from.layouts ?? [], to.layouts ?? [], undefined, (layout) => layout.elements.every(placeable))
+  const layouts = applyLayouts(currentLayouts, from.layouts ?? [], to.layouts ?? [], placeable)
 
   // Then what the step takes away goes, unless something still there uses it, on a layout too.
   const drawn = [...elements, ...layouts.flatMap((layout) => layout.elements)]

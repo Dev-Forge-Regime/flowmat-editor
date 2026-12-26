@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { createLineElement } from '../elements/LineElement'
-import { applyStep } from './DocumentSteps'
+import { applyStep, stepLostItsLayout } from './DocumentSteps'
 import { createEmptyEditorDocument, type EditorDocument } from './EditorDocument'
 import type { EditorElement } from './EditorElement'
 import { createLayer } from './EditorLayer'
@@ -110,6 +110,46 @@ describe('a step with dimension styles and layouts', () => {
   it('leaves a layout another has changed since', () => {
     const now = theirs({ ...after, layouts: [{ ...layout('l1'), name: 'renamed' }] })
     expect(applyStep(now, after, before).layouts![0].name).toBe('renamed')
+  })
+})
+
+describe('a step on a layout others work on too', () => {
+  const view = { id: 'v', x: 10, y: 10, width: 100, height: 100, center: { x: 0, y: 0 }, scale: 1 }
+  const sheet: Layout = { id: 'l', name: 'A', paper: 'A4', landscape: true, viewports: [view], elements: [line('t', 1)] }
+  const before = doc({ layouts: [sheet] })
+  // Mine: a line drawn on the paper.
+  const after = doc({ layouts: [{ ...sheet, elements: [...sheet.elements, line('mine', 2)] }] })
+  const ids = (document: EditorDocument) => document.layouts![0].elements.map((element) => element.id)
+
+  it('takes back what I drew and leaves what another drew on the same layout', () => {
+    const now = theirs({ ...after, layouts: [{ ...after.layouts![0], elements: [...after.layouts![0].elements, line('other', 3)] }] })
+    const undone = applyStep(now, after, before)
+    expect(ids(undone)).toEqual(['t', 'other'])
+    expect(ids(applyStep(undone, before, after))).toEqual(['t', 'other', 'mine'])
+  })
+
+  it('takes it back where another has renamed the layout or set a viewport’s scale', () => {
+    const now = theirs({ ...after, layouts: [{ ...after.layouts![0], name: 'B', viewports: [{ ...view, scale: 50 }] }] })
+    const undone = applyStep(now, after, before)
+    expect(ids(undone)).toEqual(['t'])
+    expect([undone.layouts![0].name, undone.layouts![0].viewports[0].scale]).toEqual(['B', 50])
+  })
+
+  it('takes back a viewport and a field one by one', () => {
+    const second = { ...view, id: 'w', x: 150 }
+    const mine = doc({ layouts: [{ ...sheet, name: 'Mine', viewports: [{ ...view, scale: 5 }, second] }] })
+    const now = theirs({ ...mine, layouts: [{ ...mine.layouts![0], landscape: false, viewports: [{ ...view, scale: 5 }, second, { ...view, id: 'x' }] }] })
+    const undone = applyStep(now, mine, before).layouts![0]
+    expect([undone.name, undone.landscape, undone.viewports.map((entry) => [entry.id, entry.scale])]).toEqual(['A', false, [['v', 1], ['x', 1]]])
+  })
+
+  it('knows a step whose layout another has taken out, and does nothing for it', () => {
+    const now = theirs({ ...after, layouts: [] })
+    expect(applyStep(now, after, before)).toBe(now)
+    expect(stepLostItsLayout(now, after, before)).toBe(true)
+    expect(stepLostItsLayout(theirs(after), after, before)).toBe(false)
+    // A step that did nothing to the layout is not one of those.
+    expect(stepLostItsLayout(now, doc({ layouts: [sheet], units: 'mm' }), before)).toBe(false)
   })
 })
 
