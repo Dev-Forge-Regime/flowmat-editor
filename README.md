@@ -506,8 +506,10 @@ history.current!.merge(theirs); setDocument(theirs)                      // some
 ```
 
 After a `merge`, undo and redo change back only what is still as the step left it (element by element, layer by layer,
-block by block, and units and scale), so they never take back the other person's change. A step they have overtaken
-entirely is passed over. Two limits: what both changed stays theirs, even the parts of it they did not touch; and an
+block by block, a layout's elements and viewports one by one and its other fields each by itself, and units and
+scale), so they never take back the other person's change. A step they have overtaken entirely is passed over, but where
+the step's layout has been removed, that undo does nothing more: it does not go on to an earlier step. Where a host gives
+one of my elements a new id while merging, the steps do not learn of it, and undo no longer reaches that element. Two limits: what both changed stays theirs, even the parts of it they did not touch; and an
 element is compared as a whole, so a server that rewrites numbers or adds fields to elements makes earlier steps count as
 theirs.
 

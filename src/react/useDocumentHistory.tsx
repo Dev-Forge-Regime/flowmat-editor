@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { applyStep } from '../model/DocumentSteps'
+import { applyStep, stepLostItsLayout } from '../model/DocumentSteps'
 import type { EditorDocument } from '../model/EditorDocument'
 
 const MOST_STEPS = 100
@@ -48,7 +48,11 @@ export function useDocumentHistory(document: EditorDocument, onChange: (document
       const step = side === 'past' ? left.pop()! : left.shift()!
       const [from, to] = side === 'past' ? [step.after, step.before] : [step.before, step.after]
       const next = applyStep(current.current, from, to)
-      if (next === current.current) continue
+      if (next === current.current) {
+        // Its layout is gone: the step goes too, and no earlier one is taken in its place.
+        if (stepLostItsLayout(current.current, from, to)) break
+        continue
+      }
       if (side === 'past') show(next, left, [step, ...steps.current.future])
       else show(next, [...steps.current.past, step], left)
       return
