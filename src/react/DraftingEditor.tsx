@@ -81,6 +81,8 @@ const DIMENSION_TOOLS = {
   'dimension-linear': 'linear',
   'dimension-aligned': 'aligned',
   'dimension-radius': 'radius',
+  'dimension-diameter': 'diameter',
+  'dimension-ordinate': 'ordinate',
   'dimension-angle': 'angular',
 } as const
 
@@ -283,6 +285,11 @@ const DEFAULT_LABELS = {
   'dimension-linear': 'Linear dimension',
   'dimension-aligned': 'Aligned dimension',
   'dimension-radius': 'Radius',
+  'dimension-diameter': 'Diameter',
+  'dimension-ordinate': 'Ordinate',
+  'ordinate-datum': 'Datum (d)',
+  'ordinate-x': 'X (x)',
+  'ordinate-y': 'Y (y)',
   'dimension-angle': 'Angle',
   'dimension-continue': 'Continue dimension',
   'dimension-baseline': 'Baseline dimension',
@@ -483,7 +490,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -495,7 +502,7 @@ const MODIFY_TOOLS: readonly DraftingTool[] = [
 ]
 const CHAIN_TOOLS: Partial<Record<DraftingTool, ChainMode>> = { 'dimension-continue': 'continue', 'dimension-baseline': 'baseline' }
 const DIMENSIONING_TOOLS: readonly DraftingTool[] = [
-  'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
+  'dimension-linear', 'dimension-aligned', 'dimension-radius', 'dimension-diameter', 'dimension-ordinate', 'dimension-angle', 'dimension-continue', 'dimension-baseline',
 ]
 
 /** The toolbar's tabs, in the order they stand. What is always shown is not on one. */
@@ -538,6 +545,8 @@ const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circl
 
 /** What the tool waits for, in English. */
 const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
+  datum: 'The point that counts as 0',
+  'leader-end': 'End of the line, where the number is written (d: datum, x, y)',
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
   'arc-end': 'End of the arc (l: line, c: close, Enter: finish)',
   through: 'A point on the arc',
@@ -2096,11 +2105,13 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }
     else if (
       (((tool === 'polyline' || tool === 'spline') && draw.state.points.length > 0 && (tool === 'polyline' ? /^[alc]$/ : /^c$/).test(key)) ||
-        (tool === 'ellipse' && draw.state.points.length === 0 && /^[ac]$/.test(key))) &&
+        (tool === 'ellipse' && draw.state.points.length === 0 && /^[ac]$/.test(key)) ||
+        (tool === 'dimension-ordinate' && /^[dxy]$/.test(key))) &&
       !event.ctrlKey && !event.metaKey
     ) {
       event.preventDefault()
-      draw.submit(key)
+      if (tool === 'dimension-ordinate') dimension.submit(key)
+      else draw.submit(key)
     } else if (
       commandLine && !readOnly && !event.ctrlKey && !event.metaKey && !event.altKey &&
       // `Process` is what a key is called while an input method has it.
@@ -2612,6 +2623,19 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
             <label>
               {text['text-size']} <input size={4} value={textSize} onChange={(event) => setTextSize(event.target.value)} />
             </label>
+          )}
+          {tool === 'dimension-ordinate' && (
+            <>
+              <button type="button" aria-pressed={dimension.state.pickingDatum ?? false} onClick={() => dimension.submit('d')}>
+                {text['ordinate-datum']}
+              </button>
+              <button type="button" aria-pressed={dimension.state.axis === 'horizontal'} onClick={() => dimension.submit('x')}>
+                {text['ordinate-x']}
+              </button>
+              <button type="button" aria-pressed={dimension.state.axis === 'vertical'} onClick={() => dimension.submit('y')}>
+                {text['ordinate-y']}
+              </button>
+            </>
           )}
           {tool === 'ellipse' && draw.state.points.length === 0 && (
             <>

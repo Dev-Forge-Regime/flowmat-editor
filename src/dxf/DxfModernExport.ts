@@ -430,17 +430,30 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     const definition =
       element.kind === 'radius'
         ? from
+        : element.kind === 'diameter'
+          ? place({ x: 2 * element.from.x - element.to.x, y: 2 * element.from.y - element.to.y })
+        : element.kind === 'ordinate'
+          ? vertex
         : element.kind === 'angular'
           ? place({
               x: geometry.arc!.center.x + geometry.arc!.radius * Math.cos(geometry.arc!.startAngle + geometry.arc!.sweep / 2),
               y: geometry.arc!.center.y + geometry.arc!.radius * Math.sin(geometry.arc!.startAngle + geometry.arc!.sweep / 2),
             })
           : place(getDimensionLine(element)[1])
-    out.pair(2, name).point(definition).point(at, 11).pair(70, 32 | types[element.kind]).pair(71, 8)
+    // 64 says an ordinate writes how far across.
+    const across = element.kind === 'ordinate' && element.axis !== 'vertical' ? 64 : 0
+    out.pair(2, name).point(definition).point(at, 11).pair(70, 32 | across | types[element.kind]).pair(71, 8)
     if (element.text !== undefined) out.pair(1, letters(element.text))
     out.pair(3, text(styleNameOf(element)))
+    // A turned ordinate measures along turned axes: 51 is how far the drawing's x axis is from them, as DXF has it.
+    const axes = ((element.rotation % 360) + 360) % 360
+    if (element.kind === 'ordinate' && axes > 1e-9) out.pair(51, axes)
     if (element.kind === 'radius') {
       out.pair(100, 'AcDbRadialDimension').point(to, 15).pair(40, 0)
+    } else if (element.kind === 'diameter') {
+      out.pair(100, 'AcDbDiametricDimension').point(to, 15).pair(40, 0)
+    } else if (element.kind === 'ordinate') {
+      out.pair(100, 'AcDbOrdinateDimension').point(from, 13).point(to, 14)
     } else if (element.kind === 'angular') {
       out.pair(100, 'AcDb3PointAngularDimension').point(from, 13).point(to, 14).point(vertex, 15)
     } else {
@@ -573,7 +586,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       }
       if (element.type !== 'insert' && element.opacity * element.style.opacity < 1) note(element.id, 'opacity-left-out')
       // Written from the releases that bring their tools; until then they are said to be left out.
-      if (element.type === 'wipeout' || element.type === 'image' || (element.type === 'dimension' && (element.kind === 'diameter' || element.kind === 'ordinate'))) {
+      if (element.type === 'wipeout' || element.type === 'image') {
         note(element.id, 'left-out')
         continue
       }

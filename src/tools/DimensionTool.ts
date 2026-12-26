@@ -1,3 +1,4 @@
+import { toCanvasPoint } from '../geometry/Placement'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { getElementPath } from '../edit/Path'
 import { arcContainsAngle, distanceToArc, getPolylineSegments, type PolylineSegment } from '../geometry/Arc'
@@ -14,10 +15,16 @@ export interface DimensionToolState {
   line: { start: Vec2; end: Vec2; pick: Vec2 } | null
   /** What each measured point can follow, in the order of `points`. */
   anchors?: readonly (DimensionAnchor | null)[]
+  /** `ordinate` only: the point that counts as 0, where one was said; else the last one's, or (0, 0). */
+  datum?: Vec2
+  /** `ordinate` only: the next point is the datum. */
+  pickingDatum?: boolean
+  /** `ordinate` only: whether the distance across or up is written, where said; else the way the line is pulled. */
+  axis?: 'horizontal' | 'vertical'
 }
 
 /** What the tool waits for. */
-export type DimensionStep = 'first-point' | 'second-point' | 'position' | 'circle' | 'first-line' | 'second-line'
+export type DimensionStep = 'first-point' | 'second-point' | 'position' | 'circle' | 'first-line' | 'second-line' | 'datum' | 'leader-end'
 
 export interface DimensionToolOptions {
   /** The id and look of the dimension to make. */
@@ -37,9 +44,33 @@ export function startDimension(kind: DimensionElement['kind']): DimensionToolSta
 
 export function getDimensionStep(state: DimensionToolState): DimensionStep {
   const { kind, points, line } = state
-  if (kind === 'radius') return 'circle'
+  if (kind === 'radius' || kind === 'diameter') return 'circle'
+  if (kind === 'ordinate') return state.pickingDatum ? 'datum' : points.length === 0 ? 'first-point' : 'leader-end'
   if (kind === 'angular') return points.length > 0 ? 'position' : line ? 'second-line' : 'first-line'
   return points.length === 0 ? 'first-point' : points.length === 1 ? 'second-point' : 'position'
+}
+
+/**
+ * A typed word of DIMORDINATE: `d` for another datum, `x` or `y` for which distance is written; said again, taken back.
+ * Null where the word is none of these.
+ */
+export function dimensionWord(state: DimensionToolState, word: string): DimensionToolState | null {
+  if (state.kind !== 'ordinate') return null
+  const typed = word.trim().toLowerCase()
+  if (typed === 'd') return { ...state, points: [], anchors: [], pickingDatum: !state.pickingDatum }
+  if (typed !== 'x' && typed !== 'y') return null
+  const axis = typed === 'x' ? 'horizontal' : 'vertical'
+  return { ...state, axis: state.axis === axis ? undefined : axis }
+}
+
+/** The datum a new ordinate dimension measures from: the one said, else the last one's, else (0, 0). */
+export function ordinateDatum(state: DimensionToolState, elements: readonly EditorElement[]): Vec2 {
+  if (state.datum) return state.datum
+  let last: DimensionElement | null = null
+  for (const element of elements) {
+    if (element.type === 'dimension' && element.kind === 'ordinate' && (!last || element.order > last.order)) last = element
+  }
+  return last?.vertex ? toCanvasPoint(last)(last.vertex) : { x: 0, y: 0 }
 }
 
 /**
@@ -56,6 +87,12 @@ export function dimensionAt(
   const tolerance = options.tolerance ?? 6
 
   switch (getDimensionStep(state)) {
+    case 'datum':
+      return { state: { ...state, datum: point, pickingDatum: false }, dimension: null }
+    case 'leader-end': {
+      const dimension = dimensionPreview(state, point, options, elements)
+      return dimension ? { state: { ...startDimension(state.kind), datum: state.datum }, dimension } : unchanged
+    }
     case 'first-point':
       return { state: { ...state, points: [point], anchors: [options.anchor ?? null] }, dimension: null }
     case 'second-point': {
@@ -73,7 +110,7 @@ export function dimensionAt(
       const to = { x: arc.center.x + arc.radius * Math.cos(angle), y: arc.center.y + arc.radius * Math.sin(angle) }
       // The centre of a circle is its `move-0` grip; `updateAnchoredDimensions` lets it go where there is no such circle.
       const anchors = { from: { elementId: found.elementId, grip: 'move-0' } }
-      return { state, dimension: createDimensionElement({ ...look(options), kind: 'radius', from: arc.center, to, anchors }) }
+      return { state, dimension: createDimensionElement({ ...look(options), kind: state.kind, from: arc.center, to, anchors }) }
     }
     case 'first-line': {
       const found = nearestPiece(elements, point, tolerance, false)
@@ -102,7 +139,19 @@ export function dimensionPreview(
   state: DimensionToolState,
   pointer: Vec2,
   options: DimensionToolOptions,
+  elements: readonly EditorElement[] = [],
 ): DimensionElement | null {
+  if (getDimensionStep(state) === 'leader-end') {
+    const [from] = state.points
+    if (from.x === pointer.x && from.y === pointer.y) return null
+    // Pulled sideways it says how far up the point is; pulled up or down, how far across.
+    const axis = state.axis ?? (Math.abs(pointer.x - from.x) >= Math.abs(pointer.y - from.y) ? 'vertical' : 'horizontal')
+    const anchor = state.anchors?.[0]
+    return createDimensionElement({
+      ...look(options), kind: 'ordinate', axis, from, to: pointer, vertex: ordinateDatum(state, elements),
+      ...(anchor ? { anchors: { from: anchor } } : null),
+    })
+  }
   if (getDimensionStep(state) !== 'position') return null
   const { kind, points } = state
 

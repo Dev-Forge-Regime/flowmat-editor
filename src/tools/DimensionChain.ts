@@ -17,7 +17,7 @@ const BASELINE_SPACING = 1.5 * 0.72
 
 /** Whether dimensions can be continued from this one. */
 export function canChain(element: EditorElement): element is DimensionElement {
-  return element.type === 'dimension' && element.kind !== 'radius'
+  return element.type === 'dimension' && element.kind !== 'radius' && element.kind !== 'diameter' && element.kind !== 'ordinate'
 }
 
 /** The dimension to go on from: the one chosen, else the last one made that can be. */

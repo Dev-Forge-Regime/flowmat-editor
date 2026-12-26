@@ -8,7 +8,8 @@ import { getDrawnElements } from '../model/Block'
 import { toElementId, type ElementId } from '../model/ElementId'
 import { paperFontSize } from '../model/PaperSize'
 import type { ObjectSnap } from '../snapping/ObjectSnap'
-import { dimensionAt, dimensionPreview, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
+import { dimensionAt, dimensionPreview,
+  dimensionWord, getDimensionStep, startDimension, type DimensionToolState } from '../tools/DimensionTool'
 import { resolveDrawingPoint, type SnapSettings } from '../tools/DrawingPoint'
 import { toReferenceElements, type ReferenceBox } from '../tools/ReferenceBox'
 import { SnapMarker } from './SnapMarker'
@@ -67,11 +68,11 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
   /** The pointer, snapped while a measured point is awaited. */
   function follow(pointer: Vec2): Vec2 {
     const step = getDimensionStep(latest.current.state)
-    const snapping = step === 'first-point' || step === 'second-point'
+    const snapping = step === 'first-point' || step === 'second-point' || step === 'datum'
     const found = snapping
       ? resolveDrawingPoint(elements(), pointer, { snapRadius: snapPixels / document.camera.zoom, gridSize, ...options.snapping })
       : // Where the line stands lands on the grid too; a circle or line picked does not move.
-        step === 'position' ? resolveDrawingPoint([], pointer, { snapRadius: 0, gridSize }) : { point: pointer, snap: null }
+        step === 'position' || step === 'leader-end' ? resolveDrawingPoint([], pointer, { snapRadius: 0, gridSize }) : { point: pointer, snap: null }
     update({ ...latest.current, cursor: found.point, snap: found.snap })
     return found.point
   }
@@ -81,7 +82,7 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     const state = latest.current.state
     // An id is taken only when this point can finish a dimension.
     const step = getDimensionStep(state)
-    const id = step === 'position' || step === 'circle' ? nextId() : toElementId('dimension-preview')
+    const id = step === 'position' || step === 'circle' || step === 'leader-end' ? nextId() : toElementId('dimension-preview')
     const anchor = snap && (step === 'first-point' || step === 'second-point') ? anchorAt(document, snap.elementIds[0], point) : null
     const result = dimensionAt(state, elements(), point, { ...toolOptions(id), anchor })
     if (result.state === state && !result.dimension) return false
@@ -90,10 +91,11 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     return true
   }
 
-  const preview = kind && running.cursor ? dimensionPreview(running.state, running.cursor, toolOptions(toElementId('dimension-preview'))) : null
+  const preview = kind && running.cursor ? dimensionPreview(running.state, running.cursor, toolOptions(toElementId('dimension-preview')), elements()) : null
 
   return {
     step: kind ? getDimensionStep(running.state) : null,
+    state: running.state,
     previewElement: preview,
     overlay: kind && running.snap ? <SnapMarker snap={running.snap} size={6 / document.camera.zoom} /> : null,
     onPointerDown(event: SvgEditorPointerEvent) {
@@ -111,6 +113,11 @@ export function useDimensionTool(options: UseDimensionToolOptions) {
     submit(text: string): boolean {
       if (!kind) return false
       const { state, cursor } = latest.current
+      const said = dimensionWord(state, text)
+      if (said) {
+        update({ ...latest.current, state: said, snap: null })
+        return true
+      }
       const point = parsePointInput(text, { from: state.points[state.points.length - 1], cursor: cursor ?? undefined, units: document.units })
       return point !== null && take(point, null)
     },

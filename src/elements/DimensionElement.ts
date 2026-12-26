@@ -35,9 +35,9 @@ export function createDimensionElement(input: CreateDimensionElementInput): Dime
   const kind = input.kind ?? 'aligned'
   const axis = input.axis ?? (Math.abs(input.to.x - input.from.x) >= Math.abs(input.to.y - input.from.y) ? 'horizontal' : 'vertical')
   const offset = input.offset ?? 0
-  const vertex = kind === 'angular' ? input.vertex : undefined
-  if (kind === 'angular' && !vertex) {
-    throw new Error('An angular dimension needs a vertex.')
+  const vertex = kind === 'angular' || kind === 'ordinate' ? input.vertex : undefined
+  if ((kind === 'angular' || kind === 'ordinate') && !vertex) {
+    throw new Error(`An ${kind} dimension needs a vertex.`)
   }
   const bounds = boxFromPoints(getDimensionExtent({ kind, axis, vertex, from: input.from, to: input.to, offset }))
 
@@ -45,7 +45,7 @@ export function createDimensionElement(input: CreateDimensionElementInput): Dime
     ...createBaseElement({ ...input, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }),
     type: 'dimension',
     kind,
-    ...(kind === 'linear' ? { axis } : null),
+    ...(kind === 'linear' || kind === 'ordinate' ? { axis } : null),
     from: { x: input.from.x - bounds.x, y: input.from.y - bounds.y },
     to: { x: input.to.x - bounds.x, y: input.to.y - bounds.y },
     ...(vertex === undefined ? null : { vertex: { x: vertex.x - bounds.x, y: vertex.y - bounds.y } }),

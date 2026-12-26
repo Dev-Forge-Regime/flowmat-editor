@@ -103,12 +103,13 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
     case 'freehand':
       return [at('move', 0, center)]
     case 'dimension': {
-      if (element.kind === 'radius') return [at('move', 0, element.from), at('vertex', 1, element.to)]
-      const hold = dimensionHold(element)
+      if (element.kind === 'radius' || element.kind === 'diameter') return [at('move', 0, element.from), at('vertex', 1, element.to)]
+      // An ordinate has no line to stand off: its end is a point like the others.
+      const hold = element.kind === 'ordinate' ? null : dimensionHold(element)
       return [
         at('vertex', 0, element.from),
         at('vertex', 1, element.to),
-        ...(element.kind === 'angular' && element.vertex ? [at('vertex', 2, element.vertex)] : []),
+        ...((element.kind === 'angular' || element.kind === 'ordinate') && element.vertex ? [at('vertex', 2, element.vertex)] : []),
         ...(hold ? [at('offset', 0, hold)] : []),
       ]
     }
@@ -328,7 +329,7 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
       return mapLeader(rebox(dragged, box), (point) => shifted(point, box))
     }
     case 'dimension':
-      return element.kind === 'radius' && held.kind === 'move' ? moved() : dragDimension(element, held, to)
+      return (element.kind === 'radius' || element.kind === 'diameter') && held.kind === 'move' ? moved() : dragDimension(element, held, to)
     case 'insert':
     case 'text':
     case 'freehand':

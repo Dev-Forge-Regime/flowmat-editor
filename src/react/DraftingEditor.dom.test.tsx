@@ -2750,3 +2750,24 @@ describe('editing a block’s definition', () => {
     expect(host.textContent).toContain('changed by another')
   })
 })
+
+describe('the diameter and ordinate tools', () => {
+  it('are chosen by their buttons; the ordinate asks for its datum on d', () => {
+    let latest: EditorDocument = { ...drawing, elements: [] }
+    const onChange = (next: EditorDocument) => {
+      latest = next
+      shown.again({ document: next, onChange })
+    }
+    const shown = show({ document: latest })
+    shown.again({ document: latest, onChange })
+    click(button('Ordinate')!)
+    key('d')
+    expect(button('Datum (d)')!.getAttribute('aria-pressed')).toBe('true')
+    expect(host.textContent).toContain('counts as 0')
+    point(100, 500)
+    point(300, 400)
+    point(300, 200)
+    expect(latest.elements[0]).toMatchObject({ type: 'dimension', kind: 'ordinate', axis: 'horizontal' })
+    expect(button('Diameter')).toBeDefined()
+  })
+})
