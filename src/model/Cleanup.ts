@@ -231,7 +231,7 @@ function rehung(
     const grip = there.find((entry) => entry.id === anchor.grip) ?? there[0]
     // A radius also measures: the circle that takes its place has to be as large.
     const sized =
-      dimension.kind !== 'radius' || key !== 'from' ||
+      (dimension.kind !== 'radius' && dimension.kind !== 'diameter') || key !== 'from' ||
       (target.type === 'ellipse' && Math.abs(target.width / 2 - Math.hypot(dimension.to.x - local.x, dimension.to.y - local.y)) <= SAME)
     if (!grip || !sized) {
       changed = true

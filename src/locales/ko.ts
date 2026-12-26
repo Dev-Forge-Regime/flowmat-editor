@@ -26,7 +26,7 @@ const labels: DraftingLabels = {
   'clipboard-refused': '클립보드에 붙여 넣을 도면 없음', align: '정렬', 'align-scale-yes': '크기 맞춤',
   'align-scale-no': '크기 유지', offset: '간격 띄우기', trim: '자르기', extend: '늘이기', fillet: '모깎기', chamfer: '모따기',
   stretch: '신축', insert: '블록 삽입', break: '끊기', 'array-polar': '원형 배열', 'dimension-linear': '선형 치수',
-  'dimension-aligned': '정렬 치수', 'dimension-radius': '반지름', 'dimension-angle': '각도',
+  'dimension-aligned': '정렬 치수', 'dimension-radius': '반지름', 'dimension-diameter': '지름', 'dimension-ordinate': '좌표 치수', 'ordinate-datum': '기준점 (d)', 'ordinate-x': 'X 값 (x)', 'ordinate-y': 'Y 값 (y)', 'dimension-angle': '각도',
   'dimension-continue': '연속 치수', 'dimension-baseline': '기준선 치수',
   'no-base-dimension': '선형·정렬·각도 치수를 먼저 만들거나 선택', erase: '지우기', undo: '실행 취소', redo: '다시 실행',
   ortho: '직교', distance: '거리', radius: '반지름 값', input: '점 또는 거리', sides: '변의 수', 'text-size': '문자 크기',
@@ -72,7 +72,7 @@ const labels: DraftingLabels = {
 }
 
 const prompts: Record<DraftingPromptStep, string> = {
-  'next-point': '다음 점 (a: 호, c: 닫기, Enter: 끝)', 'arc-end': '호의 끝점 (l: 선, c: 닫기, Enter: 끝)',
+  datum: '0으로 칠 점', 'leader-end': '지시선 끝(글 자리) (d: 기준점, x, y)', 'next-point': '다음 점 (a: 호, c: 닫기, Enter: 끝)', 'arc-end': '호의 끝점 (l: 선, c: 닫기, Enter: 끝)',
   through: '호가 지나는 점', end: '끝점', center: '중심', radius: '반지름: 누르거나 입력', 'ellipse-first': '축의 끝점 (c: 중심 기준, a: 호)', 'ellipse-center': '타원의 중심 (c: 축 끝점 기준, a: 호)', 'ellipse-other-end': '축의 다른 끝점', 'ellipse-axis-end': '축의 끝점', 'ellipse-distance': '다른 축의 반지름: 누르거나 길이 입력', 'ellipse-start-angle': '호의 시작: 누르거나 각도 입력', 'ellipse-end-angle': '호의 끝 (반시계 방향): 누르거나 각도 입력',
   'opposite-corner': '반대쪽 구석', 'text-position': '문자를 시작할 곳', text: '문자를 입력하고 Enter',
   select: '대상을 누르세요', 'window-first': '옮길 점을 감싸는 상자의 첫 구석', 'window-opposite': '반대쪽 구석',

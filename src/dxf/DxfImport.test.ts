@@ -192,7 +192,7 @@ describe('dimensions, hatches and splines', () => {
       // Measured at 30° to the points.
       ['linear', 'horizontal', expect.closeTo(2598.0762, 3), '2598'],
       ['radius', '', 800, 'R800'],
-      ['radius', '', 600, '⌀1200'],
+      ['diameter', '', 1200, '⌀1200'],
       ['angular', '', 90, '90°'],
       ['angular', '', expect.closeTo(60, 3), '60°'],
       ['linear', 'horizontal', 5000, 'W 5000 mm'],

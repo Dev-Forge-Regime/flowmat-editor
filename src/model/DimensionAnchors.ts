@@ -92,7 +92,7 @@ export function updateAnchoredDimensions(previous: EditorDocument, next: EditorD
         kept[key] = anchor
         continue
       }
-      if (dimension.kind === 'radius') {
+      if (dimension.kind === 'radius' || dimension.kind === 'diameter') {
         // Only the centre is held: the other end keeps its direction, on the circle whatever its size now.
         if (key !== 'from' || target?.type !== 'ellipse' || Math.abs(target.width - target.height) > SAME) {
           relinked = true

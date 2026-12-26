@@ -1,3 +1,4 @@
+import { estimateTextWidth } from '../elements/TextLayout'
 import { ORDINATE_IS_ABSOLUTE } from './Unverified'
 import { getArcBounds, type Arc } from './Arc'
 import type { Vec2 } from './Vec2'
@@ -165,14 +166,17 @@ function getOrdinateGeometry(element: DimensionShape): DimensionGeometry {
   const value = ORDINATE_IS_ABSOLUTE ? Math.abs(signed) : signed
   const length = Math.hypot(to.x - from.x, to.y - from.y)
   const along = length > 0 ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : { x: 1, y: 0 }
+  const text = element.text ?? dimensionText(value, element.precision, style)
+  // Past the end of the line, not across it.
+  const reach = estimateTextWidth(text, style.fontSize) / 2 + style.fontSize * 0.3
   return {
     value,
-    text: element.text ?? dimensionText(value, element.precision, style),
+    text,
     line: [from, to],
     arc: null,
     extensions: [],
     arrows: [],
-    ...placeText(to, along, style, element.rotation),
+    ...placeText({ x: to.x + along.x * reach, y: to.y + along.y * reach }, along, { ...style, textGap: 0 }, element.rotation),
   }
 }
 

@@ -3,7 +3,7 @@ export type CommandName =
   | 'line' | 'polyline' | 'circle' | 'ellipse' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'table' | 'divide' | 'measure-place' | 'lengthen' | 'array-path'
   | 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'fillet' | 'chamfer' | 'stretch'
   | 'break' | 'array' | 'erase' | 'join' | 'hatch'
-  | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-angle'
+  | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-diameter' | 'dimension-ordinate' | 'dimension-angle'
   | 'dimension-continue' | 'dimension-baseline'
   | 'matchprop' | 'align'
   | 'copyclip' | 'cutclip' | 'pasteclip' | 'copybase'
@@ -47,6 +47,8 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   'dimension-linear': ['dimlinear', 'dli'],
   'dimension-aligned': ['dimaligned', 'dal'],
   'dimension-radius': ['dimradius', 'dra'],
+  'dimension-diameter': ['dimdiameter', 'ddi'],
+  'dimension-ordinate': ['dimordinate', 'dor'],
   'dimension-angle': ['dimangular', 'dan'],
   'dimension-continue': ['dimcontinue', 'dco'],
   'dimension-baseline': ['dimbaseline', 'dba'],
