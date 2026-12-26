@@ -1,3 +1,4 @@
+import { mapLeader } from '../geometry/Leader'
 import { MOST_PLACES, measurePlaces, type MeasuredPath, type PathPlace } from './Divide'
 import { getSpline, mapSpline } from '../geometry/Spline'
 import { unitVector } from '../geometry/Direction'
@@ -218,6 +219,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     case 'ellipse':
     case 'group':
     case 'point':
+    case 'image':
       return { ...element, ...box, rotation }
     case 'insert': {
       const { mirrored: was = false, ...rest } = element
@@ -244,9 +246,11 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
         ...(element.wrapWidth === undefined ? null : { wrapWidth: element.wrapWidth * scale }),
         style: { ...element.style, fontSize: element.style.fontSize * scale },
       }
-    case 'polygon':
-    case 'freehand':
     case 'leader':
+      return mapLeader({ ...element, ...box, rotation }, local)
+    case 'polygon':
+    case 'wipeout':
+    case 'freehand':
     case 'xline':
     case 'ray':
       return { ...element, ...box, rotation, points: element.points.map(local) }

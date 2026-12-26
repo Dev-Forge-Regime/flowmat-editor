@@ -78,6 +78,25 @@ function leaderArrow(points: readonly Vec2[], style: LeaderShape['style']): Vec2
   return length > 0 ? (heads(tip, { x: (next.x - tip.x) / length, y: (next.y - tip.y) / length }, style)[0] ?? null) : null
 }
 
+type Branched = Pick<LeaderElement, 'points' | 'branches'>
+
+/** Every point a leader is given by, those of its further lines too. */
+export const leaderPoints = (element: Branched): readonly Vec2[] => [...element.points, ...(element.branches ?? []).flat()]
+
+/**
+ * A leader's points with each put where `move` says, the further lines' along with the first's, so that they stay where
+ * they are to each other.
+ */
+export const mapLeader = <T extends Branched>(element: T, move: (point: Vec2) => Vec2): T => ({
+  ...element,
+  points: element.points.map(move),
+  ...(element.branches ? { branches: element.branches.map((branch) => branch.map(move)) } : null),
+})
+
+/** The further lines, each from its tip to where it joins the first. */
+export const branchPaths = (element: Branched): Vec2[][] =>
+  (element.branches ?? []).map((branch) => [...branch, element.points[element.points.length - 1]])
+
 /** The box round all a leader draws, in its local coordinates. */
 export function getLeaderExtent(element: LeaderShape): Box2 {
   const { path, arrow, textCorners } = getLeaderGeometry(element)

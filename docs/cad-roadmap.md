@@ -394,6 +394,7 @@ interface WipeoutElement extends BaseElement {
   type: 'wipeout'
   points: readonly Vec2[]  // 닫힌 다각형, 요소 좌표. 3개 이상
   frame?: boolean          // 테두리를 그릴지. 없으면 그리지 않는다
+  style: LineStyle         // 테두리의 선
 }
 ```
 
@@ -436,6 +437,7 @@ interface ImageElement extends BaseElement {   // x, y, width, height, rotation,
     page?: number     // PDF의 쪽(1부터)
   }
   pixels: { width: number; height: number }    // 원본 크기. 비율을 지키고 DXF에 쓴다
+  style: LineStyle                             // 파일을 못 보일 때의 테두리
 }
 ```
 

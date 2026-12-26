@@ -6,7 +6,7 @@ import { isTextBlock, layoutText } from '../../elements/TextLayout'
 import { pointOnArc, type Arc } from '../../geometry/Arc'
 import { getLeaderGeometry } from '../../geometry/Leader'
 import { getDimensionGeometry } from '../../geometry/Dimension'
-import { strokeWidthOf, type DimensionElement, LeaderElement, ConstructionLineElement, PointElement, TableElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
+import { strokeWidthOf, type ImageElement, type DimensionElement, LeaderElement, ConstructionLineElement, PointElement, TableElement, EditorElement, LineStyle, Hatch, ShapeStyle, TextElement } from '../../model/EditorElement'
 import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeDashArray, pointsToSvgPoints, polylineToPath } from './SvgRenderer'
 
 /**
@@ -160,8 +160,31 @@ function getPlainShape(element: EditorElement): SvgShape | null {
       return getPointShape(element)
     case 'table':
       return getTableShape(element)
+    // Drawn as its outline until the tool that masks with it is there.
+    case 'wipeout':
+      return { tag: 'polygon', attrs: { points: pointsToSvgPoints(element.points), ...lineStyleAttrs(element.style), fill: 'none' } }
+    case 'image':
+      return getImageShape(element)
     default:
       return null
+  }
+}
+
+/** An underlay whose file is not shown: its frame and the file's name. */
+function getImageShape(element: ImageElement): SvgShape {
+  const { width, height, style, source } = element
+  const size = Math.min(width / Math.max(8, source.name.length * 0.7), height / 4)
+  return {
+    tag: 'g',
+    attrs: {},
+    children: [
+      { tag: 'rect', attrs: { x: 0, y: 0, width, height, ...lineStyleAttrs(style), fill: 'none' } },
+      {
+        tag: 'text',
+        attrs: { x: width / 2, y: height / 2, fontSize: size, textAnchor: 'middle', fill: style.stroke, stroke: 'none' },
+        text: source.name,
+      },
+    ],
   }
 }
 

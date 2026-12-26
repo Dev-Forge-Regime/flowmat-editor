@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 7,
+  "elements": [
+    {
+      "id": "w",
+      "type": "wipeout",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 50,
+      "rotation": 0,
+      "opacity": 1,
+      "parentId": null,
+      "locked": false,
+      "hidden": false,
+      "order": 5,
+      "frame": false,
+      "style": {
+        "stroke": "#111827",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "opacity": 1
+      }
+    }
+  ],
+  "selectedIds": [],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "nextElementSeq": 100,
+  "units": "mm"
+}

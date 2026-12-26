@@ -451,7 +451,8 @@ function getDrawnBounds(element: EditorElement): Box2 | null {
       if (element.points.length < 2) return null
       const { path, arrow, textCorners } = getLeaderGeometry(element)
       const line = around(path, strokeReach(element.style))!
-      return unionBoxes([line, ...[arrow, textCorners].flatMap((corners) => (corners ? [around(corners, 0)!] : []))])
+      const further = (element.branches ?? []).flat()
+      return unionBoxes([line, ...[arrow, textCorners, further.length ? further : null].flatMap((corners) => (corners ? [around(corners, 0)!] : []))])
     }
     case 'point':
       return around([{ x: 0, y: 0 }], strokeReach(element.style))

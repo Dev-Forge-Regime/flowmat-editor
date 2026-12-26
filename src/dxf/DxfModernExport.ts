@@ -33,6 +33,8 @@ export type DxfNoteReason =
   | 'table-as-block'
   /** The colour behind a table is not drawn. */
   | 'table-fill-left-out'
+  /** A tolerance, a leader's further lines or its balloon: the rest of the element is written. */
+  | 'annotation-left-out'
 
 export interface DxfNote {
   id: string
@@ -145,6 +147,11 @@ function xdataPieces(value: string): string[] | null {
 const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${char}`)
 /** A caret begins a code too: with a space after it, it is a caret. */
 const letters = (value: string) => mtext(value).replace(/\^/g, '^ ')
+
+/** Whether the element says something that is not written yet. */
+export const lacks = (element: EditorElement) =>
+  (element.type === 'leader' && (element.branches !== undefined || element.frame !== undefined)) ||
+  (element.type === 'dimension' && element.style.tolerance !== undefined)
 
 /**
  * DIMPOST: `<>` marks where the value goes. It is read as MTEXT is, so the words are written as letters, not codes, and a
@@ -417,7 +424,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       .point(at).pair(40, style.fontSize * CAP_HEIGHT).pair(41, 0).pair(71, 8).pair(1, letters(geometry.text)).pair(50, turn)
 
     const out = head(target, 'DIMENSION', textLook, 'AcDbDimension')
-    const types = { linear: 0, aligned: 1, angular: 5, radius: 4 }
+    const types = { linear: 0, aligned: 1, angular: 5, radius: 4, diameter: 3, ordinate: 6 }
     const [from, to] = [place(element.from), place(element.to)]
     const vertex = element.vertex ? place(element.vertex) : from
     const definition =
@@ -565,6 +572,12 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         continue
       }
       if (element.type !== 'insert' && element.opacity * element.style.opacity < 1) note(element.id, 'opacity-left-out')
+      // Written from the releases that bring their tools; until then they are said to be left out.
+      if (element.type === 'wipeout' || element.type === 'image' || (element.type === 'dimension' && (element.kind === 'diameter' || element.kind === 'ordinate'))) {
+        note(element.id, 'left-out')
+        continue
+      }
+      if (lacks(element)) note(element.id, 'annotation-left-out')
       switch (element.type) {
         case 'text': {
           if (element.text.trim() === '') break

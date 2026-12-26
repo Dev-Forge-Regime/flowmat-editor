@@ -2,7 +2,7 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import type { ElementId } from './ElementId'
 
-export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader' | 'point' | 'xline' | 'ray' | 'table'
+export type EditorElementType = 'rectangle' | 'ellipse' | 'polygon' | 'line' | 'freehand' | 'text' | 'group' | 'dimension' | 'polyline' | 'insert' | 'leader' | 'point' | 'xline' | 'ray' | 'table' | 'wipeout' | 'image'
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'dashdot'
 
@@ -79,6 +79,20 @@ export interface DimensionStyle {
   /** Takes the place of a radius's `R`. */
   prefix?: string
   suffix?: string
+  /** Of a dimension that measures a length: how far the part may be from what is written. */
+  tolerance?: Tolerance
+}
+
+/** DIMTOL, DIMLIM. */
+export interface Tolerance {
+  /** 0 or more, added. */
+  upper: number
+  /** 0 or more, taken away. */
+  lower: number
+  /** The two limits are written instead of the value and what it may be off by. */
+  limits?: boolean
+  /** Most decimals; the dimension's own where left out. */
+  precision?: number
 }
 
 export interface BaseElement {
@@ -167,10 +181,11 @@ export interface DimensionElement extends BaseElement {
   type: 'dimension'
   /**
    * `aligned` measures the distance between the points; `linear` only along one axis; `radius` from the centre `from` to
-   * `to` on a circle; `angular` the angle (under 180°) at `vertex` between the directions of `from` and `to`.
+   * `to` on a circle; `angular` the angle (under 180°) at `vertex` between the directions of `from` and `to`; `diameter`
+   * as `radius`, saying twice as much; `ordinate` how far `from` is from `vertex` along one axis, written at `to`.
    */
-  kind: 'linear' | 'aligned' | 'radius' | 'angular'
-  /** For `angular` only. */
+  kind: 'linear' | 'aligned' | 'radius' | 'angular' | 'diameter' | 'ordinate'
+  /** For `angular`, and for `ordinate` the point that counts as 0. */
   vertex?: Vec2
   axis?: 'horizontal' | 'vertical'
   from: Vec2
@@ -227,6 +242,10 @@ export interface LeaderElement extends BaseElement {
   text?: string
   /** At the first point; an arrow when left out. */
   arrow?: 'arrow' | 'none'
+  /** Further lines, each from its tip, that join the first line at its last point. */
+  branches?: readonly (readonly Vec2[])[]
+  /** The note stands in a circle, as a balloon with a number. */
+  frame?: 'circle'
   styleId?: string
   style: DimensionStyle
 }
@@ -242,6 +261,32 @@ export interface ConstructionLineElement extends BaseElement {
   type: 'xline' | 'ray'
   /** The base (a ray's start) and another point it goes through. */
   points: readonly Vec2[]
+  style: LineStyle
+}
+
+/** WIPEOUT: hides what is behind it within a closed outline. */
+export interface WipeoutElement extends BaseElement {
+  type: 'wipeout'
+  /** The corners, 3 or more, in the element's coordinates. */
+  points: readonly Vec2[]
+  /** Whether the outline is drawn. */
+  frame?: boolean
+  style: LineStyle
+}
+
+/** An underlay: a picture or a page that the host keeps, placed in the drawing. The file is not in the document. */
+export interface ImageElement extends BaseElement {
+  type: 'image'
+  source: {
+    /** What the host finds the file by; not an address. */
+    id: string
+    name: string
+    /** Of a PDF, from 1. */
+    page?: number
+  }
+  /** The size of the original. */
+  pixels: { width: number; height: number }
+  /** How its frame is drawn where the file cannot be shown. */
   style: LineStyle
 }
 
@@ -302,6 +347,8 @@ export type EditorElement =
   | PointElement
   | ConstructionLineElement
   | TableElement
+  | WipeoutElement
+  | ImageElement
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: '#ffffff',

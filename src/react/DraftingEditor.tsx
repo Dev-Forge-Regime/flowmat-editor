@@ -247,6 +247,8 @@ const DEFAULT_LABELS = {
   'kind-dimension': 'Dimension',
   'kind-leader': 'Leader',
   'kind-table': 'Table',
+  'kind-wipeout': 'Wipeout',
+  'kind-image': 'Underlay',
   'kind-insert': 'Block',
   'kind-point': 'Point',
   'kind-xline': 'Construction line',

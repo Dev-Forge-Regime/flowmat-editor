@@ -1,3 +1,4 @@
+import { leaderPoints, mapLeader } from '../geometry/Leader'
 import { getSpline, mapSpline, splineHandles, splinePoints, withHandles } from '../geometry/Spline'
 import { boxFromPoints, normalizeBox, type Box2 } from '../geometry/Box2'
 import { arcFromBulge, bulgeThrough, getPolylineBounds, pointOnArc, type PolylineVertex } from '../geometry/Arc'
@@ -56,6 +57,10 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
   const center = { x: element.width / 2, y: element.height / 2 }
 
   switch (element.type) {
+    // Moved whole; shaping these comes with their tools.
+    case 'wipeout':
+    case 'image':
+      return [at('move', 0, center)]
     case 'line':
       return [at('vertex', 0, element.start), at('vertex', 1, element.end), at('move', 0, middle(element.start, element.end))]
     case 'polyline':
@@ -108,7 +113,8 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
       ]
     }
     case 'leader':
-      return element.points.map((point, index) => at('vertex', index, point))
+      // The first line's points, then those of each further line, in turn.
+      return leaderPoints(element).map((point, index) => at('vertex', index, point))
     case 'point':
       return [at('move', 0, center)]
     case 'xline':
@@ -241,6 +247,9 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
   const moved = () => translateElement(element, { x: to.x - held.point.x, y: to.y - held.point.y })
 
   switch (element.type) {
+    case 'wipeout':
+    case 'image':
+      return moved()
     case 'line': {
       if (held.kind === 'move') return { ...moved(), startBinding: null, endBinding: null } as EditorElement
       const points = [element.start, element.end]
@@ -311,11 +320,12 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
       return { ...rebox(element, box), points: points.map((point) => shifted(point, box)) }
     }
     case 'leader': {
-      const points = element.points.map((point) => ({ ...point }))
-      points[held.index] = toLocalPoint(element, to)
-      const box = boxFromPoints(points)
+      const local = toLocalPoint(element, to)
+      let index = 0
+      const dragged = mapLeader(element, (point) => (index++ === held.index ? { x: local.x, y: local.y } : point))
+      const box = boxFromPoints(dragged.points)
       if (box.width === 0 && box.height === 0) return element
-      return { ...rebox(element, box), points: points.map((point) => shifted(point, box)) }
+      return mapLeader(rebox(dragged, box), (point) => shifted(point, box))
     }
     case 'dimension':
       return element.kind === 'radius' && held.kind === 'move' ? moved() : dragDimension(element, held, to)

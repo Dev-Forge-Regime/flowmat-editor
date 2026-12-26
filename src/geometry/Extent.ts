@@ -54,6 +54,8 @@ function computePaintExtent(element: EditorElement): Box2 {
     case 'rectangle':
     case 'ellipse':
     case 'group':
+    case 'wipeout':
+    case 'image':
       return own
     case 'insert': {
       // Text inside a block may reach a little past the box.
@@ -91,7 +93,8 @@ function computePaintExtent(element: EditorElement): Box2 {
       // Lettering is estimated, so give it half a line all round.
       const { x, y, width, height } = getLeaderExtent(element)
       const spill = element.style.fontSize / 2
-      return around(x - spill, y - spill, width + spill * 2, height + spill * 2)
+      const own = around(x - spill, y - spill, width + spill * 2, height + spill * 2)
+      return element.branches?.length ? unionBoxes([own, boxFromPoints(element.branches.flat().map(place))]) : own
     }
     case 'line':
       return unionBoxes([own, boxFromPoints([element.start, element.end].map(place))])

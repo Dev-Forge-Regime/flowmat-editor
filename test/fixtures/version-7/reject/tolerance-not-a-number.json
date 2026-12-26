@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 7,
+  "elements": [
+    {
+      "id": "t",
+      "type": "dimension",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 50,
+      "rotation": 0,
+      "opacity": 1,
+      "parentId": null,
+      "locked": false,
+      "hidden": false,
+      "order": 3,
+      "kind": "aligned",
+      "from": {
+        "x": 0,
+        "y": 0
+      },
+      "to": {
+        "x": 25,
+        "y": 0
+      },
+      "offset": 10,
+      "style": {
+        "stroke": "#111827",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "color": "#111827",
+        "fontFamily": "sans-serif",
+        "fontSize": 3.5,
+        "opacity": 1,
+        "tolerance": {
+          "upper": "0.1",
+          "lower": 0
+        }
+      }
+    }
+  ],
+  "selectedIds": [],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "nextElementSeq": 100,
+  "units": "mm"
+}
