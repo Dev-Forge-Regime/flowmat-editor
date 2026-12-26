@@ -2539,7 +2539,41 @@ describe('the properties window', () => {
     press('l')
     press('Delete')
     expect(changes).not.toHaveBeenCalled()
-    expect(field('Length').value).toBe('100')
+    // What is not a number stays to be put right.
+    expect(field('Length').value).toBe('abc')
+  })
+
+  it('takes what was typed to what was chosen before a press on the drawing chooses something else', () => {
+    const { now, changes } = open()
+    point(150, 100)
+    const input = field('Length')
+    act(() => input.focus())
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '130')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    // The second line, then nothing.
+    point(150, 200)
+    expect(lengths(now)).toEqual([130, 300])
+    expect(field('Length').value).toBe('300')
+    point(600, 600)
+    expect(changes).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads thousands set off by commas, and says why a value is not taken, leaving it in the field', () => {
+    const { now, changes } = open()
+    point(150, 100)
+    for (const [typed, why] of [['abc', 'Not a number.'], ['0', 'Must be above 0.'], ['-5', 'Must be above 0.'], ['1,00', 'Not a number.']]) {
+      write('Length', typed)
+      // The reason is tied to the field and is no part of its name.
+      const told = document.getElementById(field('Length').getAttribute('aria-describedby')!)!
+      expect([field('Length').value, told.textContent!.trim()]).toEqual([typed, why])
+    }
+    expect(changes).not.toHaveBeenCalled()
+    write('Length', '1,000')
+    expect(lengths(now)).toEqual([1000, 300])
+    expect(field('Length').value).toBe('1000')
+    expect(field('Length').getAttribute('aria-describedby')).toBeNull()
   })
 
   it('puts the chosen on a layer and in a colour', () => {

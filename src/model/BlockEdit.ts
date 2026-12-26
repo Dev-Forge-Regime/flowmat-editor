@@ -142,6 +142,19 @@ export function saveBlock(
   }
   const lower = (at: { x: number; y: number }) => ({ x: at.x - was.base.x, y: at.y - was.base.y })
   blocks.set(blockId, { ...was, elements: drawn })
+  // Taken out in the window, a block that the drawing or another block still places stays.
+  const inserted = (elements: readonly EditorElement[]) => elements.flatMap((element) => (element.type === 'insert' ? [element.blockId] : []))
+  const used = inserted([
+    ...document.elements,
+    ...(document.layouts ?? []).flatMap((layout) => layout.elements),
+    ...[...blocks.values()].flatMap((block) => block.elements),
+  ])
+  for (const id of used) {
+    const block = blocks.has(id) ? undefined : old.get(id)
+    if (!block) continue
+    blocks.set(id, block)
+    used.push(...inserted(block.elements))
+  }
   if (findBlockCycle([...blocks.values()]) !== null) return 'cycle'
   const made = createBlock(
     {

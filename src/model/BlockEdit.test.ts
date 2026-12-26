@@ -123,6 +123,16 @@ describe('BEDIT', () => {
     expect(next.blocks![0].elements[0].layerId).toBe('new-2')
   })
 
+  it('keeps a block the window has not, where the drawing or a kept block places it', () => {
+    const inner: BlockDefinition = { id: 'deep', name: 'Deep', base: { x: 0, y: 0 }, elements: [line('d', 0, 0, 5, 5)] }
+    const outer: BlockDefinition = { id: 'box', name: 'Box', base: { x: 0, y: 0 }, elements: [createInsertElement(inner, { id: toElementId('n'), at: { x: 0, y: 0 } })] }
+    const spare: BlockDefinition = { ...inner, id: 'spare', name: 'Spare' }
+    const before: EditorDocument = { ...drawing(), blocks: [mark, inner, outer, spare], layouts: [] }
+    before.elements = [createInsertElement(outer, { id: toElementId('b'), at: { x: 50, y: 50 } }, before.blocks)]
+    const next = saved(before, 'mark', (open) => ({ ...open, blocks: [] }))
+    expect(next.blocks!.map((block) => block.id).sort()).toEqual(['box', 'deep', 'mark'])
+  })
+
   it('makes a block again that another has taken out', () => {
     const before = { ...drawing(), blocks: [mark], elements: [], layouts: [] }
     const next = saved(before, 'mark', adding(line('more', 0, 0, 0, 30)), (document) => ({ ...document, blocks: [] }))
