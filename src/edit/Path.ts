@@ -28,9 +28,12 @@ export function getElementPath(element: EditorElement): Path | null {
       return { points: placed(element.points), closed: element.closed }
     case 'freehand':
       return { points: placed(element.points), closed: false }
+    case 'wipeout':
+      return { points: placed(element.points), closed: true }
     case 'xline':
     case 'ray':
       return { points: placed(constructionSegment(element)), closed: false }
+    case 'image':
     case 'table': {
       const { width, height } = element
       return { points: placed([{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }]), closed: true }

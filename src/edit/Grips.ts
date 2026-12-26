@@ -56,6 +56,10 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
   const center = { x: element.width / 2, y: element.height / 2 }
 
   switch (element.type) {
+    // Moved whole; shaping these comes with their tools.
+    case 'wipeout':
+    case 'image':
+      return [at('move', 0, center)]
     case 'line':
       return [at('vertex', 0, element.start), at('vertex', 1, element.end), at('move', 0, middle(element.start, element.end))]
     case 'polyline':
@@ -241,6 +245,9 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
   const moved = () => translateElement(element, { x: to.x - held.point.x, y: to.y - held.point.y })
 
   switch (element.type) {
+    case 'wipeout':
+    case 'image':
+      return moved()
     case 'line': {
       if (held.kind === 'move') return { ...moved(), startBinding: null, endBinding: null } as EditorElement
       const points = [element.start, element.end]

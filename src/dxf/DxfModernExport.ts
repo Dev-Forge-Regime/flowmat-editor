@@ -417,7 +417,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       .point(at).pair(40, style.fontSize * CAP_HEIGHT).pair(41, 0).pair(71, 8).pair(1, letters(geometry.text)).pair(50, turn)
 
     const out = head(target, 'DIMENSION', textLook, 'AcDbDimension')
-    const types = { linear: 0, aligned: 1, angular: 5, radius: 4 }
+    const types = { linear: 0, aligned: 1, angular: 5, radius: 4, diameter: 3, ordinate: 6 }
     const [from, to] = [place(element.from), place(element.to)]
     const vertex = element.vertex ? place(element.vertex) : from
     const definition =
@@ -565,6 +565,11 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         continue
       }
       if (element.type !== 'insert' && element.opacity * element.style.opacity < 1) note(element.id, 'opacity-left-out')
+      // Written from the releases that bring their tools; until then they are said to be left out.
+      if (element.type === 'wipeout' || element.type === 'image' || (element.type === 'dimension' && (element.kind === 'diameter' || element.kind === 'ordinate'))) {
+        note(element.id, 'left-out')
+        continue
+      }
       switch (element.type) {
         case 'text': {
           if (element.text.trim() === '') break

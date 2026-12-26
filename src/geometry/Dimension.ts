@@ -1,3 +1,4 @@
+import { ORDINATE_IS_ABSOLUTE } from './Unverified'
 import { getArcBounds, type Arc } from './Arc'
 import type { Vec2 } from './Vec2'
 import type { DimensionElement } from '../model/EditorElement'
@@ -46,6 +47,8 @@ export function getDimensionLine(element: Pick<DimensionElement, 'kind' | 'axis'
 export function getDimensionGeometry(element: DimensionShape): DimensionGeometry {
   if (element.kind === 'angular') return getAngularGeometry(element)
   if (element.kind === 'radius') return getRadiusGeometry(element)
+  if (element.kind === 'diameter') return getDiameterGeometry(element)
+  if (element.kind === 'ordinate') return getOrdinateGeometry(element)
   const line = getDimensionLine(element)
   const [start, end] = line
   const value = Math.hypot(end.x - start.x, end.y - start.y)
@@ -136,6 +139,43 @@ function getRadiusGeometry(element: DimensionShape): DimensionGeometry {
   }
 }
 
+/** Through the centre `from`, from one side of the circle to `to`. */
+function getDiameterGeometry(element: DimensionShape): DimensionGeometry {
+  const { from: center, to, style } = element
+  const radius = Math.hypot(to.x - center.x, to.y - center.y)
+  const along = radius > 0 ? { x: (to.x - center.x) / radius, y: (to.y - center.y) / radius } : { x: 1, y: 0 }
+  const across = { x: 2 * center.x - to.x, y: 2 * center.y - to.y }
+  return {
+    value: radius * 2,
+    text: element.text ?? dimensionText(radius * 2, element.precision, style, '⌀'),
+    line: [across, to],
+    arc: null,
+    extensions: [],
+    arrows: radius > 0 ? [...heads(to, { x: -along.x, y: -along.y }, style), ...heads(across, along, style)] : [],
+    ...placeText({ x: (center.x + to.x) / 2, y: (center.y + to.y) / 2 }, along, style, element.rotation),
+  }
+}
+
+/** How far `from` is from the datum `vertex`, across or up, at the end `to` of its line. */
+function getOrdinateGeometry(element: DimensionShape): DimensionGeometry {
+  const { from, to, style } = element
+  const datum = element.vertex ?? { x: 0, y: 0 }
+  // y goes down on the canvas and up as it is read.
+  const signed = element.axis === 'vertical' ? datum.y - from.y : from.x - datum.x
+  const value = ORDINATE_IS_ABSOLUTE ? Math.abs(signed) : signed
+  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  const along = length > 0 ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : { x: 1, y: 0 }
+  return {
+    value,
+    text: element.text ?? dimensionText(value, element.precision, style),
+    line: [from, to],
+    arc: null,
+    extensions: [],
+    arrows: [],
+    ...placeText(to, along, style, element.rotation),
+  }
+}
+
 function getAngularGeometry(element: DimensionShape): DimensionGeometry {
   const { from, to, style } = element
   const vertex = element.vertex ?? from
@@ -182,7 +222,8 @@ export function getDimensionExtent(
   element: Pick<DimensionElement, 'kind' | 'axis' | 'vertex' | 'from' | 'to' | 'offset'>,
 ): Vec2[] {
   const { kind, from, to } = element
-  if (kind === 'radius') return [from, to]
+  if (kind === 'radius' || kind === 'ordinate') return [from, to]
+  if (kind === 'diameter') return [to, { x: 2 * from.x - to.x, y: 2 * from.y - to.y }]
   if (kind !== 'angular') return [from, to, ...getDimensionLine(element)]
   const vertex = element.vertex ?? from
   const radius = Math.abs(element.offset)

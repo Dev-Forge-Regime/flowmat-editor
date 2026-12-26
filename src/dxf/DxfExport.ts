@@ -74,6 +74,10 @@ function writeR12(document: EditorDocument): Pick<DxfExportResult, 'dxf' | 'note
   })
   for (const element of [...drawn].sort((a, b) => a.order - b.order)) {
     if (element.hidden || element.type === 'group' || element.type === 'insert') continue
+    if (element.type === 'wipeout' || element.type === 'image') {
+      notes.push({ id: element.id, reason: 'left-out' })
+      continue
+    }
     const layer = (element.layerId != null && layerNames.get(element.layerId)) || '0'
     writeElement(entities, element, layer, notes)
   }

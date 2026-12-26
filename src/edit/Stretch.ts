@@ -27,6 +27,8 @@ function stretch(element: EditorElement, box: Box2, by: Vec2): EditorElement {
   switch (element.type) {
     case 'ellipse':
     case 'group':
+    case 'wipeout':
+    case 'image':
     case 'insert':
     case 'point':
     case 'table':

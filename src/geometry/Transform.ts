@@ -49,6 +49,7 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
     case 'ellipse':
     case 'group':
     case 'point':
+    case 'image':
       return { ...element, x: nextBox.x, y: nextBox.y, width: nextBox.width, height: nextBox.height } as T
     case 'text':
       return {
@@ -60,6 +61,7 @@ export function resizeElementToBox<T extends EditorElement>(element: T, nextBox:
         ...(element.wrapWidth === undefined ? null : { wrapWidth: element.wrapWidth * widthScale }),
       } as T
     case 'polygon':
+    case 'wipeout':
       return {
         ...element,
         x: nextBox.x,

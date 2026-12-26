@@ -54,6 +54,8 @@ function computePaintExtent(element: EditorElement): Box2 {
     case 'rectangle':
     case 'ellipse':
     case 'group':
+    case 'wipeout':
+    case 'image':
       return own
     case 'insert': {
       // Text inside a block may reach a little past the box.

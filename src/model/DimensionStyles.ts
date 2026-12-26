@@ -1,5 +1,5 @@
 import type { EditorDocument } from './EditorDocument'
-import type { DimensionElement, DimensionStyle, EditorElement, LeaderElement } from './EditorElement'
+import type { DimensionElement, DimensionStyle, EditorElement, LeaderElement, Tolerance } from './EditorElement'
 import { applyLayers } from './EditorLayer'
 import type { ElementId } from './ElementId'
 import { fromPaper, paperFontSize } from './PaperSize'
@@ -21,6 +21,8 @@ export interface DimensionStyleDefinition {
   /** Written before and after a measured length (DIMPOST). */
   prefix?: string
   suffix?: string
+  /** Written with a measured length (DIMTOL, DIMLIM). */
+  tolerance?: Tolerance
   color?: string
   textColor?: string
 }
@@ -33,7 +35,7 @@ export const isAnnotation = (element: EditorElement): element is Annotation =>
 const LENGTHS = ['arrowSize', 'extensionOffset', 'extensionBeyond', 'textGap', 'baselineSpacing'] as const
 
 /** What a style says about the number itself: only a dimension takes these. */
-export const DIMENSION_WORDING = ['factor', 'prefix', 'suffix'] as const
+export const DIMENSION_WORDING = ['factor', 'prefix', 'suffix', 'tolerance'] as const
 
 type Scaled = Pick<EditorDocument, 'drawingScale' | 'units'>
 
@@ -55,7 +57,11 @@ function values(document: Scaled, definition: DimensionStyleDefinition): Map<str
 const written = (style: DimensionStyle, key: string) => (style as unknown as Record<string, unknown>)[key]
 
 const same = (a: unknown, b: unknown) =>
-  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)) : a === b
+  typeof a === 'number' && typeof b === 'number'
+    ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b))
+    : typeof a === 'object' && a !== null
+      ? JSON.stringify(a) === JSON.stringify(b)
+      : a === b
 
 function withValues(element: Annotation, changes: Iterable<readonly [string, unknown]>): Annotation {
   const style = { ...element.style } as unknown as Record<string, unknown>

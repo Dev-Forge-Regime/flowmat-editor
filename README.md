@@ -492,6 +492,15 @@ well if nothing has been typed since Enter). Ctrl or Cmd+A selects everything th
 Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none from a field, and none the host has called
 `preventDefault` on. `commandLine={false}` turns all of this off; the line then takes points only.
 
+## Document version 7
+
+The model reads, checks and keeps what version 7 holds, and nothing in the editor makes it yet: `diameter` and
+`ordinate` dimensions, `tolerance` on a dimension or its style, `branches` and `frame` of a leader, and the `wipeout` and
+`image` elements. Diameter and ordinate dimensions are drawn; a wipeout is drawn as its outline without hiding anything,
+an underlay as its frame and file name, and tolerances, further leader lines and balloons are not drawn yet. DXF export
+leaves wipeouts, underlays and the two new dimensions out, with a note. `test/fixtures/version-7` holds documents to be
+taken and to be refused, for a server to test with.
+
 ## Undo and changes from outside
 
 A new `document` that did not come from the editor is taken for another drawing and empties undo. For the same drawing,

@@ -31,6 +31,7 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
     case 'text':
     case 'group':
     case 'insert':
+    case 'image':
       return containsPointInBox({ x: 0, y: 0, width: element.width, height: element.height }, localPoint)
     case 'ellipse':
       return isHollow(element.style)
@@ -41,6 +42,9 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
       const outline = element.closed ? [...element.points, ...element.points.slice(0, 1)] : element.points
       return hitTestPolyline(outline, localPoint, tolerance)
     }
+    // By its outline, so that what is behind it can still be picked.
+    case 'wipeout':
+      return hitTestPolyline([...element.points, element.points[0]], localPoint, tolerance)
     case 'line':
       return hitTestLine(element, localPoint, tolerance)
     case 'point':

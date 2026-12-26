@@ -62,7 +62,7 @@ describe('dimension elements', () => {
       const read = deserializeEditorDocument(serializeEditorDocument({ ...doc, elements: [element] }))
       expect(read.elements[0]).toEqual(element)
     }
-    const source = serializeEditorDocument(doc).replace('"linear"', '"ordinate"')
+    const source = serializeEditorDocument(doc).replace('"linear"', '"arc-length"')
     expect(() => deserializeEditorDocument(source)).toThrow('Unsupported dimension kind')
   })
 

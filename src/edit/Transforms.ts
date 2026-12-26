@@ -218,6 +218,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
     case 'ellipse':
     case 'group':
     case 'point':
+    case 'image':
       return { ...element, ...box, rotation }
     case 'insert': {
       const { mirrored: was = false, ...rest } = element
@@ -245,6 +246,7 @@ function transform(element: EditorElement, similarity: Similarity, moving: Reado
         style: { ...element.style, fontSize: element.style.fontSize * scale },
       }
     case 'polygon':
+    case 'wipeout':
     case 'freehand':
     case 'leader':
     case 'xline':

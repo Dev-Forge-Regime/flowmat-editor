@@ -15,8 +15,10 @@ export function getElementBounds(element: EditorElement): Box2 {
     case 'xline':
     case 'ray':
     case 'table':
+    case 'image':
       return { x: element.x, y: element.y, width: element.width, height: element.height }
     case 'polygon':
+    case 'wipeout':
     case 'freehand':
       return boxFromPoints(element.points.map((point) => ({ x: element.x + point.x, y: element.y + point.y })))
     case 'polyline': {

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 7,
+  "elements": [
+    {
+      "id": "i",
+      "type": "image",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 50,
+      "rotation": 0,
+      "opacity": 1,
+      "parentId": null,
+      "locked": false,
+      "hidden": false,
+      "order": 6,
+      "source": {
+        "id": "file-1",
+        "name": "plan.png"
+      },
+      "pixels": {
+        "width": 2000,
+        "height": 1000
+      },
+      "style": {
+        "stroke": "#111827",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "opacity": 1
+      }
+    },
+    {
+      "id": "p",
+      "type": "image",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 50,
+      "rotation": 0,
+      "opacity": 1,
+      "parentId": null,
+      "locked": false,
+      "hidden": false,
+      "order": 7,
+      "source": {
+        "id": "file-2",
+        "name": "plan.pdf",
+        "page": 2
+      },
+      "pixels": {
+        "width": 842,
+        "height": 595
+      },
+      "style": {
+        "stroke": "#111827",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "opacity": 1
+      }
+    }
+  ],
+  "selectedIds": [],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "nextElementSeq": 100,
+  "units": "mm"
+}

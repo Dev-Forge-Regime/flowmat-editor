@@ -31,6 +31,25 @@ export const EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION = 5
 /** Layouts, and dimension styles that change what a dimension says, came after version 5. */
 export const EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION = 6
 
+/** Diameter and ordinate dimensions, tolerances, leaders with more lines or a balloon, wipeouts and underlays. */
+export const EDITOR_DOCUMENT_ANNOTATION_SCHEMA_VERSION = 7
+
+/** Whether the document holds anything that came with version 7, in the drawing, a block or a layout. */
+function holdsVersion7(doc: EditorDocument): boolean {
+  const toleranced = new Set((doc.dimensionStyles ?? []).filter((style) => style.tolerance !== undefined).map((style) => style.id))
+  const is = (element: EditorElement) =>
+    element.type === 'wipeout' ||
+    element.type === 'image' ||
+    (element.type === 'leader' && (element.branches !== undefined || element.frame !== undefined)) ||
+    (element.type === 'dimension' &&
+      (element.kind === 'diameter' || element.kind === 'ordinate' || element.style?.tolerance !== undefined || toleranced.has(element.styleId ?? '')))
+  return (
+    doc.elements.some(is) ||
+    (doc.blocks?.some((block) => block.elements.some(is)) ?? false) ||
+    (doc.layouts?.some((layout) => layout.elements.some(is)) ?? false)
+  )
+}
+
 /**
  * Whether something is drawn in a style that multiplies or adds to the measured value: a reader that does not know it
  * would write a wrong number on moving the dimension.
@@ -55,6 +74,7 @@ export function requiredSchemaVersion(doc: EditorDocument): number {
     const found = (element: EditorElement) => types.includes(element.type)
     return doc.elements.some(found) || (doc.blocks?.some((block) => block.elements.some(found)) ?? false)
   }
+  if (holdsVersion7(doc)) return EDITOR_DOCUMENT_ANNOTATION_SCHEMA_VERSION
   // An empty list of layouts holds nothing an older reader could lose.
   if ((doc.layouts?.length ?? 0) > 0 || saysOtherNumbers(doc)) return EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION
   if (holds('table')) return EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION

@@ -12,9 +12,10 @@ import {
   EDITOR_DOCUMENT_SCHEMA_VERSION,
   EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION,
   EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION,
+  EDITOR_DOCUMENT_ANNOTATION_SCHEMA_VERSION,
   requiredSchemaVersion,
 } from './EditorDocument'
-import type { TableCell, SplineDefinition, AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
+import type { ImageElement, TableCell, SplineDefinition, AnchorSide, ByLayer, ElementBinding, EditorElement, Hatch, EditorElementType, DimensionElement, DimensionStyle, LineStyle, ShapeStyle, StrokeStyle, TextStyle } from './EditorElement'
 import { findBlockCycle, type AttributeDefinition, type BlockDefinition } from './Block'
 import type { EditorLayer } from './EditorLayer'
 import type { ElementId } from './ElementId'
@@ -241,6 +242,7 @@ function isKnownSchemaVersion(version: number): boolean {
     version === EDITOR_DOCUMENT_LEADER_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_CONSTRUCTION_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_TABLE_SCHEMA_VERSION ||
+    version === EDITOR_DOCUMENT_ANNOTATION_SCHEMA_VERSION ||
     version === EDITOR_DOCUMENT_LAYOUT_SCHEMA_VERSION
   )
 }
@@ -315,8 +317,8 @@ function readElement(value: unknown): EditorElement {
         ...base,
         type,
         kind,
-        ...(kind === 'linear' ? { axis: readDimensionAxis(record) } : null),
-        ...(kind === 'angular' ? { vertex: readVec2(record, 'vertex') } : null),
+        ...(kind === 'linear' || kind === 'ordinate' ? { axis: readDimensionAxis(record) } : null),
+        ...(kind === 'angular' || kind === 'ordinate' ? { vertex: readVec2(record, 'vertex') } : null),
         from: readVec2(record, 'from'),
         to: readVec2(record, 'to'),
         offset: readNumber(record, 'offset'),
@@ -365,13 +367,40 @@ function readElement(value: unknown): EditorElement {
       }
       const points = readPoints(record, 'points')
       if (points.length < 2) throw new Error('A leader needs at least two points.')
+      const branches =
+        record.branches === undefined
+          ? undefined
+          : readArray(record, 'branches').map((branch) => {
+              const tips = readPoints({ branch }, 'branch')
+              if (tips.length < 1) throw new Error('A leader’s further line needs a point.')
+              return tips
+            })
+      if (record.frame !== undefined && record.frame !== 'circle') throw new Error(`Unsupported leader frame: ${String(record.frame)}`)
       return {
         ...base,
         type,
         points,
+        ...(branches === undefined ? null : { branches }),
         ...(record.text === undefined ? null : { text: readString(record, 'text') }),
         style: readDimensionStyle(record, 'style'),
       }
+    }
+    case 'wipeout': {
+      const points = readPoints(record, 'points')
+      if (points.length < 3) throw new Error('A wipeout needs at least 3 points.')
+      return { ...base, type, points, ...(record.frame === undefined ? null : { frame: readBoolean(record, 'frame') }), style: readLineStyle(record, 'style') }
+    }
+    case 'image': {
+      const source = readRecord(record, 'source')
+      const pixels = readRecord(record, 'pixels')
+      if (readString(source, 'id') === '') throw new Error('An image needs its file’s id.')
+      readString(source, 'name')
+      if (source.page !== undefined) {
+        const page = readNumber(source, 'page')
+        if (!(Number.isInteger(page) && page >= 1)) throw new Error('page must be a whole number from 1.')
+      }
+      for (const key of ['width', 'height']) if (!(readNumber(pixels, key) > 0)) throw new Error(`pixels.${key} must be positive.`)
+      return { ...base, type, source: source as unknown as ImageElement['source'], pixels: pixels as unknown as ImageElement['pixels'], style: readLineStyle(record, 'style') }
     }
     case 'point':
       return { ...base, type, style: readLineStyle(record, 'style') }
@@ -425,7 +454,9 @@ function readElementType(record: Record<string, unknown>): EditorElementType {
     type === 'point' ||
     type === 'xline' ||
     type === 'ray' ||
-    type === 'table'
+    type === 'table' ||
+    type === 'wipeout' ||
+    type === 'image'
   ) {
     return type
   }
@@ -551,7 +582,7 @@ function readSpline(record: Record<string, unknown>): SplineDefinition {
 
 function readDimensionKind(record: Record<string, unknown>): DimensionElement['kind'] {
   const value = readString(record, 'kind')
-  if (value === 'linear' || value === 'aligned' || value === 'radius' || value === 'angular') return value
+  if (value === 'linear' || value === 'aligned' || value === 'radius' || value === 'angular' || value === 'diameter' || value === 'ordinate') return value
   throw new Error(`Unsupported dimension kind: ${value}`)
 }
 
@@ -683,6 +714,12 @@ function checkDimensionLooks(record: Record<string, unknown>) {
   }
   if (record.factor !== undefined && !(readNumber(record, 'factor') > 0)) throw new Error('factor must be positive.')
   for (const key of ['prefix', 'suffix']) if (record[key] !== undefined) readString(record, key)
+  if (record.tolerance !== undefined) {
+    const tolerance = readRecord(record, 'tolerance')
+    for (const key of ['upper', 'lower']) readNonNegativeNumber(tolerance, key)
+    if (tolerance.limits !== undefined) readBoolean(tolerance, 'limits')
+    if (tolerance.precision !== undefined) readNonNegativeNumber(tolerance, 'precision')
+  }
 }
 
 function readDimensionStyles(record: Record<string, unknown>): DimensionStyleDefinition[] {

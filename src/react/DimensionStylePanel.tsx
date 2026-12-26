@@ -91,7 +91,9 @@ export function DimensionStylePanel({ document, current, onCurrent, selected, la
 
   let id = chosen?.id
   if (!id) for (let n = 1; !id; n++) if (!styles.some((style) => style.id === `dimstyle-${n}`)) id = `dimstyle-${n}`
-  const made = styleOf(draft, id)
+  const typed = styleOf(draft, id)
+  // The window has no field for a tolerance yet: saving keeps the one the style has.
+  const made = typed && chosen?.tolerance ? { ...typed, tolerance: chosen.tolerance } : typed
   const taken = made && styles.some((style) => style.id !== made.id && style.name === made.name)
   const saved = made && !taken ? saveDimensionStyle(document, made) : null
   const field = (key: keyof Draft, label: string) => (
