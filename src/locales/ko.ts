@@ -9,7 +9,7 @@ import type { SymbolName } from '../model/Symbols'
 
 const labels: DraftingLabels = {
   select: '선택', measure: '거리 재기', line: '선', polyline: '폴리라인', arc: '호', circle: '원', ellipse: '타원', 'ellipse-by-center': '중심 기준 (c)', 'ellipse-arc': '타원 호 (a)', polygon: '다각형',
-  rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', xline: '구성선', ray: '광선', point: '점', spline: '스플라인', table: '표', 'table-rows': '행 수', 'table-columns': '열 수', 'table-row': '행', 'table-column': '열', 'table-cell': '칸 글',
+  rectangle: '사각형', text: '문자', mtext: '여러 줄 문자', leader: '지시선', xline: '구성선', ray: '광선', point: '점', spline: '스플라인', wipeout: '가리기', 'wipeout-frames': '모든 가리기의 테두리', table: '표', 'table-rows': '행 수', 'table-columns': '열 수', 'table-row': '행', 'table-column': '열', 'table-cell': '칸 글',
   'row-above': '위에 행', 'row-below': '아래에 행', 'column-left': '왼쪽에 열', 'column-right': '오른쪽에 열',
   'delete-row': '행 지우기', 'delete-column': '열 지우기', 'merge-cells': '칸 병합', 'split-cell': '병합 풀기', divide: '등분', 'measure-place': '길이 분할', lengthen: '길이 조정', 'place-count': '등분 수', 'place-length': '간격',
   'place-block': '놓을 것', 'place-points': '점', 'place-align': '경로 방향에 맞춤', 'lengthen-by': '방식', 'lengthen-delta': '증감 길이',
@@ -86,7 +86,7 @@ const prompts: Record<DraftingPromptStep, string> = {
   'source-point': '선택한 것의 첫 점', 'target-point': '첫 점을 옮길 곳', 'second-source': '선택한 것의 둘째 점 (Enter: 이동만)',
   'second-target': '둘째 점을 맞출 곳', 'align-scale': '크기도 맞춤? [y/N]', 'text-corner': '문자 상자의 첫 구석',
   'text-across': '반대쪽 구석: 줄의 폭', 'arrow-tip': '화살표가 가리킬 점', 'leader-next': '다음 점 (Enter: 글 쓰기)', 'xline-base': '구성선이 지나는 점', 'ray-start': '광선의 시작점',
-  'through-point': '지나는 점 (Enter: 끝)', 'point-position': '점의 위치 (Esc: 끝)', 'fit-first': '스플라인의 첫 점', 'fit-next': '다음 점 (c: 닫기, Enter: 끝)',
+  'through-point': '지나는 점 (Enter: 끝)', 'point-position': '점의 위치 (Esc: 끝)', 'fit-first': '스플라인의 첫 점', 'wipeout-first': '가릴 곳의 첫 꼭짓점 (f: 테두리 켜고 끄기)', 'wipeout-next': '다음 꼭짓점 (c나 Enter: 마침)', 'fit-next': '다음 점 (c: 닫기, Enter: 끝)',
   'table-place': '표의 왼쪽 위 모서리 위치 (Esc: 취소)',
   'leader-words': '지시선 글 입력 (Ctrl+Enter: 넣기, 비우면 글 없음, Esc: 지시선 취소)', 'text-words': '내용 입력 (Ctrl+Enter: 넣기, Esc: 취소)', 'copy-base': '복사의 기준점 (Esc: 취소)',
   'paste-point': '붙여 넣을 곳 (Esc: 취소)', 'attribute-point': '속성 글이 시작할 곳 (Esc: 취소)',
