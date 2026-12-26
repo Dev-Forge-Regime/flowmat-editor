@@ -76,3 +76,48 @@ describe('a dimension with a tolerance', () => {
     for (const piece of ['100', '+0.2', '-0.1']) expect(dxf).toContain(`\n${piece}\r`)
   })
 })
+
+describe('a tolerance’s decimals', () => {
+  it('are as many as show both differences, however few the value has', () => {
+    expect(said({ ...length({ upper: 0.2, lower: 0.1 }), precision: 0 })).toBe('100 +0.2 -0.1')
+    expect(said({ ...length({ upper: 0.2, lower: 0.2 }), precision: 0 })).toBe('100±0.2')
+    expect(said({ ...length({ upper: 0.2, lower: 0.1, limits: true }), precision: 0 })).toBe('100.2 99.9')
+  })
+
+  it('never make two differences look the same', () => {
+    expect(said({ ...length({ upper: 0.12, lower: 0.08 }), precision: 1 })).toBe('100 +0.12 -0.08')
+    expect(said(length({ upper: 0.12, lower: 0.08, precision: 1 }))).toBe('100 +0.1 -0.1')
+  })
+
+  it('are written to DXF as they are shown', () => {
+    const { dxf } = toDxf({ ...createEmptyEditorDocument(), elements: [{ ...length({ upper: 0.2, lower: 0.1 }), precision: 0 }] })
+    const [element] = fromDxf(dxf).document.elements as DimensionElement[]
+    expect(said(element)).toBe('100 +0.2 -0.1')
+  })
+})
+
+describe('a tolerance with a suffix', () => {
+  it('has it on the differences too, and not the prefix', () => {
+    expect(said(length({ upper: 0.1, lower: 0.1 }, { prefix: 'L ', suffix: ' mm' }))).toBe('L 100 mm±0.1 mm')
+    expect(said(length({ upper: 0.2, lower: 0 }, { suffix: ' mm' }))).toBe('100 mm +0.2 mm 0 mm')
+  })
+})
+
+describe('a tolerance among a file’s own words', () => {
+  const read = (tolerance: { upper: number; lower: number }) => {
+    const { dxf } = toDxf({ ...createEmptyEditorDocument(), elements: [length(tolerance)] })
+    // The words are the DIMENSION's own group 1, put before its style's name.
+    const worded = dxf.replace(/(AcDbDimension\r\n(?:.*\r\n.*\r\n)*?)( *3\r\n)/, '$1  1\r\n<> TYP\r\n$2')
+    expect(worded).not.toBe(dxf)
+    return fromDxf(worded)
+  }
+
+  it('is written out where the value stands', () => {
+    const same = read({ upper: 0.1, lower: 0.1 })
+    expect((same.document.elements[0] as DimensionElement).text).toBe('100±0.1 TYP')
+    expect(same.approximated['DIMENSION (tolerance on one line)']).toBeUndefined()
+    const differing = read({ upper: 0.2, lower: 0.1 })
+    expect((differing.document.elements[0] as DimensionElement).text).toBe('100 +0.2 -0.1 TYP')
+    expect(differing.approximated['DIMENSION (tolerance on one line)']).toBe(1)
+  })
+})

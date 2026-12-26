@@ -15,7 +15,7 @@ import { CAP_TOP, layoutText, placeByPoint } from '../elements/TextLayout'
 import { DEFAULT_TEXT_STYLE } from '../model/EditorElement'
 import { createDimensionElement } from '../elements/DimensionElement'
 import { rotateElementsAbout } from '../edit/Transforms'
-import { dimensionText, formatDimensionValue, getDimensionGeometry } from '../geometry/Dimension'
+import { dimensionText, formatDimensionValue, getDimensionGeometry, toleranceWords } from '../geometry/Dimension'
 import { crossLines } from '../geometry/Unbounded'
 import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
@@ -513,7 +513,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
             { ...(dimensionStyles.get((first(entity, 3) ?? '').toUpperCase()) ?? dimensionStyles.get('')!), ...ownDimensionStyle(entity, blockOf) },
           ),
           color: style.color,
-        })
+        }, () => approximate('DIMENSION (tolerance on one line)'))
         if (!made) return skip(type), []
         // The dimension's own block holds what the drawing showed; a number that comes out otherwise is reported.
         const shown = blockSources
@@ -1473,6 +1473,8 @@ function readDimension(
     settings: DimensionSettings
     color: string
   },
+  /** Called where a tolerance of two lines has to be written on one. */
+  unstacked: () => void,
 ): EditorElement | null {
   const { settings, color, ...common } = given
   const at = (code: number): Vec2 => ({ x: numberOf(entity, code, 0) + 0, y: -numberOf(entity, code + 10, 0) + 0 })
@@ -1490,7 +1492,13 @@ function readDimension(
   }
   /** What the file says to write, where it says something of its own. */
   const text = (measured: number, own = ''): { text?: string } => {
-    const value = dimensionText(measured, settings.precision, worded, own)
+    let value = dimensionText(measured, settings.precision, worded, own)
+    // Among typed words the tolerance has to be written out, on the one line there is.
+    if (settings.tolerance && override.includes('<>') && override.trim() !== '<>') {
+      const said = toleranceWords(measured * settings.factor, settings.precision, worded, settings.tolerance, own)
+      value = said.both ?? (said.lines ? [said.main, ...said.lines] : said.limits!).join(' ')
+      if (said.both === undefined) unstacked()
+    }
     // `<>` alone asks for the measured value, which the editor writes by itself.
     if (override.trim() !== '' && override.trim() !== '<>') return { text: override.replace('<>', value) }
     // The editor writes the value, `R` and `⌀` by itself.

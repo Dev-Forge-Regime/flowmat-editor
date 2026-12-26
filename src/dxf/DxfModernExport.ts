@@ -6,7 +6,7 @@ import { getElementPath } from '../edit/Path'
 import type { PolylineVertex } from '../geometry/Arc'
 import { getElementBounds } from '../geometry/Bounds'
 import { boxFromPoints, unionBoxes, type Box2 } from '../geometry/Box2'
-import { getDimensionGeometry, triangles, getDimensionLine } from '../geometry/Dimension'
+import { getDimensionGeometry, triangles, getDimensionLine, tolerancePlaces } from '../geometry/Dimension'
 import { getLeaderGeometry } from '../geometry/Leader'
 import { toCanvasPoint } from '../geometry/Placement'
 import type { Vec2 } from '../geometry/Vec2'
@@ -209,7 +209,7 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
       if (tolerance || named?.tolerance) {
         out.pair(1070, 71).pair(1070, tolerance && !tolerance.limits ? 1 : 0).pair(1070, 72).pair(1070, tolerance?.limits ? 1 : 0)
         out.pair(1070, 47).pair(1040, tolerance?.upper ?? 0).pair(1070, 48).pair(1040, tolerance?.lower ?? 0)
-        out.pair(1070, 272).pair(1070, tolerance?.precision ?? element.precision ?? 2).pair(1070, 146).pair(1040, TOLERANCE_TEXT_RATIO)
+        out.pair(1070, 272).pair(1070, tolerance ? tolerancePlaces(tolerance, element.precision) : (element.precision ?? 2)).pair(1070, 146).pair(1040, TOLERANCE_TEXT_RATIO)
       }
     }
     const own = headHandle(style.arrow)
@@ -941,7 +941,7 @@ function writeTables(
         const { tolerance } = style
         if (tolerance) {
           out.pair(71, tolerance.limits ? 0 : 1).pair(72, tolerance.limits ? 1 : 0).pair(47, tolerance.upper).pair(48, tolerance.lower)
-          out.pair(146, TOLERANCE_TEXT_RATIO).pair(272, tolerance.precision ?? style.precision ?? 2)
+          out.pair(146, TOLERANCE_TEXT_RATIO).pair(272, tolerancePlaces(tolerance, style.precision))
         }
         if (style.precision !== undefined) out.pair(271, style.precision)
         if (style.color !== undefined) out.pair(176, colorIndex(style.color))

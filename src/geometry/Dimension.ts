@@ -1,8 +1,8 @@
 import { estimateTextWidth } from '../elements/TextLayout'
-import { ORDINATE_IS_ABSOLUTE, ORDINATE_JOG, TOLERANCE_TEXT_RATIO } from './Unverified'
+import { ORDINATE_IS_ABSOLUTE, ORDINATE_JOG, TOLERANCE_TAKES_PREFIX, TOLERANCE_TEXT_RATIO } from './Unverified'
 import { getArcBounds, type Arc } from './Arc'
 import type { Vec2 } from './Vec2'
-import type { DimensionElement } from '../model/EditorElement'
+import type { DimensionElement, Tolerance } from '../model/EditorElement'
 
 /** Everything a dimension draws, in the element's local coordinates. */
 export interface DimensionGeometry {
@@ -63,10 +63,8 @@ function withRuns(element: DimensionShape, geometry: PlainGeometry): DimensionGe
   // Words typed are written as typed, and an angle takes no tolerance, as it takes no factor.
   if (!tolerance || element.text !== undefined || kind === 'angular') return plain
 
-  const value = geometry.value * (style.factor ?? 1)
-  const places = tolerance.precision ?? element.precision
-  const front = style.prefix || (kind === 'radius' ? 'R' : kind === 'diameter' ? '⌀' : '')
-  const whole = (number: number, precision: number | undefined) => `${front}${formatDimensionValue(number, precision)}${style.suffix ?? ''}`
+  const usual = kind === 'radius' ? 'R' : kind === 'diameter' ? '⌀' : ''
+  const said = toleranceWords(geometry.value * (style.factor ?? 1), element.precision, style, tolerance, usual)
   const radians = (geometry.textAngle * Math.PI) / 180
   /** A place so far along the text and above its baseline. */
   const at = (from: Vec2, along: number, up: number) => ({
@@ -74,26 +72,25 @@ function withRuns(element: DimensionShape, geometry: PlainGeometry): DimensionGe
     y: from.y + Math.sin(radians) * along - Math.cos(radians) * up,
   })
   const small = size * TOLERANCE_TEXT_RATIO
-  const [upper, lower] = [formatDimensionValue(tolerance.upper, places), formatDimensionValue(tolerance.lower, places)]
 
   let runs: { text: string; at: Vec2; size: number }[]
   /** How much wider the whole is than the value alone. */
   let wider: number
-  const main = whole(value, element.precision)
+  const { main } = said
   const mainWidth = estimateTextWidth(main, size)
-  if (tolerance.limits) {
-    const limits = [whole(value + tolerance.upper, places), whole(value - tolerance.lower, places)]
+  if (said.limits) {
+    const { limits } = said
     runs = [
       { text: limits[0], at: at(geometry.textAt, 0, small * 1.1), size: small },
       { text: limits[1], at: geometry.textAt, size: small },
     ]
     wider = Math.max(...limits.map((line) => estimateTextWidth(line, small))) - mainWidth
-  } else if (upper === lower) {
-    const both = `${front}${formatDimensionValue(value, element.precision)}±${upper}${style.suffix ?? ''}`
+  } else if (said.both !== undefined) {
+    const { both } = said
     runs = [{ text: both, at: geometry.textAt, size }]
     wider = estimateTextWidth(both, size) - mainWidth
   } else {
-    const lines = [upper === '0' ? '0' : `+${upper}`, lower === '0' ? '0' : `-${lower}`]
+    const lines = said.lines!
     wider = Math.max(...lines.map((line) => estimateTextWidth(line, small)))
     const column = at(geometry.textAt, mainWidth / 2, 0)
     runs = [
@@ -339,6 +336,46 @@ export function dimensionText(
   usual = '',
 ): string {
   return `${style.prefix || usual}${formatDimensionValue(value * (style.factor ?? 1), precision)}${style.suffix ?? ''}`
+}
+
+/**
+ * How many decimals a tolerance is written with: what it says, or else as many as show both of its differences, and no
+ * fewer than the value's.
+ */
+export function tolerancePlaces({ upper, lower, precision }: Tolerance, usual = 2): number {
+  if (precision !== undefined) return precision
+  const needed = (difference: number) => {
+    let places = 0
+    while (places < 8 && Math.abs(Number(difference.toFixed(places)) - difference) > 1e-9) places += 1
+    return places
+  }
+  return Math.min(8, Math.max(usual, needed(upper), needed(lower)))
+}
+
+/** The words of a toleranced value: the value, and what goes with it in one of three ways. */
+export function toleranceWords(
+  value: number,
+  precision: number | undefined,
+  style: { prefix?: string; suffix?: string },
+  tolerance: Tolerance,
+  usual = '',
+): { main: string; both?: string; lines?: [string, string]; limits?: [string, string] } {
+  const places = tolerancePlaces(tolerance, precision)
+  const front = style.prefix || usual
+  const suffix = style.suffix ?? ''
+  const main = `${front}${formatDimensionValue(value, precision)}${suffix}`
+  if (tolerance.limits) {
+    const limit = (number: number) => `${front}${formatDimensionValue(number, places)}${suffix}`
+    return { main, limits: [limit(value + tolerance.upper), limit(value - tolerance.lower)] }
+  }
+  const before = TOLERANCE_TAKES_PREFIX ? (style.prefix ?? '') : ''
+  const difference = (sign: string, number: number) => {
+    const written = formatDimensionValue(number, places)
+    return `${before}${written === '0' ? '' : sign}${written}${suffix}`
+  }
+  // One line for both only where they are the same, not merely written the same.
+  if (tolerance.upper === tolerance.lower) return { main, both: `${main}±${difference('', tolerance.upper)}` }
+  return { main, lines: [difference('+', tolerance.upper), difference('-', tolerance.lower)] }
 }
 
 /** Up to `precision` decimals (2 unless given), without trailing zeros. */
