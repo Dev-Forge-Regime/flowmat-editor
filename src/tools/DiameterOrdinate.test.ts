@@ -80,9 +80,43 @@ describe('diameter and ordinate dimensions in DXF', () => {
     expect([canvas(b, 'vertex'), canvas(b, 'from'), canvas(b, 'to')]).toEqual([{ x: 10, y: -10 }, { x: 30, y: -40 }, { x: 32, y: -90 }])
   })
 
-  it('writes out the number of a turned ordinate, which DXF would measure otherwise', () => {
-    const turned = rotateElementsAbout([ordinate], { x: 0, y: 0 }, 30)[0]
-    const [back] = read([turned]).document.elements as DimensionElement[]
-    expect(said(back)).toBe('20')
+  it('keeps a turned ordinate’s axes, by group 51, and its number stays its own', () => {
+    const turned = rotateElementsAbout([ordinate], { x: 0, y: 0 }, 30)[0] as DimensionElement
+    const { dxf } = toDxf({ ...createEmptyEditorDocument(), elements: [turned] })
+    expect(dxf).toMatch(/\r\n *51\r\n30(\.0+)?\r\n/)
+    const [back] = fromDxf(dxf).document.elements as DimensionElement[]
+    expect([back.text, back.rotation, said(back)]).toEqual([undefined, 30, '20'])
+    for (const key of ['vertex', 'from', 'to'] as const) {
+      expect(canvas(back, key).x).toBeCloseTo(canvas(turned, key).x, 6)
+      expect(canvas(back, key).y).toBeCloseTo(canvas(turned, key).y, 6)
+    }
+  })
+})
+
+describe('the shape of an ordinate dimension', () => {
+  const made = (axis: 'horizontal' | 'vertical', from: [number, number], to: [number, number]) =>
+    getDimensionGeometry(
+      createDimensionElement({
+        id: toElementId('o'), kind: 'ordinate', axis, vertex: { x: 0, y: 0 }, from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] },
+        style: { fontSize: 10, arrowSize: 5, extensionOffset: 1, textGap: 2 },
+      }),
+    )
+
+  it('writes a distance across upright and one up level, however the end was pulled', () => {
+    expect(made('horizontal', [100, -100], [130, -200]).textAngle).toBe(-90)
+    expect(made('vertical', [100, -100], [200, -140]).textAngle).toBe(0)
+  })
+
+  it('starts off the point, bends along its axis where the end is off it, and writes level with its end', () => {
+    const bent = made('vertical', [100, -100], [200, -140])
+    expect(bent.line).toBeNull()
+    const local = bent.extensions.map(([a, b]) => [a.x - bent.extensions[0][0].x, a.y - bent.extensions[0][0].y, b.x - a.x, b.y - a.y])
+    // A leg of two arrows level, across, and a leg level again.
+    expect(local.map(([, , dx, dy]) => [dx, dy])).toEqual([[10, 0], [79, -40], [10, 0]])
+    const [, end] = bent.extensions[2]
+    // '100' beyond the end by half its width and the gap; its baseline half a capital below the end.
+    expect(bent.textAt.y - end.y).toBeCloseTo(3.6, 6)
+    expect(bent.textAt.x).toBeGreaterThan(end.x + 2)
+    expect(made('vertical', [100, -100], [200, -100]).extensions).toHaveLength(1)
   })
 })

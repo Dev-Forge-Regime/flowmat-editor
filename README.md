@@ -497,8 +497,9 @@ Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none fr
 `DIMDIAMETER` (`ddi`) is made by clicking a circle or arc, as a radius is, and writes `⌀` and twice the radius.
 `DIMORDINATE` (`dor`) takes a point and the end of its line, and writes how far the point is from the datum: across where
 the line is pulled up or down, up where it is pulled sideways, or as `x` or `y` says. `d` then a point sets the datum;
-without it a new one goes on from the last one's, or (0, 0). The number is written without a sign, and the line is
-straight (AutoCAD bends it; its behaviour was not checked). Both are written to DXF and read back. A DXF file holding
+without it a new one goes on from the last one's, or (0, 0). The number is written without a sign, upright for a distance across and level for one
+up, past a line that bends along its axis where its end is off it (the length of those legs was not checked against
+AutoCAD). A turned one keeps its axes in DXF (group 51). Both are written to DXF and read back. A DXF file holding
 either is read as such, so the drawing is then version 7.
 
 The model also reads, checks and keeps the rest of version 7, which nothing in the editor makes yet: `tolerance` on a

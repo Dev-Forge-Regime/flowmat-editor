@@ -1471,12 +1471,20 @@ function readDimension(
   }
 
   if (type === 6) {
-    // 10 is the datum, 13 the point and 14 the end of the line; 64 of 70 says the distance across.
-    const [vertex, from, to] = [at(10), at(13), at(14)]
+    // 10 is the datum, 13 the point and 14 the end of the line; 64 of 70 says the distance across. Where 51 turns the
+    // axes, the dimension is laid out level and then turned with them.
+    const turn = numberOf(entity, 51, 0)
+    const radians = (-turn * Math.PI) / 180
+    const level = (point: Vec2) => ({
+      x: point.x * Math.cos(radians) - point.y * Math.sin(radians),
+      y: point.x * Math.sin(radians) + point.y * Math.cos(radians),
+    })
+    const [vertex, from, to] = [at(10), at(13), at(14)].map(level)
     if (!(apart(from, to) > 0)) return null
     const axis = numberOf(entity, 70, 0) & 64 ? 'horizontal' : 'vertical'
     const measured = Math.abs(axis === 'horizontal' ? from.x - vertex.x : from.y - vertex.y)
-    return createDimensionElement({ ...base, ...text(measured), kind: 'ordinate', axis, vertex, from, to })
+    const made = createDimensionElement({ ...base, ...text(measured), kind: 'ordinate', axis, vertex, from, to })
+    return turn ? rotateElementsAbout([made], { x: 0, y: 0 }, turn)[0] : made
   }
 
   if (type === 2 || type === 5) {

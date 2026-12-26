@@ -1,5 +1,5 @@
 import { estimateTextWidth } from '../elements/TextLayout'
-import { ORDINATE_IS_ABSOLUTE } from './Unverified'
+import { ORDINATE_IS_ABSOLUTE, ORDINATE_JOG } from './Unverified'
 import { getArcBounds, type Arc } from './Arc'
 import type { Vec2 } from './Vec2'
 import type { DimensionElement } from '../model/EditorElement'
@@ -164,19 +164,36 @@ function getOrdinateGeometry(element: DimensionShape): DimensionGeometry {
   // y goes down on the canvas and up as it is read.
   const signed = element.axis === 'vertical' ? datum.y - from.y : from.x - datum.x
   const value = ORDINATE_IS_ABSOLUTE ? Math.abs(signed) : signed
-  const length = Math.hypot(to.x - from.x, to.y - from.y)
-  const along = length > 0 ? { x: (to.x - from.x) / length, y: (to.y - from.y) / length } : { x: 1, y: 0 }
   const text = element.text ?? dimensionText(value, element.precision, style)
-  // Past the end of the line, not across it.
-  const reach = estimateTextWidth(text, style.fontSize) / 2 + style.fontSize * 0.3
+  // The number stands along the other axis than the one it measures: upright for a distance across, level for one up.
+  const upright = element.axis !== 'vertical'
+  const run = upright ? to.y - from.y : to.x - from.x
+  const way = Math.sign(run) || (upright ? -1 : 1)
+  const out = upright ? { x: 0, y: way } : { x: way, y: 0 }
+  // It starts a little off the point, and where the end is off its axis it has a short leg along it at each end.
+  const off = Math.min(style.extensionOffset ?? style.fontSize * 0.15, Math.abs(run))
+  const start = { x: from.x + out.x * off, y: from.y + out.y * off }
+  const bent = Math.abs(upright ? to.x - from.x : to.y - from.y) > 1e-9
+  const leg = Math.min(ORDINATE_JOG * (style.arrowSize ?? style.fontSize * 0.7), (Math.abs(run) - off) / 3)
+  const path = bent
+    ? [start, { x: start.x + out.x * leg, y: start.y + out.y * leg }, { x: to.x - out.x * leg, y: to.y - out.y * leg }, to]
+    : [start, to]
+  // Past the end of the line, its middle level with it.
+  const reach = estimateTextWidth(text, style.fontSize) / 2 + (style.textGap ?? style.fontSize * 0.3)
   return {
     value,
     text,
-    line: [from, to],
+    line: null,
     arc: null,
-    extensions: [],
+    extensions: path.slice(1).map((point, index) => [path[index], point] as const),
     arrows: [],
-    ...placeText({ x: to.x + along.x * reach, y: to.y + along.y * reach }, along, { ...style, textGap: 0 }, element.rotation),
+    // The text's baseline is below its middle, half a capital's height.
+    ...placeText(
+      { x: to.x + out.x * reach, y: to.y + out.y * reach },
+      upright ? { x: 0, y: -1 } : { x: 1, y: 0 },
+      { ...style, textGap: -style.fontSize * 0.36 },
+      element.rotation,
+    ),
   }
 }
 

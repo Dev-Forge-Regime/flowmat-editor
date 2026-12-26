@@ -443,11 +443,11 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     // 64 says an ordinate writes how far across.
     const across = element.kind === 'ordinate' && element.axis !== 'vertical' ? 64 : 0
     out.pair(2, name).point(definition).point(at, 11).pair(70, 32 | across | types[element.kind]).pair(71, 8)
-    // DXF measures an ordinate along the drawing's own axes: a turned one's number is written out.
-    const turned = element.kind === 'ordinate' && Math.abs(element.rotation % 180) > 1e-9
-    const words = element.text ?? (turned ? geometry.text : undefined)
-    if (words !== undefined) out.pair(1, letters(words))
+    if (element.text !== undefined) out.pair(1, letters(element.text))
     out.pair(3, text(styleNameOf(element)))
+    // A turned ordinate measures along turned axes: 51 is how far the drawing's x axis is from them, as DXF has it.
+    const axes = ((element.rotation % 360) + 360) % 360
+    if (element.kind === 'ordinate' && axes > 1e-9) out.pair(51, axes)
     if (element.kind === 'radius') {
       out.pair(100, 'AcDbRadialDimension').point(to, 15).pair(40, 0)
     } else if (element.kind === 'diameter') {
