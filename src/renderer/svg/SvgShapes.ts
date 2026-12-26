@@ -160,15 +160,25 @@ function getPlainShape(element: EditorElement): SvgShape | null {
       return getPointShape(element)
     case 'table':
       return getTableShape(element)
-    // Drawn as its outline until the tool that masks with it is there.
+    // The background over what is behind it, with or without its outline.
     case 'wipeout':
-      return { tag: 'polygon', attrs: { points: pointsToSvgPoints(element.points), ...lineStyleAttrs(element.style), fill: 'none' } }
+      return {
+        tag: 'polygon',
+        attrs: {
+          points: pointsToSvgPoints(element.points),
+          ...(element.frame ? lineStyleAttrs(element.style) : { stroke: 'none' }),
+          fill: WIPEOUT_FILL,
+        },
+      }
     case 'image':
       return getImageShape(element)
     default:
       return null
   }
 }
+
+/** What a wipeout is filled with on screen: whatever is behind the drawing. A file is given a colour instead. */
+export const WIPEOUT_FILL = 'var(--flowmat-background, var(--surface, #ffffff))'
 
 /** An underlay whose file is not shown: its frame and the file's name. */
 function getImageShape(element: ImageElement): SvgShape {

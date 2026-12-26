@@ -6,6 +6,7 @@ import { createPolygonElement } from '../elements/PolygonElement'
 import { createArcElement, createPolylineElement, createSplineElement } from '../elements/PolylineElement'
 import { createRectangleElement } from '../elements/RectangleElement'
 import { createTextElement } from '../elements/TextElement'
+import { createWipeoutElement } from '../elements/WipeoutElement'
 import { arcFromBulge, type PolylineVertex } from '../geometry/Arc'
 import { normalizeBox } from '../geometry/Box2'
 import { unitVector } from '../geometry/Direction'
@@ -16,7 +17,7 @@ import type { LengthUnit } from '../model/EditorDocument'
 import type { ByLayer, EditorElement } from '../model/EditorElement'
 import type { ElementId } from '../model/ElementId'
 
-export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'ellipse' | 'text' | 'leader' | 'xline' | 'ray' | 'point' | 'spline'
+export type DrawShape = 'polyline' | 'arc' | 'circle' | 'polygon' | 'rectangle' | 'ellipse' | 'text' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'wipeout'
 
 export interface DrawState {
   shape: DrawShape
@@ -47,6 +48,8 @@ export type DrawStep =
   | 'point-position'
   | 'fit-first'
   | 'fit-next'
+  | 'wipeout-first'
+  | 'wipeout-next'
   | EllipseStep
 
 export interface DrawOptions {
@@ -59,6 +62,8 @@ export interface DrawOptions {
   sides?: number
   /** Of text and leaders, in drawing units. */
   fontSize?: number
+  /** Whether a wipeout made now draws its outline. */
+  frame?: boolean
 }
 
 export interface DrawResult {
@@ -102,6 +107,8 @@ export function getDrawStep(state: DrawState): DrawStep {
       return 'point-position'
     case 'spline':
       return first ? 'fit-first' : 'fit-next'
+    case 'wipeout':
+      return first ? 'wipeout-first' : 'wipeout-next'
     case 'ellipse':
       return ellipseStep(points, wayOf(state))
   }
@@ -130,7 +137,7 @@ export function drawAt(state: DrawState, point: Vec2, options: DrawOptions): Dra
     return { state, element: createConstructionLine({ ...place(options), type: shape, base: last, through: point }) }
   }
   // A leader goes on until it is ended.
-  if (shape === 'leader' || shape === 'spline' || (shape === 'arc' && points.length === 1)) return more
+  if (shape === 'leader' || shape === 'spline' || shape === 'wipeout' || (shape === 'arc' && points.length === 1)) return more
 
   const element = build(state, point, options)
   return element ? { state: startDraw(shape), element } : { state, element: null }
@@ -157,6 +164,8 @@ export function drawFinish(state: DrawState, options: DrawOptions, close = false
   if (state.shape === 'spline') {
     return { state: startDraw('spline'), element: splineThrough(points, options, close && points.length > 2) }
   }
+  // Its outline is always closed.
+  if (state.shape === 'wipeout') return { state: startDraw('wipeout'), element: wipeoutOver(points, options) }
   if (state.shape !== 'polyline') return { state: startDraw(state.shape), element: null }
   if (points.length < 2) return { state: startDraw('polyline'), element: null }
   let closed = close && points.length > 2
@@ -206,7 +215,7 @@ export function drawTyped(
     if (word === 'a' || word === 'l') return { state: { ...state, arcMode: word === 'a' }, element: null }
     if (word === 'c') return state.points.length > 2 || state.points[0].bulge ? drawFinish(state, options, true) : null
   }
-  if (state.shape === 'spline' && word === 'c') return state.points.length > 2 ? drawFinish(state, options, true) : null
+  if ((state.shape === 'spline' || state.shape === 'wipeout') && word === 'c') return state.points.length > 2 ? drawFinish(state, options, true) : null
   if (step === 'radius') {
     const radius = parseLength(input, units)
     if (radius !== null) {
@@ -243,6 +252,9 @@ export function drawPreview(state: DrawState, cursor: Vec2, options: DrawOptions
     const known = points.length === 3 ? [...points] : [...points, cursor]
     return ellipseThrough(known, way, place(options))
   }
+  if (shape === 'wipeout') {
+    return wipeoutOver([...points, cursor], options) ?? createPolylineElement({ ...place(options), points: [points[0], cursor] })
+  }
   if (shape === 'leader') {
     const last = points[points.length - 1]
     const next = last.x === cursor.x && last.y === cursor.y ? points : [...points, cursor]
@@ -263,6 +275,15 @@ function splineThrough(points: readonly Vec2[], options: DrawOptions, closed: bo
   const fit = points.map(({ x, y }) => ({ x, y }))
   const spline = { degree: 3, fit }
   return splinePoints(spline, closed) ? createSplineElement({ ...place(options), closed, spline, style: OUTLINE }) : null
+}
+
+/** The area within the points, or null while they enclose none. */
+function wipeoutOver(points: readonly Vec2[], options: DrawOptions): EditorElement | null {
+  const [first] = points
+  const second = points.find((point) => point.x !== first.x || point.y !== first.y)
+  // All on one line, there is nothing to hide.
+  const inside = second && points.some((point) => (second.x - first.x) * (point.y - first.y) !== (second.y - first.y) * (point.x - first.x))
+  return inside ? createWipeoutElement({ ...place(options), points, frame: options.frame }) : null
 }
 
 /** A leader without its note yet. */
