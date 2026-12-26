@@ -20,13 +20,17 @@ export interface LeaderGeometry {
   textAt: Vec2
   /** 0, or 180 where the element's turn would leave the note upside down. All lines turn about `textAt`. */
   textAngle: 0 | 180
-  anchor: 'start' | 'end'
+  anchor: 'start' | 'middle' | 'end'
   lineHeight: number
-  /** Four corners round the note; null without one. */
+  /** Four corners round the note, or its balloon; null without one. */
   textCorners: readonly Vec2[] | null
+  /** The further lines, each from its tip to where the first one ends, with its arrowhead. */
+  branches: readonly { path: readonly Vec2[]; arrow: readonly Vec2[] | null }[]
+  /** The circle round a balloon's note; null without one. */
+  balloon: { center: Vec2; radius: number } | null
 }
 
-type LeaderShape = Pick<LeaderElement, 'points' | 'text' | 'arrow' | 'style'> & { rotation?: number }
+type LeaderShape = Pick<LeaderElement, 'points' | 'text' | 'arrow' | 'style' | 'branches' | 'frame'> & { rotation?: number }
 
 /** The note's lines, or none when there is nothing to read. */
 function noteLines(text: string | undefined): string[] {
@@ -50,19 +54,50 @@ export function getLeaderGeometry(element: LeaderShape): LeaderGeometry {
   const way = side * flip
   const place = (x: number, y: number) => ({ x: end.x + x * flip, y: end.y + y * flip })
   const lineHeight = size * LINE_HEIGHT
+  const widest = Math.max(0, ...lines.map((line) => estimateTextWidth(line, size)))
   // The middle of the first line's capitals is level with the landing.
   const baseline = (size * CAP_HEIGHT) / 2
   const textAt = place(way * size * GAP, baseline)
 
-  const widest = Math.max(0, ...lines.map((line) => estimateTextWidth(line, size)))
   const near = way * size * GAP
   const far = way * (size * GAP + widest)
   const top = baseline - size
   const bottom = baseline + (lines.length - 1) * lineHeight + size * 0.3
 
+  const branches = branchPaths(element).map((path) => ({ path, arrow: element.arrow === 'none' ? null : leaderArrow(path, style) }))
+  const arrow = element.arrow === 'none' ? null : leaderArrow(points, style)
+
+  if (element.frame === 'circle' && lines.length > 0) {
+    // Round the note, and touching the line where it ends: it lies the way the last segment was heading.
+    const height = size * CAP_HEIGHT + (lines.length - 1) * lineHeight
+    const radius = Math.max(Math.hypot(widest, height) / 2 + size * GAP, size)
+    const length = Math.hypot(last.x - before.x, last.y - before.y)
+    const along = length > 0 ? { x: (last.x - before.x) / length, y: (last.y - before.y) / length } : { x: 1, y: 0 }
+    const center = { x: last.x + along.x * radius, y: last.y + along.y * radius }
+    return {
+      path: points,
+      arrow,
+      lines,
+      textAt: { x: center.x, y: center.y + flip * (size * CAP_HEIGHT - (lines.length - 1) * lineHeight / 2 - size * CAP_HEIGHT / 2) },
+      textAngle,
+      anchor: 'middle',
+      lineHeight,
+      textCorners: [
+        { x: center.x - radius, y: center.y - radius },
+        { x: center.x + radius, y: center.y - radius },
+        { x: center.x + radius, y: center.y + radius },
+        { x: center.x - radius, y: center.y + radius },
+      ],
+      branches,
+      balloon: { center, radius },
+    }
+  }
+
   return {
     path: lines.length > 0 ? [...points, end] : points,
-    arrow: element.arrow === 'none' ? null : leaderArrow(points, style),
+    arrow,
+    branches,
+    balloon: null,
     lines,
     textAt,
     textAngle,
@@ -99,6 +134,7 @@ export const branchPaths = (element: Branched): Vec2[][] =>
 
 /** The box round all a leader draws, in its local coordinates. */
 export function getLeaderExtent(element: LeaderShape): Box2 {
-  const { path, arrow, textCorners } = getLeaderGeometry(element)
-  return boxFromPoints([...path, ...(arrow ?? []), ...(textCorners ?? [])])
+  const { path, arrow, textCorners, branches } = getLeaderGeometry(element)
+  const further = branches.flatMap((branch) => [...branch.path, ...(branch.arrow ?? [])])
+  return boxFromPoints([...path, ...(arrow ?? []), ...(textCorners ?? []), ...further])
 }

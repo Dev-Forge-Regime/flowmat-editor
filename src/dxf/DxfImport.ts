@@ -3,6 +3,7 @@ import type { DimensionStyleDefinition } from '../model/DimensionStyles'
 import { createTableElement, tableProblem } from '../elements/TableElement'
 import { blockShows, readAcadTable, tableFromXdata } from './DxfTable'
 import { createSplineElement } from '../elements/PolylineElement'
+import { toLocalPoint } from '../geometry/HitTest'
 import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
@@ -19,7 +20,7 @@ import type { PolylineVertex } from '../geometry/Arc'
 import type { Vec2 } from '../geometry/Vec2'
 import { createBlock, createInsertElement, MAX_BLOCK_DEPTH, type AttributeDefinition, type BlockDefinition } from '../model/Block'
 import { createEmptyEditorDocument, type EditorDocument, type LengthUnit } from '../model/EditorDocument'
-import type { SplineDefinition, ByLayer, EditorElement, StrokeStyle } from '../model/EditorElement'
+import type { SplineDefinition, ByLayer, EditorElement, StrokeStyle, LeaderElement } from '../model/EditorElement'
 import { createLayer, type EditorLayer } from '../model/EditorLayer'
 import { createElementId, type ElementId } from '../model/ElementId'
 import { APP_ID } from './DxfModernExport'
@@ -246,10 +247,11 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     const fills: { entity: Entity; outline: string; at: number }[] = []
     const notes = annotationsOf(entities)
     const taken = new Set(notes.values())
+    const parts = leaderParts(entities)
     for (const entity of entities) {
       spend(1)
-      // A leader's note is read with the leader.
-      if (taken.has(entity)) continue
+      // A leader's note, its further lines and its balloon's circle are read with the leader.
+      if (taken.has(entity) || parts.taken.has(entity)) continue
       const outline = entity.type === 'HATCH' ? tiedTo(entity) : null
       if (outline) {
         fills.push({ entity, outline, at: elements.length })
@@ -258,7 +260,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
       let made: EditorElement[]
       // One entity that cannot be made sense of does not stop the rest.
       try {
-        made = convertEntity(entity, depth, elements.length + 1, notes.get(entity))
+        made = convertEntity(entity, depth, elements.length + 1, notes.get(entity), parts.of.get(entity))
       } catch (error) {
         // A limit of the whole import; unlike a broken entity, it stops it.
         if (error instanceof DxfError && error.code === 'too-many-entities') throw error
@@ -367,7 +369,7 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
     return layerIds.get(plainText(first(entity, 8) ?? '0').trim().toUpperCase())
   }
 
-  function convertEntity(entity: Entity, depth: number, order: number, note?: Entity): EditorElement[] {
+  function convertEntity(entity: Entity, depth: number, order: number, note?: Entity, branches: readonly Entity[] = []): EditorElement[] {
     const { type } = entity
     const layer = layerOf(entity)
     const style = looksOf(entity, layer, depth)
@@ -688,11 +690,13 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
           ...common,
           id: nextId(),
           arrow: numberOf(entity, 71, 1) !== 0,
+          balloon: ownTag(entity)?.tag === 'BALLOON',
           fontSize: settings.height / CAP_HEIGHT,
           color: style.color,
           noteColor: note ? looksOf(note, layerOf(note), depth).color : style.color,
         })
-        return made ? [styled(made, entity)] : (skip(type), [])
+        if (!made) return skip(type), []
+        return [styled(withBranches(made, branches), entity)]
       }
       case 'MULTILEADER':
       case 'MLEADER': {
@@ -1254,12 +1258,13 @@ function readLeader(
     layerId?: string
     byLayer?: ByLayer
     arrow: boolean
+    balloon: boolean
     fontSize: number
     color: string
     noteColor: string
   },
-): EditorElement | null {
-  const { arrow, fontSize, color, noteColor, ...common } = given
+): LeaderElement | null {
+  const { balloon, arrow, fontSize, color, noteColor, ...common } = given
   if (points.length < 2) return null
   const height = note ? numberOf(note, 40, 0) : 0
   const size = height > 0 ? height / CAP_HEIGHT : fontSize
@@ -1282,7 +1287,7 @@ function readLeader(
     y: tip.y + (x - tip.x) * Math.sin(radians) + (y - tip.y) * Math.cos(radians),
   }))
   // A short level last piece before the note is the landing, which is drawn anyway.
-  if (words.trim() !== '' && level.length > 2) {
+  if (!balloon && words.trim() !== '' && level.length > 2) {
     const [before, end] = level.slice(-2)
     if (Math.abs(end.y - before.y) <= size * 1e-3 && Math.abs(end.x - before.x) <= size * 1.5) level = level.slice(0, -1)
   }
@@ -1293,7 +1298,50 @@ function readLeader(
     ...(arrow ? null : { arrow: 'none' as const }),
     style: { stroke: color, color: noteColor, fontSize: size },
   })
-  return turn % 360 === 0 ? element : rotateElementsAbout([element], tip, turn)[0]
+  const made = balloon ? { ...element, frame: 'circle' as const } : element
+  return turn % 360 === 0 ? made : (rotateElementsAbout([made], tip, turn)[0] as LeaderElement)
+}
+
+/** The word, and the handle, that this editor marks an entity with as part of a leader. */
+function ownTag(entity: Entity): { tag: string; owner: string } | null {
+  const start = entity.groups.findIndex((group) => group.code === 1001 && group.value.trim() === APP_ID)
+  if (start < 0) return null
+  const tag = entity.groups[start + 1]
+  const owner = entity.groups[start + 2]
+  return tag?.code === 1000 ? { tag: tag.value.trim(), owner: owner?.code === 1005 ? owner.value.trim().toUpperCase() : '' } : null
+}
+
+/**
+ * The further lines of each leader, and the entities read along with it. One whose leader is gone, as after another
+ * program erased it, is read as what it is.
+ */
+function leaderParts(entities: readonly Entity[]): { of: Map<Entity, Entity[]>; taken: Set<Entity> } {
+  const byHandle = new Map<string, Entity>()
+  for (const entity of entities) {
+    const id = first(entity, 5)
+    if (entity.type === 'LEADER' && id) byHandle.set(id.trim().toUpperCase(), entity)
+  }
+  const of = new Map<Entity, Entity[]>()
+  const taken = new Set<Entity>()
+  for (const entity of entities) {
+    const own = ownTag(entity)
+    const owner = own ? byHandle.get(own.owner) : undefined
+    if (!own || !owner || owner === entity) continue
+    if (entity.type === 'CIRCLE' && own.tag === 'BALLOON-CIRCLE' && ownTag(owner)?.tag === 'BALLOON') taken.add(entity)
+    else if (entity.type === 'LEADER' && own.tag === 'BRANCH' && ownTag(owner)?.tag !== 'BRANCH') {
+      taken.add(entity)
+      of.set(owner, [...(of.get(owner) ?? []), entity])
+    }
+  }
+  return { of, taken }
+}
+
+/** A leader with its further lines: each a path from its tip to the first line's end, which is not kept twice. */
+function withBranches(leader: LeaderElement, entities: readonly Entity[]): LeaderElement {
+  const branches = entities
+    .map((entity) => pairs(entity, 10, 20).slice(0, -1).map(({ x, y }) => toLocalPoint(leader, { x: x + 0, y: -y + 0 })))
+    .filter((branch) => branch.length > 0)
+  return branches.length > 0 ? { ...leader, branches: branches.map((branch) => branch.map(({ x, y }) => ({ x, y }))) } : leader
 }
 
 /** The parts of a MULTILEADER's data, each opened by its own code inside its own parent; other text may end in `{`. */

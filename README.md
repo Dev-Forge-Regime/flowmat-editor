@@ -492,6 +492,15 @@ well if nothing has been typed since Enter). Ctrl or Cmd+A selects everything th
 Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none from a field, and none the host has called
 `preventDefault` on. `commandLine={false}` turns all of this off; the line then takes points only.
 
+## Leaders with more lines and balloons
+
+A chosen leader has `Add line` and `Remove line` (MLEADEREDIT): each click or typed point is the tip of another line to
+the same note, and a clicked line is taken away, the first one too while another is left. Enter or Escape ends it. The
+lines move, turn, scale, mirror, stretch and copy with the leader and have grips. `Balloon` in the note's fields puts it
+in a circle that touches the end of the line. In DXF a leader with more lines is several `LEADER`s, marked so that this
+editor reads them as one again; other programs see separate leaders, one of them with the note, and a balloon as a
+`CIRCLE`. It is not written as a `MULTILEADER`.
+
 ## Document version 7
 
 `DIMDIAMETER` (`ddi`) is made by clicking a circle or arc, as a radius is, and writes `⌀` and twice the radius.
@@ -504,10 +513,8 @@ either is read as such, so the drawing is then version 7.
 
 The model also reads, checks and keeps the rest of version 7, which nothing in the editor makes yet: `tolerance` on a
 dimension or its style, `branches` and `frame` of a leader, and the `wipeout` and `image` elements. A wipeout is drawn as
-its outline without hiding anything, an underlay as its frame and file name, and tolerances, further leader lines and
-balloons are not drawn yet. DXF export leaves wipeouts and underlays out, and writes a toleranced dimension and a leader
-with further lines or a balloon without them, with a note. A leader's further lines move, turn, scale, mirror, stretch
-and copy with it, have grips, and can be picked and snapped to already. `test/fixtures/version-7` holds documents to be
+its outline without hiding anything, an underlay as its frame and file name, and tolerances are not drawn yet. DXF export
+leaves wipeouts and underlays out, and writes a toleranced dimension without its tolerance, with a note. `test/fixtures/version-7` holds documents to be
 taken and to be refused, for a server to test with.
 
 ## Undo and changes from outside

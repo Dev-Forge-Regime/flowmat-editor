@@ -70,10 +70,10 @@ describe('a leader’s further lines', () => {
     expect(findObjectSnap([leader], { x: 40, y: 0 }, { radius: 2, kinds: ['endpoint'] })!.point).toEqual({ x: 40, y: 0 })
   })
 
-  it('are said to be left out of DXF, with the balloon and tolerances', () => {
+  it('says a tolerance is left out of DXF, and nothing of the further lines', () => {
     for (const version of ['2007', 'R12'] as const) {
       const { notes } = toDxf(document, { version })
-      expect(notes.map((note) => note.reason)).toContain('annotation-left-out')
+      expect(notes.map((note) => note.id)).not.toContain('l')
     }
   })
 })

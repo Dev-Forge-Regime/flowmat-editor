@@ -5,12 +5,14 @@ import type { TextElement } from '../model/EditorElement'
 
 export type TextLabel = 'text-lines' | 'text-width' | 'line-spacing' | 'align-text' | 'align-left' | 'align-center' | 'align-right' | 'apply-text'
 
-export type LeaderLabel = 'leader-note' | 'leader-arrow' | 'apply-text'
+export type LeaderLabel = 'leader-note' | 'leader-arrow' | 'leader-balloon' | 'apply-text'
 
 export interface LeaderValues {
   /** Empty for a leader without a note. */
   text: string
   arrow: boolean
+  /** Whether the note is in a circle. */
+  balloon: boolean
 }
 
 export type TextValues = Pick<TextElement, 'text' | 'wrapWidth' | 'lineSpacing' | 'align'>
@@ -94,6 +96,7 @@ export function LeaderFields({ value, labels, autoFocus, onSubmit, onCancel }: {
 }) {
   const [text, setText] = useState(value.text)
   const [arrow, setArrow] = useState(value.arrow)
+  const [balloon, setBalloon] = useState(value.balloon)
   const area = useRef<HTMLTextAreaElement>(null)
   // After the key or click that opened it is over.
   useEffect(() => {
@@ -105,7 +108,7 @@ export function LeaderFields({ value, labels, autoFocus, onSubmit, onCancel }: {
   function keyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      onSubmit({ text, arrow })
+      onSubmit({ text, arrow, balloon })
     } else if (event.key === 'Escape') {
       event.preventDefault()
       onCancel()
@@ -121,7 +124,10 @@ export function LeaderFields({ value, labels, autoFocus, onSubmit, onCancel }: {
       <label>
         <input type="checkbox" checked={arrow} onChange={(event) => setArrow(event.target.checked)} /> {labels['leader-arrow']}
       </label>
-      <button type="button" onClick={() => onSubmit({ text, arrow })}>{labels['apply-text']}</button>
+      <label>
+        <input type="checkbox" checked={balloon} onChange={(event) => setBalloon(event.target.checked)} /> {labels['leader-balloon']}
+      </label>
+      <button type="button" onClick={() => onSubmit({ text, arrow, balloon })}>{labels['apply-text']}</button>
     </span>
   )
 }

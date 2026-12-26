@@ -14,7 +14,7 @@ import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeD
  * it as text, so both follow the same rules.
  */
 export interface SvgShape {
-  tag: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern' | 'polyline'
+  tag: 'rect' | 'ellipse' | 'circle' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern' | 'polyline'
   /** Keyed by React prop name. Coordinates are local to the element. */
   attrs: Record<string, string | number | undefined>
   /** Text content, for `text` only. */
@@ -285,24 +285,24 @@ function getTextShape(element: TextElement): SvgShape {
 
 function getLeaderShape(element: LeaderElement): SvgShape {
   const { style } = element
-  const { path, arrow, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
+  const { path, arrow, branches, balloon, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
+  const stroked = {
+    fill: 'none',
+    stroke: style.stroke,
+    strokeWidth: strokeWidthOf(style),
+    strokeDasharray: getShapeStrokeDashArray(style),
+    vectorEffect: 'non-scaling-stroke',
+  }
   const turn = textAngle === 0 ? undefined : `rotate(${textAngle} ${formatNumber(textAt.x)} ${formatNumber(textAt.y)})`
   return {
     tag: 'g',
     attrs: { opacity: style.opacity },
     children: [
-      {
-        tag: 'polyline',
-        attrs: {
-          points: pointsToSvgPoints(path),
-          fill: 'none',
-          stroke: style.stroke,
-          strokeWidth: strokeWidthOf(style),
-          strokeDasharray: getShapeStrokeDashArray(style),
-          vectorEffect: 'non-scaling-stroke',
-        },
-      },
-      ...(arrow ? [{ tag: 'polygon', attrs: { points: pointsToSvgPoints(arrow), fill: style.stroke } } satisfies SvgShape] : []),
+      ...[{ path, arrow }, ...branches].flatMap((line): SvgShape[] => [
+        { tag: 'polyline', attrs: { points: pointsToSvgPoints(line.path), ...stroked } },
+        ...(line.arrow ? [{ tag: 'polygon', attrs: { points: pointsToSvgPoints(line.arrow), fill: style.stroke } } satisfies SvgShape] : []),
+      ]),
+      ...(balloon ? [{ tag: 'circle', attrs: { cx: balloon.center.x, cy: balloon.center.y, r: balloon.radius, ...stroked } } satisfies SvgShape] : []),
       ...lines.flatMap((line, index): SvgShape[] =>
         line === ''
           ? []

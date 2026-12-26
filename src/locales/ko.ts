@@ -17,7 +17,7 @@ const labels: DraftingLabels = {
   'find': '찾아 바꾸기', 'find-words': '찾을 말', 'find-replace-with': '바꿀 말', 'find-case': '대소문자 구분', 'find-whole': '단어 단위', 'find-select': '찾은 것 선택', 'find-replace-all': '모두 바꾸기', 'find-count': '{objects}개 객체에 {count}곳', 'find-locked': '(잠긴 곳 {count}곳은 두고 갑니다)', 'find-done': '{count}곳을 바꿨습니다', 'find-refused': '{count}곳은 두었습니다: 문자를 비우거나 칸을 넘치게 할 수 없습니다', 'quick': '빠른 선택', 'quick-type': '종류', 'quick-layer': '도면층', 'quick-property': '속성', 'quick-operator': '조건', 'quick-value': '값', 'quick-any': '전부', 'quick-add': '선택에 더하기', 'quick-select': '선택하기', 'quick-done': '{count}개 선택', 'property-color': '색', 'property-text': '글', 'property-block': '블록 이름', 'property-length': '길이', 'property-area': '넓이', 'operator-equals': '같음', 'operator-differs': '다름', 'operator-contains': '포함', 'operator-greater': '보다 큼', 'operator-less': '보다 작음', 'kind-line': '선', 'kind-polyline': '폴리라인', 'kind-polygon': '다각형', 'kind-rectangle': '사각형', 'kind-ellipse': '원·타원', 'kind-freehand': '자유 곡선', 'kind-text': '문자', 'kind-group': '그룹', 'kind-dimension': '치수', 'kind-leader': '지시선', 'kind-table': '표', 'kind-wipeout': '가리기', 'kind-image': '밑그림', 'kind-insert': '블록', 'kind-point': '점', 'kind-xline': '구성선', 'kind-ray': '광선',
   'path-method': '배치 방식', 'path-count': '개수', 'path-distance': '간격', 'refused-value': '길이를 바꾸거나 간격이 되는 숫자를 넣으세요',
   'refused-count': '등분 수는 2 이상이고, 한 번에 5,000곳까지입니다', 'refused-length': '남는 길이가 없거나, 한 바퀴를 넘거나, 대상보다 긴 길이입니다',
-  'refused-spline': '스플라인은 늘일 수 없습니다', 'refused-object': '잴 수 없거나 길이를 바꿀 수 없는 도형입니다', 'merge-erased': '왼쪽 위 칸의 글만 남겼습니다. 실행 취소하면 돌아옵니다', 'table-text-too-long': '칸 글은 2,000자까지입니다. 줄여야 넘어갑니다', 'table-too-large': '표의 한도를 넘거나 병합된 칸 밑에 글이 들어가 바꾸지 않았음', 'leader-note': '지시선 글', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
+  'refused-spline': '스플라인은 늘일 수 없습니다', 'refused-object': '잴 수 없거나 길이를 바꿀 수 없는 도형입니다', 'merge-erased': '왼쪽 위 칸의 글만 남겼습니다. 실행 취소하면 돌아옵니다', 'table-text-too-long': '칸 글은 2,000자까지입니다. 줄여야 넘어갑니다', 'table-too-large': '표의 한도를 넘거나 병합된 칸 밑에 글이 들어가 바꾸지 않았음', 'leader-note': '지시선 글', 'leader-balloon': '풍선', 'leader-add-line': '선 더하기', 'leader-remove-line': '선 빼기', 'leader-arrow': '화살표', 'leader-text-size': '지시선 문자 크기',
   'leader-paper-text': '종이의 지시선 문자 (mm)', 'text-lines': '내용', 'text-width': '폭', 'line-spacing': '줄 간격',
   'align-text': '맞춤', 'align-left': '왼쪽', 'align-center': '가운데', 'align-right': '오른쪽', 'apply-text': '적용',
   move: '이동', copy: '복사', rotate: '회전', scale: '축척', mirror: '대칭', matchprop: '특성 일치',
@@ -89,7 +89,7 @@ const prompts: Record<DraftingPromptStep, string> = {
   'through-point': '지나는 점 (Enter: 끝)', 'point-position': '점의 위치 (Esc: 끝)', 'fit-first': '스플라인의 첫 점', 'fit-next': '다음 점 (c: 닫기, Enter: 끝)',
   'table-place': '표의 왼쪽 위 모서리 위치 (Esc: 취소)',
   'leader-words': '지시선 글 입력 (Ctrl+Enter: 넣기, 비우면 글 없음, Esc: 지시선 취소)', 'text-words': '내용 입력 (Ctrl+Enter: 넣기, Esc: 취소)', 'copy-base': '복사의 기준점 (Esc: 취소)',
-  'paste-point': '붙여 넣을 곳 (Esc: 취소)', 'attribute-point': '속성 글이 시작할 곳 (Esc: 취소)',
+  'paste-point': '붙여 넣을 곳 (Esc: 취소)', 'leader-add': '새 선의 화살촉 자리 (Enter나 Escape: 마침)', 'leader-remove': '뺄 선을 누르세요 (Enter나 Escape: 마침)', 'attribute-point': '속성 글이 시작할 곳 (Esc: 취소)',
   'pick-inside': '해치할 영역의 안쪽 누르기 (Enter: 끝)', 'next-measure': '다음에 잴 점 (Enter: 다른 기준 선택)',
   'select-dimension': '이어 갈 치수 누르기 (Enter: 끝)', grip: '끌거나 눌러 놓기, 또는 점 입력 (Esc: 취소)',
 }

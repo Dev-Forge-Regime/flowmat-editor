@@ -7,7 +7,7 @@ import { toCanvasPoint } from '../geometry/Placement'
 import { translateElement } from '../geometry/Transform'
 import type { Vec2 } from '../geometry/Vec2'
 import { getBlockById, getInsertionPoint, type BlockDefinition } from '../model/Block'
-import type { DimensionElement, EditorElement, PolylineElement, RectangleElement } from '../model/EditorElement'
+import type { DimensionElement, EditorElement, PolylineElement, RectangleElement, LeaderElement } from '../model/EditorElement'
 
 /**
  * What a grip stands for: `vertex` a point of the shape, `edge` the middle of a side (dragging moves or bends the side),
@@ -336,6 +336,30 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
     case 'group':
       return moved()
   }
+}
+
+/** A further line for a leader, from a tip on the canvas to where the first line ends; itself when that is there. */
+export function addLeaderLine(element: LeaderElement, tip: Vec2): LeaderElement {
+  const local = toLocalPoint(element, tip)
+  const joint = element.points[element.points.length - 1]
+  if (local.x === joint.x && local.y === joint.y) return element
+  return { ...element, branches: [...(element.branches ?? []), [{ x: local.x, y: local.y }]] }
+}
+
+/**
+ * A leader without one of its lines, 0 being the first. When the first goes, the next takes its place, down to where the
+ * first ended. The only line stays.
+ */
+export function removeLeaderLine(element: LeaderElement, index: number): LeaderElement {
+  const { branches = [], ...rest } = element
+  if (branches.length === 0 || !(index >= 0 && index <= branches.length)) return element
+  const left = branches.filter((_, at) => at !== Math.max(0, index - 1))
+  const points = index === 0 ? [...branches[0], element.points[element.points.length - 1]] : element.points
+  const next: LeaderElement = { ...rest, points, ...(left.length ? { branches: left } : null) }
+  if (index !== 0) return next
+  const box = boxFromPoints(points)
+  if (box.width === 0 && box.height === 0) return element
+  return mapLeader(rebox(next, box), (point) => shifted(point, box))
 }
 
 /** A vertex added in the middle of a segment; an arc becomes the two halves of itself. */

@@ -270,11 +270,14 @@ function writeDimension(out: Writer, element: Extract<EditorElement, { type: 'di
 /** R12 has no leader: its line, arrowhead and note are written as what they look like. */
 function writeLeader(out: Writer, element: Extract<EditorElement, { type: 'leader' }>, look: Look) {
   const place = toCanvasPoint(element)
-  const { path, arrow, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
-  path.slice(1).forEach((point, index) => head(out, 'LINE', look).point(place(path[index])).point(place(point), 11))
-  for (const [a, b, c] of arrow ? triangles(arrow.map(place)) : []) {
-    head(out, 'SOLID', { ...look, lineType: 'CONTINUOUS' }).point(a).point(b, 11).point(c, 12).point(c, 13)
+  const { path, arrow, branches, balloon, lines, textAt, textAngle, anchor, lineHeight } = getLeaderGeometry(element)
+  for (const line of [{ path, arrow }, ...branches]) {
+    line.path.slice(1).forEach((point, index) => head(out, 'LINE', look).point(place(line.path[index])).point(place(point), 11))
+    for (const [a, b, c] of line.arrow ? triangles(line.arrow.map(place)) : []) {
+      head(out, 'SOLID', { ...look, lineType: 'CONTINUOUS' }).point(a).point(b, 11).point(c, 12).point(c, 13)
+    }
   }
+  if (balloon) head(out, 'CIRCLE', look).point(place(balloon.center)).pair(40, balloon.radius)
   const radians = (textAngle * Math.PI) / 180
   const note = { ...look, lineType: 'CONTINUOUS', color: colorIndex(element.style.color) }
   lines.forEach((line, index) => {
@@ -282,6 +285,6 @@ function writeLeader(out: Writer, element: Extract<EditorElement, { type: 'leade
     const down = index * lineHeight
     const at = place({ x: textAt.x - down * Math.sin(radians), y: textAt.y + down * Math.cos(radians) })
     head(out, 'TEXT', note).point(at).pair(40, element.style.fontSize * CAP_HEIGHT).pair(1, text(line)).pair(50, -(textAngle + element.rotation))
-    if (anchor === 'end') out.pair(72, 2).point(at, 11)
+    if (anchor !== 'start') out.pair(72, anchor === 'end' ? 2 : 1).point(at, 11)
   })
 }

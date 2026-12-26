@@ -382,6 +382,8 @@ function readElement(value: unknown): EditorElement {
         points,
         ...(branches === undefined ? null : { branches }),
         ...(record.text === undefined ? null : { text: readString(record, 'text') }),
+        ...(record.arrow === undefined ? null : { arrow: record.arrow as 'arrow' | 'none' }),
+        ...(record.frame === undefined ? null : { frame: 'circle' as const }),
         style: readDimensionStyle(record, 'style'),
       }
     }

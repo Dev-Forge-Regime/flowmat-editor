@@ -1,3 +1,6 @@
+import { addLeaderLine, removeLeaderLine } from '../edit/Grips'
+import { hitTestPolyline, toLocalPoint } from '../geometry/HitTest'
+import { branchPaths, getLeaderGeometry } from '../geometry/Leader'
 import { OverkillPanel, PurgePanel } from './CleanupPanel'
 import { quickSelect } from '../selection/QuickSelect'
 import { FindPanel, QuickSelectPanel } from './FindPanel'
@@ -16,7 +19,6 @@ import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
 import type { DimensionElement, TableElement } from '../model/EditorElement'
 import { insertInTable, mergeCells, parseCellText, pasteCells, removeFromTable, setCellText, splitCell, tableCellAt, tablePlaceAt, tableRange, tableText, type CellPlace } from '../model/Table'
 import { tableCellBox } from '../geometry/Table'
-import { toCanvasPoint } from '../geometry/Placement'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
 import { isCells, TableFields, type TableAction } from './TableFields'
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useId, useLayoutEffect } from 'react'
@@ -280,6 +282,9 @@ const DEFAULT_LABELS = {
   'table-too-large': 'Too much for a table, or words would fall under a merged cell; nothing was changed',
   'leader-note': 'Note',
   'leader-arrow': 'Arrow',
+  'leader-balloon': 'Balloon',
+  'leader-add-line': 'Add line',
+  'leader-remove-line': 'Remove line',
   'leader-text-size': 'Leader text size',
   'leader-paper-text': 'Leader text on paper (mm)',
   'dimension-linear': 'Linear dimension',
@@ -490,7 +495,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'balloon' | 'add-line' | 'remove-line' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -544,7 +549,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'copy-base' | 'paste-point', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'leader-add' | 'leader-remove' | 'copy-base' | 'paste-point', string> = {
   datum: 'The point that counts as 0',
   'leader-end': 'End of the line, where the number is written (d: datum, x, y)',
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
@@ -607,6 +612,8 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'text-corner': 'First corner of the text',
   'copy-base': 'Base point of the copy (Escape drops it)',
   'paste-point': 'Where to place it (Escape drops it)',
+  'leader-add': 'Where the new line’s arrow points (Enter or Escape: done)',
+  'leader-remove': 'Click the line to take away (Enter or Escape: done)',
   'attribute-point': 'Where the attribute text starts (Escape drops it)',
   'text-across': 'Opposite corner: how wide the lines may be',
   'text-words': 'Type the words; Ctrl+Enter takes them, Escape drops them',
@@ -860,6 +867,8 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     insertId: ElementId
     definition: Pick<AttributeDefinition, 'tag' | 'prompt' | 'default' | 'visible'>
   } | null>(null)
+  /** MLEADEREDIT: lines being added to a leader, or taken from it, by clicks. */
+  const [branching, setBranching] = useState<{ id: ElementId; way: 'add' | 'remove' } | null>(null)
   /** What was copied here, for where the system's clipboard cannot be used; and whether it could be. */
   const clipboard = useRef<{ text: string; shared: boolean; cells?: string }>({ text: '', shared: false })
   /** A copy being placed, following the pointer. */
@@ -1137,7 +1146,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     setLeader(null)
     const { id, sequence } = newId('shape')
     const order = Math.max(0, ...history.current.current.elements.map((element) => element.order)) + 1
-    addElement(styled(withNote({ ...waiting, id, order }, values ?? { text: '', arrow: true })), sequence)
+    addElement(styled(withNote({ ...waiting, id, order }, values ?? { text: '', arrow: true, balloon: false })), sequence)
   }
 
   /** New words or a new arrowhead for a leader that is there. */
@@ -1146,7 +1155,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     const elements = doc.elements.map((element) => {
       if (element.id !== id || element.type !== 'leader') return element
       const next = withNote(element, values)
-      return next.text === element.text && next.arrow === element.arrow ? element : next
+      return next.text === element.text && next.arrow === element.arrow && next.frame === element.frame ? element : next
     })
     if (elements.some((element, index) => element !== doc.elements[index])) commit({ ...doc, elements })
   }
@@ -1338,6 +1347,33 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     const fontSize = (paperFontSize(document) ?? (typed !== null && typed > 0 ? typed : 14)) / insert.scale
     const definition = { ...defining.definition, at: toBlockPoint(insert, point), fontSize }
     commit(setAttributeDefinitions(doc, block.id, [...(block.attributeDefinitions ?? []), definition]))
+  }
+
+  /** The leader whose lines are being changed, while it is still the one chosen. */
+  function branchingLeader(): LeaderElement | null {
+    if (!branching || readOnly || tool !== 'select') return null
+    const element = history.current.current.elements.find((entry) => entry.id === branching.id)
+    return element?.type === 'leader' && selection.length === 1 && selection[0] === element.id ? element : null
+  }
+
+  /** Adds a line to the point, or takes away the line that the point is on. */
+  function branchAt(point: Vec2) {
+    const leader = branchingLeader()
+    if (!leader || !branching) return
+    let next = leader
+    if (branching.way === 'add') next = addLeaderLine(leader, point)
+    else {
+      const local = toLocalPoint(leader, point)
+      const lines = [getLeaderGeometry(leader).path, ...branchPaths(leader)]
+      const reach = 6 / document.camera.zoom
+      const found = lines.findIndex((line) => hitTestPolyline(line, local, reach))
+      if (found < 0) return
+      next = removeLeaderLine(leader, found)
+      // The last further line is gone: there is nothing left to take.
+      if (!next.branches) setBranching(null)
+    }
+    const doc = history.current.current
+    if (next !== leader) commit({ ...doc, elements: doc.elements.map((element) => (element.id === next.id ? next : element)) })
   }
 
   /**
@@ -1613,7 +1649,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    textBox !== null || pastedCells !== null || leader !== null || defining !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || pastedCells !== null || leader !== null || defining !== null || branchingLeader() !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -1705,6 +1741,10 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }
     if (grips.held) return grips.submit(typed)
     if (typed.trim() === '' && draw.step !== 'text') {
+      if (branchingLeader()) {
+        setBranching(null)
+        return true
+      }
       if (commandLine) enter()
       else if (modify.step === 'second-source' || modify.step === 'align-scale') modify.submit('')
       else if (chainMode) chainEnter()
@@ -1719,6 +1759,11 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     if (defining) {
       const at = parsePointInput(typed, { units: document.units })
       if (at) placeDefinition(at)
+      return at !== null
+    }
+    if (branchingLeader()) {
+      const at = parsePointInput(typed, { units: document.units })
+      if (at) branchAt(at)
       return at !== null
     }
     if (tool === 'table') {
@@ -1753,6 +1798,10 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }
     if (defining) {
       setDefining(null)
+      return
+    }
+    if (branching) {
+      setBranching(null)
       return
     }
     setPending(null)
@@ -1801,7 +1850,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }).point
 
   /** Whether a click or typed words would give a point. */
-  const awaitsPoint = () => Boolean(grips.held) || Boolean(pasting) || basePick || Boolean(defining) || (tool !== 'select' && !selecting && draw.step !== 'text')
+  const awaitsPoint = () => Boolean(grips.held) || Boolean(pasting) || basePick || Boolean(defining) || Boolean(branchingLeader()) || (tool !== 'select' && !selecting && draw.step !== 'text')
 
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
@@ -1834,6 +1883,11 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }
     if (defining) {
       placeDefinition(snapped(event.point))
+      return
+    }
+    if (branchingLeader()) {
+      // A line is taken where it is clicked; a new one's tip may snap.
+      branchAt(branching!.way === 'add' ? snapped(event.point) : event.point)
       return
     }
     if (tool === 'table') {
@@ -2138,7 +2192,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : leader ? 'leader-words' : tool === 'table' ? 'table-place' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : branchingLeader() ? `leader-${branching!.way}` : leader ? 'leader-words' : tool === 'table' ? 'table-place' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? (chain.picking ? 'select-dimension' : 'next-measure') : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = leader ?? (chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement)
@@ -2559,7 +2613,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           )}
           {!readOnly && leader && (
             <LeaderFields
-              value={{ text: '', arrow: true }}
+              value={{ text: '', arrow: true, balloon: false }}
               labels={text}
               autoFocus
               onSubmit={(values) => {
@@ -2573,9 +2627,31 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
             />
           )}
           {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'leader' && (
+            <span className="flowmat-drafting-group">
+              {(['add', 'remove'] as const).map((way) => {
+                const leader = chosenElements[0] as LeaderElement
+                const pressed = branching?.id === leader.id && branching.way === way
+                return (
+                  <button
+                    key={way}
+                    type="button"
+                    aria-pressed={pressed}
+                    disabled={way === 'remove' && !leader.branches?.length}
+                    onClick={() => {
+                      setBranching(pressed ? null : { id: leader.id, way })
+                      toInput()
+                    }}
+                  >
+                    {text[`leader-${way}-line`]}
+                  </button>
+                )
+              })}
+            </span>
+          )}
+          {!readOnly && tool === 'select' && chosenElements.length === 1 && chosenElements[0].type === 'leader' && (
             <LeaderFields
               key={JSON.stringify(chosenElements[0])}
-              value={{ text: chosenElements[0].text ?? '', arrow: chosenElements[0].arrow !== 'none' }}
+              value={{ text: chosenElements[0].text ?? '', arrow: chosenElements[0].arrow !== 'none', balloon: chosenElements[0].frame === 'circle' }}
               labels={text}
               onSubmit={(values) => {
                 changeLeader(chosenElements[0].id, values)
@@ -3171,21 +3247,9 @@ function BlockEditor({ document, opened, current, labels, width, height, onSave,
 }
 
 /** The leader with these words and arrowhead; what is as usual is left out. */
-function withNote(element: LeaderElement, { text, arrow }: LeaderValues): LeaderElement {
-  const { text: _, arrow: __, ...rest } = element
-  return { ...rest, ...(text.trim() === '' ? null : { text }), ...(arrow ? null : { arrow: 'none' as const }) }
-}
-
-/** A point of the canvas in an element's own coordinates. */
-function toLocalPoint(element: TableElement, point: Vec2): Vec2 {
-  const center = toCanvasPoint(element)({ x: element.width / 2, y: element.height / 2 })
-  const radians = (-element.rotation * Math.PI) / 180
-  const x = point.x - center.x
-  const y = point.y - center.y
-  return {
-    x: element.width / 2 + x * Math.cos(radians) - y * Math.sin(radians),
-    y: element.height / 2 + x * Math.sin(radians) + y * Math.cos(radians),
-  }
+function withNote(element: LeaderElement, { text, arrow, balloon }: LeaderValues): LeaderElement {
+  const { text: _, arrow: __, frame: ___, ...rest } = element
+  return { ...rest, ...(text.trim() === '' ? null : { text }), ...(arrow ? null : { arrow: 'none' as const }), ...(balloon ? { frame: 'circle' as const } : null) }
 }
 
 function boxBetween(from: Vec2, to: Vec2): Box2 {
