@@ -1,3 +1,4 @@
+import { getLeaderGeometry } from '../geometry/Leader'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { toDxf } from '../dxf/DxfExport'
@@ -66,14 +67,16 @@ describe('a leader’s further lines', () => {
   it('are within its bounds, can be picked and snapped to', () => {
     const box = getElementBounds(leader)
     expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 40, 40])
-    expect(hitTestElement(leader, { x: 30, y: 10 }, { tolerance: 1 })).toBe(true)
+    // Half way along the further line as drawn, which in a balloon makes for its middle.
+    const [tip, , end = getLeaderGeometry(leader).branches[0].path[1]] = getLeaderGeometry(leader).branches[0].path
+    expect(hitTestElement(leader, { x: (tip.x + end.x) / 2, y: (tip.y + end.y) / 2 }, { tolerance: 1 })).toBe(true)
     expect(findObjectSnap([leader], { x: 40, y: 0 }, { radius: 2, kinds: ['endpoint'] })!.point).toEqual({ x: 40, y: 0 })
   })
 
-  it('are said to be left out of DXF, with the balloon and tolerances', () => {
+  it('leaves nothing of themselves out of DXF', () => {
     for (const version of ['2007', 'R12'] as const) {
       const { notes } = toDxf(document, { version })
-      expect(notes.map((note) => note.reason)).toContain('annotation-left-out')
+      expect(notes.map((note) => note.id)).not.toContain('l')
     }
   })
 })

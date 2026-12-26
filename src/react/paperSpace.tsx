@@ -18,6 +18,8 @@ export interface PaperSpace {
   underlay: ReactNode
   /** What new lettering is as tall as, where not as on the model. */
   textSize?: string
+  /** The drawing's one setting of wipeout outlines; without `toggle` it cannot be changed from here. */
+  frames: { any: boolean; framed: boolean; toggle?: () => void }
 }
 
 export function paperView(layout: Layout): { width: number; height: number; zoom: number } {

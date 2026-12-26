@@ -1143,6 +1143,24 @@ describe('LEADER', () => {
     expect(last(onChange)).not.toHaveProperty('text')
   })
 
+  it('stops adding lines when another tool is taken up or nothing is chosen', () => {
+    const leader = createLeaderElement({ id: toElementId('a'), points: [{ x: 400, y: 400 }, { x: 450, y: 400 }], text: 'old' })
+    const { onChange } = show({ document: { ...drawing, elements: [leader], selectedIds: [] } })
+    click(button('Select')!)
+    point(425, 400)
+    const adding = () => button('Add line')?.getAttribute('aria-pressed')
+    click(button('Add line')!)
+    expect(adding()).toBe('true')
+    click(button('Line')!)
+    // One Escape leaves the line tool.
+    key('Escape')
+    expect(button('Line')!.getAttribute('aria-pressed')).not.toBe('true')
+    point(425, 400)
+    expect(adding()).toBe('false')
+    point(500, 500)
+    expect(onChange.mock.calls.every(([doc]) => !(doc as EditorDocument).elements.some((element) => element.type === 'leader' && element.branches))).toBe(true)
+  })
+
   it('changes the note and the arrow of a chosen leader', () => {
     const leader = createLeaderElement({ id: toElementId('a'), points: [{ x: 400, y: 400 }, { x: 450, y: 400 }], text: 'old' })
     const { onChange } = show({ document: { ...drawing, elements: [leader] } })

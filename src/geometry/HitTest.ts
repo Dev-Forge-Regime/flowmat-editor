@@ -1,4 +1,3 @@
-import { branchPaths } from './Leader'
 import { drawnPoints } from './Spline'
 import { constructionSegment } from './Construction'
 import { getElementBounds } from './Bounds'
@@ -61,8 +60,8 @@ export function hitTestElement(element: EditorElement, point: Vec2, options: Hit
         localPoint.x <= element.width + tolerance && localPoint.y <= element.height + tolerance
       )
     case 'leader': {
-      const { path, textCorners } = getLeaderGeometry(element)
-      return [path, ...branchPaths(element)].some((line) => hitTestPolyline(line, localPoint, tolerance)) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))
+      const { path, branches, textCorners } = getLeaderGeometry(element)
+      return [path, ...branches.map((branch) => branch.path)].some((line) => hitTestPolyline(line, localPoint, tolerance)) || (textCorners !== null && hitTestClosedPolygon(textCorners, localPoint))
     }
     case 'dimension': {
       const { line, arc, extensions, textAt } = getDimensionGeometry(element)
@@ -135,7 +134,7 @@ function hitTestEllipseOutline(width: number, height: number, point: Vec2, toler
   return hitTestPolyline(outline, point, tolerance)
 }
 
-function toLocalPoint(element: EditorElement, point: Vec2): Vec2 {
+export function toLocalPoint(element: EditorElement, point: Vec2): Vec2 {
   const center = {
     x: element.x + element.width / 2,
     y: element.y + element.height / 2,
@@ -175,7 +174,7 @@ function hitTestLine(line: LineElement, point: Vec2, tolerance: number): boolean
   return distanceToSegment(point, line.start, line.end) <= tolerance
 }
 
-function hitTestPolyline(points: readonly Vec2[], point: Vec2, tolerance: number): boolean {
+export function hitTestPolyline(points: readonly Vec2[], point: Vec2, tolerance: number): boolean {
   if (points.length === 0) return false
   if (points.length === 1) return Math.hypot(points[0].x - point.x, points[0].y - point.y) <= tolerance
 

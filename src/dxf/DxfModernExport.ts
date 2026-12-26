@@ -34,8 +34,6 @@ export type DxfNoteReason =
   | 'table-as-block'
   /** The colour behind a table is not drawn. */
   | 'table-fill-left-out'
-  /** A leader's further lines or its balloon: the rest of the element is written. */
-  | 'annotation-left-out'
 
 export interface DxfNote {
   id: string
@@ -148,9 +146,6 @@ function xdataPieces(value: string): string[] | null {
 const mtext = (value: string) => text(value).replace(/[\\{}]/g, (char) => `\\${char}`)
 /** A caret begins a code too: with a space after it, it is a caret. */
 const letters = (value: string) => mtext(value).replace(/\^/g, '^ ')
-
-/** Whether the element says something that is not written yet. */
-export const lacks = (element: EditorElement) => element.type === 'leader' && (element.branches !== undefined || element.frame !== undefined)
 
 /**
  * DIMPOST: `<>` marks where the value goes. It is read as MTEXT is, so the words are written as letters, not codes, and a
@@ -494,22 +489,38 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     const height = style.fontSize * CAP_HEIGHT
     const noteId = noted ? handle() : null
 
-    const out = head(target, 'LEADER', look, 'AcDbLeader')
-    out.pair(3, text(styleNameOf(element))).pair(71, geometry.arrow ? 1 : 0).pair(72, 0).pair(73, noted ? 0 : 3).pair(74, 1).pair(75, 0)
-    out.pair(40, height).pair(41, 0).pair(76, geometry.path.length)
-    for (const point of geometry.path) out.point(place(point))
-    if (noteId) out.pair(340, noteId)
-    out.pair(1001, 'ACAD').pair(1000, 'DSTYLE').pair(1002, '{')
-    out.pair(1070, 40).pair(1040, 1).pair(1070, 140).pair(1040, height)
-    writeStyleLengths(out, element)
-    out.pair(1002, '}')
+    const leaderId = handle()
+    const writeLine = (id: string, path: readonly Vec2[], arrow: boolean, annotation: string | null, tag: string[]) => {
+      const out = head(target, 'LEADER', look, 'AcDbLeader', id)
+      out.pair(3, text(styleNameOf(element))).pair(71, arrow ? 1 : 0).pair(72, 0).pair(73, annotation ? 0 : 3).pair(74, 1).pair(75, 0)
+      out.pair(40, height).pair(41, 0).pair(76, path.length)
+      for (const point of path) out.point(place(point))
+      if (annotation) out.pair(340, annotation)
+      out.pair(1001, 'ACAD').pair(1000, 'DSTYLE').pair(1002, '{')
+      out.pair(1070, 40).pair(1040, 1).pair(1070, 140).pair(1040, height)
+      writeStyleLengths(out, element)
+      out.pair(1002, '}')
+      // Other programs see leaders of their own; this says whose they are.
+      if (tag.length > 0) {
+        out.pair(1001, APP_ID).pair(1000, tag[0])
+        if (tag[1]) out.pair(1005, tag[1])
+      }
+    }
+    writeLine(leaderId, geometry.path, geometry.arrow !== null, noteId, geometry.balloon ? ['BALLOON'] : [])
+    // Each further line is a leader of its own to other programs, without a note.
+    for (const branch of geometry.branches) writeLine(handle(), branch.path, branch.arrow !== null, null, ['BRANCH', leaderId])
+    if (geometry.balloon) {
+      const circle = head(target, 'CIRCLE', look, 'AcDbCircle')
+      circle.point(place(geometry.balloon.center)).pair(40, geometry.balloon.radius)
+      circle.pair(1001, APP_ID).pair(1000, 'BALLOON-CIRCLE').pair(1005, leaderId)
+    }
     if (!noteId) return
 
     // Placed by the top of its first capitals, at the end it starts or ends by.
     const radians = (geometry.textAngle * Math.PI) / 180
     const at = place({ x: geometry.textAt.x + height * Math.sin(radians), y: geometry.textAt.y - height * Math.cos(radians) })
     const words = head(target, 'MTEXT', { ...look, color: style.color }, 'AcDbMText', noteId)
-    words.point(at).pair(40, height).pair(41, 0).pair(71, geometry.anchor === 'start' ? 1 : 3)
+    words.point(at).pair(40, height).pair(41, 0).pair(71, { start: 1, middle: 2, end: 3 }[geometry.anchor])
     writeParagraphs(words, geometry.lines.join('\n'))
     words.pair(7, 'Standard').pair(50, -(element.rotation + geometry.textAngle)).pair(73, 1).pair(44, 1)
   }
@@ -624,7 +635,6 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         note(element.id, 'left-out')
         continue
       }
-      if (lacks(element)) note(element.id, 'annotation-left-out')
       switch (element.type) {
         case 'text': {
           if (element.text.trim() === '') break

@@ -1,3 +1,5 @@
+import { createBlock } from '../model/Block'
+import { allWipeouts, withWipeoutFrames } from '../model/Layout'
 import { describe, expect, it } from 'vitest'
 import { toDxf } from '../dxf/DxfExport'
 import { fromDxf } from '../dxf/DxfImport'
@@ -124,5 +126,20 @@ describe('a wipeout in DXF', () => {
   it('leaves out one that hides everything else', () => {
     const inverted = written(true).dxf.replace(/(\r\n *290\r\n)0\r\n/, '$11\r\n')
     expect(fromDxf(inverted).skipped['WIPEOUT (inverted)']).toBe(1)
+  })
+})
+
+describe('the outlines of all wipeouts', () => {
+  it('are shown or hidden in the model, in blocks and on layouts', () => {
+    const wipeout = (id: string) => createWipeoutElement({ id: toElementId(id), points: square, frame: true })
+    const document = {
+      ...createEmptyEditorDocument(),
+      elements: [wipeout('a')],
+      blocks: [createBlock({ id: 'b', name: 'Mask', base: { x: 0, y: 0 }, elements: [wipeout('c')] }, [])],
+      layouts: [{ id: 'l', name: 'Sheet', paper: 'A4' as const, landscape: true, viewports: [], elements: [wipeout('d')] }],
+    }
+    const hidden = withWipeoutFrames(document, false)
+    expect(allWipeouts(hidden).map((element) => (element as WipeoutElement).frame)).toEqual([false, false, false])
+    expect(withWipeoutFrames(hidden, false).blocks![0]).toBe(hidden.blocks![0])
   })
 })

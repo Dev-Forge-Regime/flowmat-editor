@@ -1,4 +1,4 @@
-import { branchPaths } from '../geometry/Leader'
+import { getLeaderGeometry } from '../geometry/Leader'
 import { drawnPoints, getSpline } from '../geometry/Spline'
 import { constructionSegment } from '../geometry/Construction'
 import {
@@ -138,7 +138,7 @@ export function findObjectSnaps(
     const first = getOutline(element)
     if (!first) continue
     // A leader has a line for each of its tips.
-    const further = element.type === 'leader' ? branchPaths(element).map((points) => ({ points: points as readonly PolylineVertex[], closed: false, corners: true, center: undefined })) : []
+    const further = element.type === 'leader' ? getLeaderGeometry(element).branches.map(({ path: points }) => ({ points: points as readonly PolylineVertex[], closed: false, corners: true, center: undefined })) : []
     for (const outline of [first, ...further]) {
       const points = outline.points.map(place)
       const count = outline.closed ? points.length : points.length - 1
