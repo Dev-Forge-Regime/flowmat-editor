@@ -5,6 +5,7 @@ import { createTableElement, tableProblem } from '../elements/TableElement'
 import { blockShows, readAcadTable, tableFromXdata } from './DxfTable'
 import { createSplineElement } from '../elements/PolylineElement'
 import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
+import { createWipeoutElement } from '../elements/WipeoutElement'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
 import { createLineElement } from '../elements/LineElement'
@@ -243,6 +244,10 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   /** How many elements one placing of each block draws, to hold the limit against blocks in blocks. */
   const weights = new Map<string, number>()
 
+  // Whether wipeouts show their outlines is said once for the drawing; they do where it says nothing.
+  const wipeoutVariables = (sections.OBJECTS ?? []).find((entity) => entity.type === 'WIPEOUTVARIABLES')
+  const wipeoutFrame = !wipeoutVariables || numberOf(wipeoutVariables, 70, 1) !== 0
+
   const convert = (entities: readonly Entity[], depth: number): EditorElement[] => {
     const elements: EditorElement[] = []
     /** Elements by their handle, and the hatches that fill one of them. */
@@ -458,6 +463,16 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
             style: { ...stroke, fill: 'none' },
           }),
         ]
+      }
+      case 'WIPEOUT': {
+        // Hiding all but the outline is not kept.
+        if (numberOf(entity, 290, 0) === 1) return skip('WIPEOUT (inverted)'), []
+        const corners = wipeoutCorners(entity)
+        const [start] = corners
+        const second = corners.find((corner) => corner.x !== start.x || corner.y !== start.y)
+        const inside = second && corners.some((corner) => (second.x - start.x) * (corner.y - start.y) !== (second.y - start.y) * (corner.x - start.x))
+        if (!inside) return skip(type), []
+        return [createWipeoutElement({ ...common, id: nextId(), points: corners, frame: wipeoutFrame, style: stroke })]
       }
       case 'LWPOLYLINE': {
         const points: PolylineVertex[] = []
@@ -799,6 +814,38 @@ export function decodeDxf(bytes: Uint8Array): string {
   }
   const encoding = version && Number(version) < 1021 ? (encodings[page ?? ''] ?? 'windows-1252') : 'utf-8'
   return new TextDecoder(encoding).decode(bytes)
+}
+
+/**
+ * The corners of a WIPEOUT, on the canvas. It is laid out as a picture is: a corner, one pixel along and one up, its size
+ * in pixels, and the outline in pixels from the middle of the top left one. Without an outline it is the whole picture.
+ */
+function wipeoutCorners(entity: Entity): Vec2[] {
+  const along = { x: numberOf(entity, 11, 0), y: numberOf(entity, 21, 0) }
+  const up = { x: numberOf(entity, 12, 0), y: numberOf(entity, 22, 0) }
+  const size = { x: numberOf(entity, 13, 1), y: numberOf(entity, 23, 1) }
+  const written: Vec2[] = []
+  for (const { code, value } of entity.groups) {
+    if (code === 14) written.push({ x: toNumber(value), y: 0 })
+    else if (code === 24 && written.length) written[written.length - 1].y = toNumber(value)
+  }
+  const cut = numberOf(entity, 280, 0) !== 0 && written.length >= 2
+  let outline = cut ? written : [{ x: -0.5, y: -0.5 }, { x: size.x - 0.5, y: size.y - 0.5 }]
+  // A rectangle is given by two opposite corners.
+  if (outline.length === 2) outline = [outline[0], { x: outline[1].x, y: outline[0].y }, outline[1], { x: outline[0].x, y: outline[1].y }]
+  const corners = outline.map(({ x, y }) => {
+    const right = x + 0.5
+    const above = size.y - 0.5 - y
+    return {
+      x: numberOf(entity, 10, 0) + right * along.x + above * up.x + 0,
+      y: -(numberOf(entity, 20, 0) + right * along.y + above * up.y) + 0,
+    }
+  })
+  // The last corner of a polygon says the first again.
+  const [first] = corners
+  const last = corners[corners.length - 1]
+  if (corners.length > 3 && last.x === first.x && last.y === first.y) corners.pop()
+  return corners
 }
 
 function readGroups(source: string): Group[] {
