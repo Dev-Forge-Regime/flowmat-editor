@@ -33,6 +33,8 @@ export interface UseDrawToolOptions {
   /** An id for the next element. */
   nextId: () => ElementId
   sides?: number
+  /** Whether a wipeout made now draws its outline. */
+  frame?: boolean
   fontSize?: number
   layerId?: string | null
   byLayer?: ByLayer
@@ -66,6 +68,7 @@ export function useDrawTool(options: UseDrawToolOptions) {
     order: Math.max(0, ...document.elements.map((element) => element.order)) + 1,
     sides: options.sides,
     fontSize: options.fontSize,
+    frame: options.frame,
     layerId: options.layerId,
     byLayer: options.byLayer,
   })

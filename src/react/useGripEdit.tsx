@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { addVertex, dragGrip, getGrips, removeVertex, setSegmentBulge, type Grip, type VertexElement } from '../edit/Grips'
+import { addVertex, dragGrip, getGrips, hasVertices, removeVertex, setSegmentBulge, type Grip, type VertexElement } from '../edit/Grips'
 import type { Box2 } from '../geometry/Box2'
 import type { Vec2 } from '../geometry/Vec2'
 import { parsePointInput } from '../input/PointInput'
@@ -120,14 +120,14 @@ export function useGripEdit(options: UseGripEditOptions) {
 
   function change(make: (element: VertexElement, index: number) => EditorElement) {
     const found = holding(latest.current)
-    if (!found || (found.element.type !== 'polyline' && found.element.type !== 'polygon')) return false
+    if (!found || !hasVertices(found.element)) return false
     const next = make(found.element, found.grip.index)
     update(null)
     if (next !== found.element) onElement(next)
     return true
   }
 
-  const shape = current && (current.element.type === 'polyline' || current.element.type === 'polygon') ? current.element : null
+  const shape = current && hasVertices(current.element) ? current.element : null
   const curved = shape?.type === 'polyline' && current!.grip.kind === 'edge' && Boolean(shape.points[current!.grip.index].bulge)
   const preview =
     current && current.held.cursor ? dragGrip(current.element, current.grip.id, current.held.cursor, document.blocks) : null
@@ -226,7 +226,7 @@ export function useGripEdit(options: UseGripEditOptions) {
     /** What can be done with the held vertex or edge. */
     removeVertex: shape && current!.grip.kind === 'vertex' ? () => change(removeVertex) : null,
     addVertex: shape && current!.grip.kind === 'edge' ? () => change(addVertex) : null,
-    toArc: shape && current!.grip.kind === 'edge' && !curved ? () => change((element, index) => setSegmentBulge(element, index, NEW_BULGE)) : null,
+    toArc: shape && shape.type !== 'wipeout' && current!.grip.kind === 'edge' && !curved ? () => change((element, index) => setSegmentBulge(element, index, NEW_BULGE)) : null,
     toStraight: curved ? () => change((element, index) => setSegmentBulge(element, index, 0)) : null,
   }
 }

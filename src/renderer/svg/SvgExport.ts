@@ -14,7 +14,7 @@ import { DEFAULT_TEXT_STYLE, strokeWidthOf, type EditorElement } from '../../mod
 import { explodeInserts, type BlockDefinition } from '../../model/Block'
 import { applyLayers, type EditorLayer } from '../../model/EditorLayer'
 import { CONNECTOR_ARROW_MARKER_ID, formatNumber, toSvgRenderNodes } from './SvgRenderer'
-import { ARROW_MARKER, getSvgElementShape, toIdPart, type SvgShape } from './SvgShapes'
+import { ARROW_MARKER, getSvgElementShape, toIdPart, type SvgShape, WIPEOUT_FILL } from './SvgShapes'
 
 export interface SvgFragmentOptions {
   /**
@@ -24,6 +24,8 @@ export interface SvgFragmentOptions {
   idPrefix?: string
   /** The document's layers, for hidden layers and `byLayer` looks. `toSvgDocument` takes them from the document. */
   layers?: readonly EditorLayer[]
+  /** The colour behind the drawing, which wipeouts are filled with; white when left out. */
+  background?: string
   /**
    * How many drawing units one pixel of the output covers, when the fragment is scaled into something else (a sheet).
    * Arrowheads and hatch lines then keep their size in pixels, as line widths do.
@@ -82,6 +84,8 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
     // The screen colours arrowheads with `context-stroke`, which many SVG programs do not know. A file gets one marker
     // per line colour instead. The colour is part of the id, so two equal ids always mean the same marker.
     const attrs = { ...shape.attrs }
+    // Not every program that reads SVG knows variables: a wipeout is the given background, or white paper.
+    if (attrs.fill === WIPEOUT_FILL) attrs.fill = options.background ?? '#ffffff'
     for (const key of ['markerStart', 'markerEnd']) {
       if (attrs[key] === undefined) continue
       const color = String(attrs.stroke ?? 'none')

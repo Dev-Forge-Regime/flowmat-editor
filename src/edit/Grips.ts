@@ -26,7 +26,13 @@ export interface Grip {
 }
 
 /** Elements with vertices that can be added, removed and, between them, bent. */
-export type VertexElement = Extract<EditorElement, { type: 'polyline' | 'polygon' }>
+export type VertexElement = Extract<EditorElement, { type: 'polyline' | 'polygon' | 'wipeout' }>
+
+export const hasVertices = (element: EditorElement): element is VertexElement =>
+  element.type === 'polyline' || element.type === 'polygon' || element.type === 'wipeout'
+
+/** A wipeout's outline is always closed. */
+const isClosed = (element: VertexElement) => element.type === 'wipeout' || element.closed
 
 const grip = (kind: GripKind, index: number, point: Vec2): Grip => ({ id: `${kind}-${index}`, kind, index, point })
 const middle = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
@@ -57,20 +63,20 @@ export function getGrips(element: EditorElement, blocks?: readonly BlockDefiniti
   const center = { x: element.width / 2, y: element.height / 2 }
 
   switch (element.type) {
-    // Moved whole; shaping these comes with their tools.
-    case 'wipeout':
+    // Moved whole; shaping it comes with its tool.
     case 'image':
       return [at('move', 0, center)]
     case 'line':
       return [at('vertex', 0, element.start), at('vertex', 1, element.end), at('move', 0, middle(element.start, element.end))]
     case 'polyline':
-    case 'polygon': {
+    case 'polygon':
+    case 'wipeout': {
       // A spline is held by the points that define it, not by those that draw it.
       const spline = element.type === 'polyline' ? getSpline(element) : null
       if (spline) return splineHandles(spline).points.map((point, index) => at('vertex', index, point))
       return [
         ...element.points.map((point, index) => at('vertex', index, point)),
-        ...Array.from({ length: Math.max(0, edgeCount(element.points, element.closed)) }, (_, index) =>
+        ...Array.from({ length: Math.max(0, edgeCount(element.points, isClosed(element))) }, (_, index) =>
           at('edge', index, edgeMiddle(element, index)),
         ),
       ]
@@ -248,7 +254,6 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
   const moved = () => translateElement(element, { x: to.x - held.point.x, y: to.y - held.point.y })
 
   switch (element.type) {
-    case 'wipeout':
     case 'image':
       return moved()
     case 'line': {
@@ -265,7 +270,8 @@ export function dragGrip(element: EditorElement, gripId: string, to: Vec2, block
       }
     }
     case 'polyline':
-    case 'polygon': {
+    case 'polygon':
+    case 'wipeout': {
       const spline = element.type === 'polyline' ? getSpline(element) : null
       if (element.type === 'polyline' && spline) {
         const { points } = splineHandles(spline)
@@ -365,7 +371,7 @@ export function removeLeaderLine(element: LeaderElement, index: number): LeaderE
 /** A vertex added in the middle of a segment; an arc becomes the two halves of itself. */
 export function addVertex(element: VertexElement, segment: number): VertexElement {
   if (element.type === 'polyline' && getSpline(element)) return element
-  if (!(segment >= 0 && segment < edgeCount(element.points, element.closed))) return element
+  if (!(segment >= 0 && segment < edgeCount(element.points, isClosed(element)))) return element
   const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
   const start = points[segment]
   const added: PolylineVertex = { ...edgeMiddle(element, segment) }
@@ -388,11 +394,11 @@ export function removeVertex(element: VertexElement, index: number): VertexEleme
     return withSpline(element, fit.filter((_, at) => at !== index))
   }
   const count = element.points.length
-  if (!(index >= 0 && index < count) || count <= (element.closed ? 3 : 2)) return element
+  if (!(index >= 0 && index < count) || count <= (isClosed(element) ? 3 : 2)) return element
   const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
-  if (element.closed || index > 0) delete points[(index - 1 + count) % count].bulge
+  if (isClosed(element) || index > 0) delete points[(index - 1 + count) % count].bulge
   points.splice(index, 1)
-  if (!element.closed) delete points[points.length - 1].bulge
+  if (!isClosed(element)) delete points[points.length - 1].bulge
   return withPoints(element, points)
 }
 
@@ -401,7 +407,8 @@ export function removeVertex(element: VertexElement, index: number): VertexEleme
  * polyline.
  */
 export function setSegmentBulge(element: VertexElement, segment: number, bulge: number): VertexElement {
-  if (element.type === 'polyline' && getSpline(element)) return element
+  // A wipeout's edges are straight.
+  if (element.type === 'wipeout' || (element.type === 'polyline' && getSpline(element))) return element
   if (!(segment >= 0 && segment < edgeCount(element.points, element.closed)) || !Number.isFinite(bulge)) return element
   const points: PolylineVertex[] = element.points.map((point) => ({ ...point }))
   if (bulge === 0) delete points[segment].bulge

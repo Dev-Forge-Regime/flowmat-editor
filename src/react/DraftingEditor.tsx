@@ -185,6 +185,8 @@ const DEFAULT_LABELS = {
   ray: 'Ray',
   point: 'Point',
   spline: 'Spline',
+  wipeout: 'Wipeout',
+  'wipeout-frames': 'Outlines of all wipeouts',
   table: 'Table',
   'table-rows': 'Rows',
   'table-columns': 'Columns',
@@ -495,13 +497,13 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'balloon' | 'add-line' | 'remove-line' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'wipeout-frames' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'balloon' | 'add-line' | 'remove-line' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
 
 const SELECT_TOOLS: readonly DraftingTool[] = ['select', 'measure']
-const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'insert', 'hatch-area']
+const DRAWING_TOOLS: readonly DraftingTool[] = ['line', 'polyline', 'spline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'mtext', 'leader', 'table', 'xline', 'ray', 'point', 'wipeout', 'insert', 'hatch-area']
 const MODIFY_TOOLS: readonly DraftingTool[] = [
   'move', 'copy', 'rotate', 'scale', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'chamfer', 'stretch', 'break', 'array-polar', 'array-path', 'matchprop', 'align', 'divide', 'measure-place', 'lengthen',
 ]
@@ -546,7 +548,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
   print: 'file',
 }
 
-const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline'])
+const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline', 'wipeout'])
 
 /** What the tool waits for, in English. */
 const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'leader-add' | 'leader-remove' | 'copy-base' | 'paste-point', string> = {
@@ -574,6 +576,8 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'through-point': 'A point it goes through (Enter to finish)',
   'point-position': 'Where the point goes (Escape to finish)',
   'fit-first': 'First point of the spline',
+  'wipeout-first': 'First corner of what to hide (f: outlines on or off)',
+  'wipeout-next': 'Next corner (c or Enter: finish)',
   'fit-next': 'Next point (c: close, Enter: finish)',
   'table-place': 'Where the table’s top left corner goes (Escape drops it)',
   'leader-words': 'Type the note; Ctrl+Enter takes it (empty: none), Escape drops the leader',
@@ -1269,6 +1273,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   }
 
   const drawShape = DRAW_TOOLS.has(tool) ? (tool as DrawShape) : null
+  // As AutoCAD's frames setting, one for the whole drawing: a new wipeout has an outline unless the others have none.
+  const wipeouts = document.elements.filter((element) => element.type === 'wipeout')
+  const framed = wipeouts.length === 0 || wipeouts.some((element) => element.frame)
+  function toggleFrames() {
+    const doc = history.current.current
+    const frame = !framed
+    commit({ ...doc, elements: doc.elements.map((element) => (element.type === 'wipeout' && element.frame !== frame ? { ...element, frame } : element)) })
+  }
   const draw = useDrawTool({
     snapping: snapping.settings,
     document,
@@ -1277,6 +1289,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     shape: drawShape,
     ortho,
     sides: parseLength(sides) ?? undefined,
+    frame: framed,
     // A leader is lettered as dimensions are: by the drawing's scale where it has one.
     fontSize: (tool === 'leader' ? paperFontSize(document) : null) ?? parseLength(textSize, document.units) ?? undefined,
     nextId: () => newId('shape').id,
@@ -1773,6 +1786,10 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
         return true
       }
     }
+    if (tool === 'wipeout' && draw.state.points.length === 0 && wipeouts.length > 0 && typed.trim().toLowerCase() === 'f') {
+      toggleFrames()
+      return true
+    }
     const corner = tool === 'mtext' ? parsePointInput(typed, { from: textBox?.from, units: document.units }) : null
     if (corner) textCorner(corner)
     const taken = corner !== null ? true : tool === 'line' ? line.submit(typed) : chainMode ? chain.submit(typed) : drawShape ? draw.submit(typed) : dimensionKind ? dimension.submit(typed) : modify.submit(typed)
@@ -2160,11 +2177,13 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     else if (
       (((tool === 'polyline' || tool === 'spline') && draw.state.points.length > 0 && (tool === 'polyline' ? /^[alc]$/ : /^c$/).test(key)) ||
         (tool === 'ellipse' && draw.state.points.length === 0 && /^[ac]$/.test(key)) ||
+        (tool === 'wipeout' && (draw.state.points.length === 0 ? key === 'f' && wipeouts.length > 0 : key === 'c')) ||
         (tool === 'dimension-ordinate' && /^[dxy]$/.test(key))) &&
       !event.ctrlKey && !event.metaKey
     ) {
       event.preventDefault()
       if (tool === 'dimension-ordinate') dimension.submit(key)
+      else if (tool === 'wipeout' && key === 'f') toggleFrames()
       else draw.submit(key)
     } else if (
       commandLine && !readOnly && !event.ctrlKey && !event.metaKey && !event.altKey &&
@@ -2722,6 +2741,12 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
                 {text['ellipse-arc']}
               </button>
             </>
+          )}
+          {tool === 'wipeout' && draw.state.points.length === 0 && wipeouts.length > 0 && (
+            <button type="button" aria-pressed={framed} onClick={toggleFrames}>{text['wipeout-frames']}</button>
+          )}
+          {tool === 'wipeout' && draw.state.points.length > 0 && (
+            <button type="button" onClick={() => draw.finish(true)}>{text.finish}</button>
           )}
           {tool === 'spline' && draw.state.points.length > 0 && (
             <>

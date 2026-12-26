@@ -492,6 +492,15 @@ well if nothing has been typed since Enter). Ctrl or Cmd+A selects everything th
 Only keys typed inside the editor are read: none with Ctrl, Alt or Meta, none from a field, and none the host has called
 `preventDefault` on. `commandLine={false}` turns all of this off; the line then takes points only.
 
+## Wipeout
+
+`WIPEOUT` takes the corners of an area and hides what is behind it: on screen with the background, in SVG and print with
+`background`, or white. It goes over what is there already; draw order moves it. It is picked and snapped to by its
+outline only, so that what is behind it can still be picked, and its corners have grips. Outlines are shown or hidden for
+the whole drawing at once (`f` before the first corner, or the button). In DXF it is a `WIPEOUT` with
+`WIPEOUTVARIABLES`, which holds one outline setting for the file: where only some are outlined, all are written so. R12
+leaves wipeouts out with a note, and an inverted one in a file is not read. Making one from a polyline is not there yet.
+
 ## Leaders with more lines and balloons
 
 A chosen leader has `Add line` and `Remove line` (MLEADEREDIT): each click or typed point is the tip of another line to
@@ -512,9 +521,9 @@ AutoCAD). A turned one keeps its axes in DXF (group 51). Both are written to DXF
 either is read as such, so the drawing is then version 7.
 
 The model also reads, checks and keeps the rest of version 7, which nothing in the editor makes yet: `tolerance` on a
-dimension or its style, `branches` and `frame` of a leader, and the `wipeout` and `image` elements. A wipeout is drawn as
-its outline without hiding anything, an underlay as its frame and file name, and tolerances are not drawn yet. DXF export
-leaves wipeouts and underlays out, and writes a toleranced dimension without its tolerance, with a note. `test/fixtures/version-7` holds documents to be
+dimension or its style, `branches` and `frame` of a leader, and the `image` element. An underlay is drawn as its frame
+and file name, and tolerances are not drawn yet. DXF export leaves underlays out, and writes a toleranced dimension without
+its tolerance, with a note. `test/fixtures/version-7` holds documents to be
 taken and to be refused, for a server to test with.
 
 ## Undo and changes from outside
