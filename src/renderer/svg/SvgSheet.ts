@@ -1,3 +1,4 @@
+import type { ImageUrls } from './ImageUrls'
 import type { EditorDocument, LengthUnit } from '../../model/EditorDocument'
 import { escapeXml, toSvgFragment } from './SvgExport'
 import { formatNumber } from './SvgRenderer'
@@ -8,6 +9,8 @@ export const PAPER_SIZES = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1:
 export type PaperSize = keyof typeof PAPER_SIZES
 
 export interface SheetOptions {
+  /** Where underlays' pictures are, as for `toSvgDocument`. */
+  images?: ImageUrls
   paper?: PaperSize
   orientation?: 'portrait' | 'landscape'
   /** The n of 1:n. Left out, the drawing is made to fill the sheet. */
@@ -60,7 +63,7 @@ export function toSvgSheet(document: EditorDocument, options: SheetOptions = {})
   }
 
   const unit = document.units ? MILLIMETRES[document.units] : PIXEL
-  const options_ = { layers: document.layers, blocks: document.blocks }
+  const options_ = { layers: document.layers, blocks: document.blocks, images: options.images }
   const { bounds } = toSvgFragment(document.elements, options_)
   const box = bounds ?? { x: 0, y: 0, width: 0, height: 0 }
 

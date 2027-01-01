@@ -1,6 +1,6 @@
 /** What a typed command does: the name of a tool of the editor, or of one of its other actions. */
 export type CommandName =
-  | 'line' | 'polyline' | 'circle' | 'ellipse' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'wipeout' | 'table' | 'divide' | 'measure-place' | 'lengthen' | 'array-path'
+  | 'line' | 'polyline' | 'circle' | 'ellipse' | 'arc' | 'polygon' | 'rectangle' | 'text' | 'mtext' | 'insert' | 'leader' | 'xline' | 'ray' | 'point' | 'spline' | 'wipeout' | 'underlay' | 'table' | 'divide' | 'measure-place' | 'lengthen' | 'array-path'
   | 'move' | 'copy' | 'rotate' | 'scale' | 'mirror' | 'offset' | 'trim' | 'extend' | 'fillet' | 'chamfer' | 'stretch'
   | 'break' | 'array' | 'erase' | 'join' | 'hatch'
   | 'dimension-linear' | 'dimension-aligned' | 'dimension-radius' | 'dimension-diameter' | 'dimension-ordinate' | 'dimension-angle'
@@ -28,6 +28,7 @@ const COMMANDS: Record<CommandName, readonly string[]> = {
   point: ['point', 'po'],
   spline: ['spline', 'spl'],
   wipeout: ['wipeout'],
+  underlay: ['imageattach', 'iat', 'attach', 'image', 'im'],
   table: ['table', 'tb'],
   move: ['move', 'm'],
   copy: ['copy', 'co', 'cp'],

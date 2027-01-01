@@ -1,3 +1,4 @@
+import type { ImageUrls } from './ImageUrls'
 import type { EditorDocument, LengthUnit } from '../../model/EditorDocument'
 import { paperSizeOf, type Viewport } from '../../model/Layout'
 import { toSvgFragment } from './SvgExport'
@@ -22,7 +23,7 @@ export interface LayoutSheet {
  * The ids the SVG defines start with `idPrefix`, or with one made of the layout's id, so that several sheets can stand
  * in one page; give one where sheets of different drawings may share a page.
  */
-export function toSvgLayout(document: EditorDocument, layoutId: string, options: { idPrefix?: string } = {}): LayoutSheet | null {
+export function toSvgLayout(document: EditorDocument, layoutId: string, options: { idPrefix?: string; images?: ImageUrls } = {}): LayoutSheet | null {
   const layout = document.layouts?.find((entry) => entry.id === layoutId)
   if (!layout) return null
   const { width, height } = paperSizeOf(layout)
@@ -40,6 +41,7 @@ export function toSvgLayout(document: EditorDocument, layoutId: string, options:
     const { defs, content } = toSvgFragment(document.elements, {
       layers,
       blocks: document.blocks,
+      images: options.images,
       idPrefix: `${ids}viewport-${index}-`,
       pixel: PIXEL / k,
       scaledStrokes: true,
@@ -54,7 +56,7 @@ export function toSvgLayout(document: EditorDocument, layoutId: string, options:
     ].join('')
   }
 
-  const paper = toSvgFragment(layout.elements, { layers: document.layers, blocks: document.blocks, idPrefix: `${ids}paper-`, pixel: PIXEL, scaledStrokes: true })
+  const paper = toSvgFragment(layout.elements, { layers: document.layers, blocks: document.blocks, images: options.images, idPrefix: `${ids}paper-`, pixel: PIXEL, scaledStrokes: true })
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">`,
     ...layout.viewports.map(view),

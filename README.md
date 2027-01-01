@@ -513,6 +513,29 @@ in a circle that touches the end of the line; further lines make for its middle 
 editor reads them as one again; other programs see separate leaders, one of them with the note, and a balloon as a
 `CIRCLE`. It is not written as a `MULTILEADER`.
 
+## Underlays
+
+A picture laid under the drawing, such as a floor plan or a scan. The document holds no file and no address, only the
+host's id for the file, its name, its size and where it stands. Give `DraftingEditor` the files with `images`:
+
+```ts
+images={{
+  resolve: async (id) => url,            // blob:, data:image/ (not SVG) or this page's own address; null to show none
+  add: async (file) => ({ id, name: file.name, width, height }), // keep a chosen file; without it none can be put in
+}}
+```
+
+Only those addresses are drawn, whatever `resolve` answers; without one, or without `images`, an underlay is its frame
+and file name, and stays in the drawing. The `Underlays` panel (View tab, `imageattach`) puts a PNG or JPEG in (a lower
+left corner, then a width typed or clicked) under everything else, and for each one sets its strength, locks and unlocks
+it, fits its scale (two points a known length apart, then the length: one step of undo, the first point stays), takes it
+out or chooses its file again. Lines inside a picture are not snapped to; its corners and edges are. PDF is not taken
+yet, mirroring does not flip a picture, and DXF export still leaves underlays out.
+
+On layouts, prints and saved SVG the editor writes the picture out as `data:`, reading it from the address; where the
+page may not fetch it, the address itself is written. `toSvgDocument`, `toSvgSheet` and `toSvgLayout` take
+`images: (source) => url` under the same rule.
+
 ## Document version 7
 
 `DIMDIAMETER` (`ddi`) is made by clicking a circle or arc, as a radius is, and writes `⌀` and twice the radius.
@@ -532,8 +555,7 @@ line, with a note if it had two. The differences are not multiplied by the style
 are written as typed, and DXF reads and writes them (a negative difference, which AutoCAD allows, is not kept and is
 reported). The smaller lines are 0.7 of the text height; that and the layout were not checked against AutoCAD.
 
-The model also reads, checks and keeps the rest of version 7, which nothing in the editor makes yet: the `image` element.
-An underlay is drawn as its frame and file name, and DXF export leaves it out. `test/fixtures/version-7` holds documents to be
+`test/fixtures/version-7` holds documents to be
 taken and to be refused, for a server to test with.
 
 ## Undo and changes from outside

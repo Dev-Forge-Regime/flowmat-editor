@@ -1,4 +1,7 @@
-import { allWipeouts, withWipeoutFrames } from '../model/Layout'
+import { createImageElement } from '../elements/ImageElement'
+import { UnderlayPanel } from './UnderlayPanel'
+import { ImageUrlsContext, useUnderlayImages, type UnderlayImages } from './underlayImages'
+import { allElements, allWipeouts, withWipeoutFrames } from '../model/Layout'
 import { addLeaderLine, removeLeaderLine } from '../edit/Grips'
 import { hitTestPolyline, toLocalPoint } from '../geometry/HitTest'
 import { getLeaderGeometry } from '../geometry/Leader'
@@ -17,7 +20,7 @@ import { optionsPlace } from './optionsPlace'
 import { findSnapOverride, SnapPanel, TrackingGuides, useSnapping } from './useSnapping'
 import type { Lengthening } from '../edit/Divide'
 import { createTableElement, TABLE_LIMITS } from '../elements/TableElement'
-import type { DimensionElement, TableElement } from '../model/EditorElement'
+import type { DimensionElement, ImageElement, TableElement } from '../model/EditorElement'
 import { insertInTable, mergeCells, parseCellText, pasteCells, removeFromTable, setCellText, splitCell, tableCellAt, tablePlaceAt, tableRange, tableText, type CellPlace } from '../model/Table'
 import { tableCellBox } from '../geometry/Table'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
@@ -288,6 +291,18 @@ const DEFAULT_LABELS = {
   'leader-balloon': 'Balloon',
   'leader-add-line': 'Add line',
   'leader-remove-line': 'Remove line',
+  underlay: 'Underlays',
+  'underlay-add': 'Put in a picture (PNG, JPEG)',
+  'underlay-replace': 'Choose the file again',
+  'underlay-dim': 'Strength',
+  'underlay-lock': 'Locked',
+  'underlay-scale': 'Fit the scale',
+  'underlay-remove': 'Remove',
+  'underlay-none': 'No underlay in this drawing.',
+  'underlay-unseen': 'The file is not shown.',
+  'underlay-layer-locked': 'On a locked layer.',
+  'underlay-refused': 'Only PNG and JPEG pictures are taken.',
+  'underlay-failed': 'The file could not be put in: {reason}',
   'leader-text-size': 'Leader text size',
   'leader-paper-text': 'Leader text on paper (mm)',
   'dimension-linear': 'Linear dimension',
@@ -502,7 +517,7 @@ const DEFAULT_LABELS = {
 
 export type DraftingTool = Exclude<
   keyof typeof DEFAULT_LABELS,
-  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'wipeout-frames' | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'balloon' | 'add-line' | 'remove-line' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
+  'toolbar' | 'tabs' | 'properties' | 'bedit' | `block-edit-${string}` | `prop-${string}` | `layout-${string}` | 'osnap' | `osnap-${string}` | `snap-${string}` | 'dimstyle' | `dimstyle-${string}` | `head-${string}` | 'erase' | 'undo' | 'redo' | 'ortho' | 'distance' | 'radius' | 'input' | 'sides' | 'ellipse-by-center' | 'ellipse-arc' | `ordinate-${'datum' | 'x' | 'y'}` | 'text-size' | 'arc-segment' | 'wipeout-frames' | 'underlay' | `underlay-${string}` | 'close' | 'finish' | 'zoom-in' | 'zoom-out' | 'zoom-extents' | 'layers' | 'to-front' | 'to-back' | 'length' | 'area' | 'join' | 'array' | 'rows' | 'columns' | 'row-spacing' | 'column-spacing' | 'count' | 'make-array' | `group-${string}` | 'open-dxf' | 'print' | 'paper' | 'landscape' | 'paper-scale' | 'sheet-title' | 'print-now' | 'save-svg' | 'scale-field' | 'units-field' | 'date-field' | 'cut-off' | 'not-read' | 'approximated' | 'open-failed' | 'open-changed' | `dxf-${string}` | `grip-${string}` | 'remove-vertex' | 'add-vertex' | 'to-arc' | 'to-straight' | 'too-many-grips' | 'input-placeholder' | 'unknown-command' | 'select-similar' | `grid-${'snap' | 'spacing'}` | `clip-${'cut' | 'copy' | 'base' | 'paste'}` | `clipboard-${'empty' | 'refused'}` | `text-${'lines' | 'width'}` | 'line-spacing' | `align-${'text' | 'left' | 'center' | 'right'}` | 'apply-text' | `align-scale-${'yes' | 'no'}` | 'no-base-dimension' | 'select-first' | `dimension-${'text' | 'paper-text'}` | `leader-${'note' | 'arrow' | 'balloon' | 'add-line' | 'remove-line' | 'text-size' | 'paper-text'}` | `table-${'rows' | 'columns' | 'row' | 'column' | 'cell' | 'too-large' | 'text-too-long'}` | `row-${'above' | 'below'}` | `column-${'left' | 'right'}` | `delete-${'row' | 'column'}` | 'merge-cells' | 'split-cell' | 'merge-erased' | `place-${'count' | 'length' | 'block' | 'points' | 'align'}` | `lengthen-${'by' | 'delta' | 'percent' | 'total' | 'value'}` | `refused-${'value' | 'count' | 'length' | 'spline' | 'object'}` | `path-${'method' | 'count' | 'distance'}` | 'find' | `find-${string}` | 'quick' | `quick-${string}` | `kind-${string}` | `property-${string}` | `operator-${string}` | 'overkill' | `overkill-${string}` | 'purge' | `purge-${string}` | 'hatch' | `hatch-${'pattern' | 'lines' | 'cross' | 'angle' | 'spacing' | 'color' | 'own-color'}` | 'apply-hatch' | 'remove-hatch' | `boundary-${'open' | 'none' | 'islands'}` | 'line-type' | 'line-width' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'default-width'
 >
 
 export type DraftingLabels = typeof DEFAULT_LABELS
@@ -532,6 +547,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
   ...Object.fromEntries(ANNOTATION_TOOLS.map((name) => [name, 'dimension'])),
   ...Object.fromEntries(BLOCK_TOOLS.map((name) => [name, 'blocks'])),
   hatch: 'draw',
+  underlay: 'view',
   join: 'modify',
   array: 'modify',
   copyclip: 'clipboard',
@@ -556,7 +572,7 @@ const TAB_OF: Partial<Record<CommandName | DraftingTool, Tab>> = {
 const DRAW_TOOLS: ReadonlySet<DraftingTool> = new Set(['polyline', 'arc', 'circle', 'ellipse', 'polygon', 'rectangle', 'text', 'leader', 'xline', 'ray', 'point', 'spline', 'wipeout'])
 
 /** What the tool waits for, in English. */
-const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'leader-add' | 'leader-remove' | 'copy-base' | 'paste-point', string> = {
+const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' | 'insert-at' | 'grip' | 'next-measure' | 'select-dimension' | 'pick-inside' | `text-${'corner' | 'across' | 'words'}` | 'leader-words' | 'table-place' | 'attribute-point' | 'underlay-corner' | 'underlay-width' | 'underlay-first' | 'underlay-second' | 'underlay-distance' | 'leader-add' | 'leader-remove' | 'copy-base' | 'paste-point', string> = {
   datum: 'The point that counts as 0',
   'leader-end': 'End of the line, where the number is written (d: datum, x, y)',
   'next-point': 'Next point (a: arc, c: close, Enter: finish)',
@@ -623,6 +639,11 @@ const PROMPTS: Record<ModifyStep | DimensionStep | DrawStep | 'start' | 'next' |
   'paste-point': 'Where to place it (Escape drops it)',
   'leader-add': 'Where the new line’s arrow points (Enter or Escape: done)',
   'leader-remove': 'Click the line to take away (Enter or Escape: done)',
+  'underlay-corner': 'Where the picture’s lower left corner goes (Escape drops it)',
+  'underlay-width': 'How wide: type it, or click the opposite corner',
+  'underlay-first': 'First point of a length you know',
+  'underlay-second': 'Its other end',
+  'underlay-distance': 'Type how long it really is',
   'attribute-point': 'Where the attribute text starts (Escape drops it)',
   'text-across': 'Opposite corner: how wide the lines may be',
   'text-words': 'Type the words; Ctrl+Enter takes them, Escape drops them',
@@ -699,6 +720,11 @@ const STYLE = `
 .flowmat-drafting-panels .flowmat-drafting-layers, .flowmat-drafting-panels .flowmat-drafting-blocks { display: block; }
 .flowmat-drafting-panels:has(.flowmat-drafting-layers) { width: max-content; max-width: min(44rem, 100%); }
 .flowmat-drafting-panels:empty { display: none; }
+.flowmat-drafting-underlays ul { list-style: none; margin: 0; padding: 0; width: 100%; }
+.flowmat-drafting-underlays li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-block-start: 8px; }
+.flowmat-drafting-underlays strong { flex-basis: 100%; overflow-wrap: anywhere; }
+.flowmat-drafting-underlays label { max-width: 100%; }
+.flowmat-drafting-underlays input[type="file"] { max-width: 100%; }
 .flowmat-drafting-properties { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 0; }
 .flowmat-drafting-properties input, .flowmat-drafting-properties select { max-width: 100%; }
 .flowmat-drafting-panels fieldset { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; min-width: 0; }
@@ -787,6 +813,11 @@ export interface DraftingEditorProps {
    * layout is schemaVersion 6, so ask only where that can be kept.
    */
   layouts?: boolean
+  /**
+   * For underlays (pictures placed in the drawing): the host keeps the files. Without it, or where it gives no address,
+   * an underlay is its frame and file name.
+   */
+  images?: UnderlayImages | null
   /** Put at the end of the toolbar. */
   children?: ReactNode
 }
@@ -795,7 +826,7 @@ export interface DraftingEditorProps {
  * A drawing editor in one component: tool buttons, selection, previews, typed input, dimensions and undo. The document is
  * the host's; every change comes back through `onChange`.
  */
-export function DraftingEditor({ paperSpace, document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, layouts: withLayouts = false, children }: DraftingEditorProps & { /** @internal Set where the editor draws on a layout's paper. */ paperSpace?: PaperSpace }) {
+export function DraftingEditor({ paperSpace, document: given, onChange, width = 1200, height = 800, labels, prompt, layerLabels, blockLabels, symbolNames, theme, references = [], readOnly = false, onImport, historyRef, commandLine = true, grid: givenGrid, onGridChange, nextId: hostId, layouts: withLayouts = false, images, children }: DraftingEditorProps & { /** @internal Set where the editor draws on a layout's paper. */ paperSpace?: PaperSpace }) {
   const text = { ...DEFAULT_LABELS, ...labels }
   const own = useDocumentHistory(given, onChange, readOnly)
   const history = paperSpace?.history ?? own
@@ -876,6 +907,18 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     insertId: ElementId
     definition: Pick<AttributeDefinition, 'tag' | 'prompt' | 'default' | 'visible'>
   } | null>(null)
+  const underlaySources = useMemo(
+    () =>
+      [...allElements(given), ...(given.blocks ?? []).flatMap((block) => block.elements)].flatMap((element) => (element.type === 'image' ? [element.source] : [])),
+    [given.elements, given.layouts, given.blocks],
+  )
+  const [showUnderlays, setShowUnderlays] = useState(false)
+  /** An underlay that is being put in: its file is kept, its place and width are asked for. */
+  const [underlayPlacing, setUnderlayPlacing] = useState<{ source: ImageElement['source']; pixels: ImageElement['pixels']; at?: Vec2 } | null>(null)
+  /** An underlay whose scale is being fitted to a length that is known: two points on it, then the length. */
+  const [scaling, setScaling] = useState<{ id: ElementId; from?: Vec2; to?: Vec2 } | null>(null)
+  /** Where the pointer is while a width or a second point is asked for. */
+  const [pointing, setPointing] = useState<Vec2 | null>(null)
   /** MLEADEREDIT: lines being added to a leader, or taken from it, by clicks. */
   const [branching, setBranching] = useState<{ id: ElementId; way: 'add' | 'remove' } | null>(null)
   /** What was copied here, for where the system's clipboard cannot be used; and whether it could be. */
@@ -1025,13 +1068,13 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   function layOut(chosen: NonNullable<typeof sheet>) {
     const scale = Number(chosen.scale) > 0 ? Number(chosen.scale) : undefined
     const layout: SheetOptions = { paper: chosen.paper, orientation: chosen.landscape ? 'landscape' : 'portrait', scale }
-    const base = toSvgSheet(document, layout)
+    const base = toSvgSheet(document, { ...layout, images: underlay.whole })
     const fields: [string, string][] = [
       [text['scale-field'], `1:${formatDimensionValue(base.scale)}`],
       [text['units-field'], document.units ?? '—'],
       [text['date-field'], new Date().toLocaleDateString('sv-SE')],
     ]
-    return toSvgSheet(document, { ...layout, titleBlock: { title: chosen.title, fields } })
+    return toSvgSheet(document, { ...layout, images: underlay.whole, titleBlock: { title: chosen.title, fields } })
   }
 
   function printSheet(chosen: NonNullable<typeof sheet>) {
@@ -1375,6 +1418,111 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     if (branching && (tool !== 'select' || selection.length !== 1 || selection[0] !== branching.id)) setBranching(null)
   }, [branching, tool, selection])
 
+  // An underlay being put in or fitted is dropped with another tool.
+  useEffect(() => {
+    if (tool !== 'select' || readOnly) {
+      setUnderlayPlacing(null)
+      setScaling(null)
+    }
+  }, [tool, readOnly])
+
+  /** Has the host keep a chosen file; what it says of it, or null with the reason shown. */
+  async function keepFile(file: File) {
+    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
+      setNotice(text['underlay-refused'])
+      return null
+    }
+    try {
+      const kept = await images!.add!(file)
+      if (typeof kept?.id !== 'string' || !kept.id || !(kept.width > 0 && kept.height > 0)) throw new Error('no size')
+      return { source: { id: kept.id, name: kept.name || file.name }, pixels: { width: kept.width, height: kept.height } }
+    } catch (error) {
+      setNotice(text['underlay-failed'].replace('{reason}', error instanceof Error ? error.message : String(error)))
+      return null
+    }
+  }
+
+  async function addUnderlay(file: File) {
+    const kept = await keepFile(file)
+    if (!kept) return
+    choose('select')
+    setSelection([])
+    setScaling(null)
+    setPointing(null)
+    setUnderlayPlacing(kept)
+    toInput()
+  }
+
+  /** Another file for an underlay that is there: the same middle and width, the new picture's shape. */
+  async function replaceUnderlay(id: ElementId, file: File) {
+    const kept = await keepFile(file)
+    if (!kept) return
+    changeUnderlay(id, (element) => {
+      const height = (element.width * kept.pixels.height) / kept.pixels.width
+      return { ...element, source: kept.source, pixels: kept.pixels, height, y: element.y + (element.height - height) / 2 }
+    })
+  }
+
+  function changeUnderlay(id: ElementId, change: (element: ImageElement) => ImageElement) {
+    const doc = history.current.current
+    commit({ ...doc, elements: doc.elements.map((element) => (element.id === id && element.type === 'image' ? change(element) : element)) })
+  }
+
+  /** The box of a picture drawn from its lower left corner to the pointer, in its own shape. */
+  function underlayBox(at: Vec2, to: Vec2, pixels: ImageElement['pixels']) {
+    const ratio = pixels.height / pixels.width
+    const width = Math.max(Math.abs(to.x - at.x), Math.abs(to.y - at.y) / ratio)
+    return { x: to.x < at.x ? at.x - width : at.x, y: to.y > at.y ? at.y + width * ratio : at.y, width }
+  }
+
+  function placeUnderlay(point: Vec2) {
+    if (!underlayPlacing) return
+    if (!underlayPlacing.at) {
+      setUnderlayPlacing({ ...underlayPlacing, at: point })
+      setPointing(null)
+      return
+    }
+    const box = underlayBox(underlayPlacing.at, point, underlayPlacing.pixels)
+    if (box.width > 0) insertUnderlay(box.x, box.y, box.width)
+  }
+
+  /** Puts the waiting picture in, its lower left corner at the point, under everything else. */
+  function insertUnderlay(x: number, bottom: number, width: number) {
+    if (!underlayPlacing) return
+    setUnderlayPlacing(null)
+    const doc = history.current.current
+    const { id, sequence } = newId('image')
+    const order = Math.min(0, ...doc.elements.map((element) => element.order)) - 1
+    const y = bottom - (width * underlayPlacing.pixels.height) / underlayPlacing.pixels.width
+    const added = addElement(createImageElement({ id, source: underlayPlacing.source, pixels: underlayPlacing.pixels, x, y, width, order }), sequence)
+    setSelection([added])
+  }
+
+  function scalePoint(point: Vec2) {
+    if (!scaling) return
+    if (!scaling.from) setScaling({ ...scaling, from: point })
+    else if (point.x !== scaling.from.x || point.y !== scaling.from.y) setScaling({ ...scaling, to: point })
+  }
+
+  /** Sizes the underlay so that the two points are as far apart as typed, the first staying where it is. */
+  function fitScale(typed: string): boolean {
+    if (!scaling?.from || !scaling.to) return false
+    const length = parseLength(typed, history.current.current.units)
+    if (length === null || !(length > 0)) return false
+    const { id, from, to } = scaling
+    const factor = length / Math.hypot(to.x - from.x, to.y - from.y)
+    setScaling(null)
+    changeUnderlay(id, (element) => {
+      // The box grows about the first point, its turn kept.
+      const width = element.width * factor
+      const height = element.height * factor
+      const x = from.x + (element.x + element.width / 2 - from.x) * factor - width / 2
+      const y = from.y + (element.y + element.height / 2 - from.y) * factor - height / 2
+      return { ...element, x, y, width, height }
+    })
+    return true
+  }
+
   /** The leader whose lines are being changed, while it is still the one chosen. */
   function branchingLeader(): LeaderElement | null {
     if (!branching || readOnly || tool !== 'select') return null
@@ -1439,7 +1587,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     return chosen.length === 1 && chosen[0].type === 'table' ? tableText(chosen[0]) : null
   }
 
-  /** Starts placing what a clipboard held: the system's, else what was copied here if that never reached the system. */
+  /** Starts underlayPlacing what a clipboard held: the system's, else what was copied here if that never reached the system. */
   function startPaste(found: string, cellsSaid = found.includes('\t')) {
     // What went out as a table's cells comes back as the table.
     const systemText = clipboard.current.cells !== undefined && found === clipboard.current.cells ? clipboard.current.text : found
@@ -1676,7 +1824,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
 
   /** Whether a command has been given something and waits for more. */
   const underway = () =>
-    textBox !== null || pastedCells !== null || leader !== null || defining !== null || branchingLeader() !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
+    textBox !== null || pastedCells !== null || leader !== null || defining !== null || underlayPlacing !== null || scaling !== null || branchingLeader() !== null || pasting !== null || basePick || Boolean(line.from) || draw.state.points.length > 0 || (measure !== null && !measure.done) || insertAt !== null ||
     (dimension.step !== null && !['first-point', 'circle', 'first-line'].includes(dimension.step)) ||
     (modify.step !== null && !['select', 'base-point', 'object', 'window-first', 'mirror-first', 'array-center', 'source-object', 'match-object', 'source-point'].includes(modify.step))
 
@@ -1689,6 +1837,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     else if (name === 'redo') history.redo()
     else if (name === 'zoom-extents') zoomExtents()
     else if (name === 'layers') setShowLayers(!showLayers)
+    else if (name === 'underlay') setShowUnderlays(!showUnderlays)
     else if (name === 'find') setShowFind(!showFind)
     else if (name === 'qselect') setShowQuick(!showQuick)
     else if (paperSpace && (name === 'print' || name === 'purge')) return
@@ -1788,6 +1937,22 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
       if (at) placeDefinition(at)
       return at !== null
     }
+    if (underlayPlacing) {
+      const width = underlayPlacing.at ? parseLength(typed, document.units) : null
+      if (width !== null && width > 0) {
+        insertUnderlay(underlayPlacing.at!.x, underlayPlacing.at!.y, width)
+        return true
+      }
+      const at = parsePointInput(typed, { from: underlayPlacing.at, units: document.units })
+      if (at) placeUnderlay(at)
+      return at !== null
+    }
+    if (scaling) {
+      if (scaling.to) return fitScale(typed)
+      const at = parsePointInput(typed, { from: scaling.from, units: document.units })
+      if (at) scalePoint(at)
+      return at !== null
+    }
     if (branchingLeader()) {
       const at = parsePointInput(typed, { units: document.units })
       if (at) branchAt(at)
@@ -1833,6 +1998,11 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }
     if (branching) {
       setBranching(null)
+      return
+    }
+    if (underlayPlacing || scaling) {
+      setUnderlayPlacing(null)
+      setScaling(null)
       return
     }
     setPending(null)
@@ -1881,7 +2051,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }).point
 
   /** Whether a click or typed words would give a point. */
-  const awaitsPoint = () => Boolean(grips.held) || Boolean(pasting) || basePick || Boolean(defining) || Boolean(branchingLeader()) || (tool !== 'select' && !selecting && draw.step !== 'text')
+  const awaitsPoint = () => Boolean(grips.held) || Boolean(pasting) || basePick || Boolean(defining) || Boolean(underlayPlacing) || Boolean(scaling && !scaling.to) || Boolean(branchingLeader()) || (tool !== 'select' && !selecting && draw.step !== 'text')
 
   function pointerDown(event: SvgEditorPointerEvent) {
     if (event.originalEvent.button !== 0) return
@@ -1914,6 +2084,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     }
     if (defining) {
       placeDefinition(snapped(event.point))
+      return
+    }
+    if (underlayPlacing) {
+      placeUnderlay(snapped(event.point))
+      return
+    }
+    if (scaling) {
+      if (!scaling.to) scalePoint(snapped(event.point))
       return
     }
     if (branchingLeader()) {
@@ -1996,6 +2174,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     if (grips.onPointerMove(event)) return
     if (marquee) setMarquee({ from: marquee.from, to: event.point })
     else if (tool === 'insert') setInsertAt(snapped(event.point))
+    else if (underlayPlacing?.at || (scaling?.from && !scaling.to)) setPointing(snapped(event.point))
     else if (tool === 'hatch-area') return
     else if (pasting) setPasting({ ...pasting, cursor: snapped(event.point) })
     else if (basePick) return
@@ -2225,7 +2404,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     return `${text.length} ${value(size.length)}${unit}${area}`
   }
 
-  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : branchingLeader() ? `leader-${branching!.way}` : leader ? 'leader-words' : tool === 'table' ? 'table-place' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
+  const step: keyof typeof PROMPTS | null = grips.held ? 'grip' : pasting ? 'paste-point' : basePick ? 'copy-base' : defining ? 'attribute-point' : underlayPlacing ? (underlayPlacing.at ? 'underlay-width' : 'underlay-corner') : scaling ? (scaling.to ? 'underlay-distance' : scaling.from ? 'underlay-second' : 'underlay-first') : branchingLeader() ? `leader-${branching!.way}` : leader ? 'leader-words' : tool === 'table' ? 'table-place' : tool === 'mtext' ? (!textBox ? 'text-corner' : textBox.done ? 'text-words' : 'text-across') : tool === 'hatch-area' ? 'pick-inside' : tool === 'insert' ? 'insert-at' : tool === 'measure' ? (measure && !measure.done ? 'second-point' : 'first-point') : selecting
     ? tool === 'select' ? null : 'select'
     : chainMode ? (chain.picking ? 'select-dimension' : 'next-measure') : tool === 'line' ? (line.from ? 'next' : 'start') : (draw.step ?? modify.step ?? dimension.step)
   const preview = leader ?? (chainMode ? chain.previewElement : tool === 'line' ? line.previewElement : drawShape ? draw.previewElement : dimension.previewElement)
@@ -2233,6 +2412,14 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
   // A preview may hold elements the document does not yet; only the selection is carried over.
   const placed = tool === 'insert' && insertAt ? blockToPlace() : undefined
   const ghost = placed ? insertOf(placed, insertAt!, toElementId('insert-preview')) : null
+  // The picture as wide as the pointer would make it, or the length being shown.
+  const box = underlayPlacing?.at && pointing ? underlayBox(underlayPlacing.at, pointing, underlayPlacing.pixels) : null
+  const underlayGhost =
+    box && box.width > 0
+      ? createImageElement({ id: toElementId('underlay-preview'), source: underlayPlacing!.source, pixels: underlayPlacing!.pixels, x: box.x, y: box.y - (box.width * underlayPlacing!.pixels.height) / underlayPlacing!.pixels.width + 0, width: box.width, opacity: 0.6 })
+      : scaling?.from && (scaling.to ?? pointing)
+        ? createLineElement({ id: toElementId('underlay-preview'), start: scaling.from, end: (scaling.to ?? pointing)! })
+        : null
   const drawn = {
     ...shown,
     selectedIds: selected,
@@ -2282,8 +2469,11 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
     commit(setDimensionTextSize(history.current.current, chosenElements.map((element) => element.id), size))
   }
   const usesDistance = tool === 'offset' || tool === 'chamfer'
+  // Written out where an SVG has to stand on its own: on layouts, and to print or save.
+  const underlay = useUnderlayImages(images, underlaySources, Boolean(given.layouts?.length) || sheet !== null)
 
   return (
+    <ImageUrlsContext.Provider value={underlay.shown}>
     <div ref={root} className={`flowmat-drafting${theme ? ` flowmat-drafting--${theme}` : ''}${paper ? ' flowmat-drafting--paper' : ''}${blockOpen ? ' flowmat-drafting--block' : ''}`} tabIndex={0}
       // For the host to ask before it leaves: a block's editor holds work that is not in the document.
       data-unsaved={blockUnsaved || undefined}
@@ -2373,6 +2563,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
             <button type="button" onClick={() => view.zoomBy(0.8)}>{text['zoom-out']}</button>
             <button type="button" onClick={zoomExtents}>{text['zoom-extents']}</button>
             <button type="button" aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)}>{text.layers}</button>
+            <button type="button" aria-pressed={showUnderlays} onClick={() => setShowUnderlays(!showUnderlays)}>{text.underlay}</button>
             <button type="button" aria-pressed={showSnap} onClick={() => setShowSnap(!showSnap)}>{text.osnap}</button>
             <label>
               <input type="checkbox" checked={ortho} onChange={(event) => setOrtho(event.target.checked)} />
@@ -2791,7 +2982,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
             height={height}
             handles={false}
             cull
-            previewElement={grips.preview ?? ghost ?? preview}
+            previewElement={grips.preview ?? ghost ?? underlayGhost ?? preview}
             omit={grips.omit}
             gridSpacing={gridSize || undefined}
             marquee={marquee ? boxBetween(marquee.from, marquee.to) : null}
@@ -2975,6 +3166,33 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
               }}
             />
           )}
+          {showUnderlays && (
+            <UnderlayPanel
+              underlays={document.elements.filter((element): element is ImageElement => element.type === 'image')}
+              labels={text}
+              readOnly={readOnly}
+              scaling={scaling?.id ?? null}
+              layerLocked={(element) => document.layers?.some((entry) => entry.id === element.layerId && entry.locked) ?? false}
+              seen={(element) => Boolean(underlay.shown(element.source))}
+              onAdd={images?.add ? (file) => void addUnderlay(file) : undefined}
+              onReplace={images?.add ? (id, file) => void replaceUnderlay(id, file) : undefined}
+              onChange={(id, changes) => changeUnderlay(id, (element) => ({ ...element, ...changes }))}
+              onScale={(id) => {
+                const was = scaling?.id
+                choose('select')
+                setSelection([])
+                setUnderlayPlacing(null)
+                setPointing(null)
+                setScaling(was === id ? null : { id })
+                toInput()
+              }}
+              onRemove={(id) => {
+                const doc = history.current.current
+                setScaling(null)
+                commit({ ...doc, elements: doc.elements.filter((element) => element.id !== id) })
+              }}
+            />
+          )}
           {showLayers && (
             <LayerPanel
               document={document}
@@ -3075,23 +3293,25 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           onChange={(next) => {
             if (!readOnly && next !== document) commit(next)
           }}
+          images={underlay.whole}
           onPrint={() => {
-            const made = toSvgLayout(document, paper.id)
+            const made = toSvgLayout(document, paper.id, { images: underlay.whole })
             if (made) printPage({ ...made, scale: 1, fits: true }, paper.name)
           }}
           onSave={() => {
-            const made = toSvgLayout(document, paper.id)
+            const made = toSvgLayout(document, paper.id, { images: underlay.whole })
             if (made) saveSvg(made.svg, paper.name)
           }}
           drawing={() => {
             const view = paperView(paper)
             const size = paperSizeOf(paper)
             // What the windows show, without what is on the paper itself: that is drawn by the editor.
-            const under = toSvgLayout({ ...document, layouts: [{ ...paper, elements: [] }] }, paper.id)!
+            const under = toSvgLayout({ ...document, layouts: [{ ...paper, elements: [] }] }, paper.id, { images: underlay.whole })!
             return (
               <DraftingEditor
                 key={paper.id}
                 document={paperDocument(document, paper.id)}
+                images={images}
                 onChange={() => {}}
                 paperSpace={{
                   history: paperHistory(history, paper.id),
@@ -3160,6 +3380,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
           editor={(space) => (
             <DraftingEditor
               {...space}
+              images={images}
               paperSpace={{ ...space.paperSpace, frames: { any: frames.any, framed: frames.framed } }}
               labels={labels}
               prompt={prompt}
@@ -3190,6 +3411,7 @@ export function DraftingEditor({ paperSpace, document: given, onChange, width = 
         />
       )}
     </div>
+    </ImageUrlsContext.Provider>
   )
 }
 

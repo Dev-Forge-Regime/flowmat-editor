@@ -1,6 +1,7 @@
+import { ImageUrlsContext } from './underlayImages'
 import { getElementSvgTransform } from '../renderer/svg/SvgRenderer'
 import { isConstructionLine } from '../geometry/Construction'
-import { createElement, memo, useEffect, useLayoutEffect, useMemo, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
+import { createElement, memo, useEffect, useLayoutEffect, useMemo, useState, type PointerEvent, type ReactElement, type ReactNode, useContext } from 'react'
 import { boxCenter } from '../geometry/Box2'
 import { boxesMeet, getPaintExtent } from '../geometry/Extent'
 import { getElementBounds } from '../geometry/Bounds'
@@ -364,7 +365,8 @@ export function SvgElementView({
     preview ? ' flowmat-editor-element--preview' : ''
   }${interactive ? ' flowmat-editor-element--interactive' : ''}`
 
-  const shape = getSvgElementShape(element, view)
+  const images = useContext(ImageUrlsContext)
+  const shape = getSvgElementShape(element, view, images)
   if (!shape) return null
 
   return (
