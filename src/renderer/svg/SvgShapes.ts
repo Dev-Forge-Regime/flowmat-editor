@@ -1,3 +1,4 @@
+import { allowedImageUrl, type ImageUrls } from './ImageUrls'
 import { getTableGeometry } from '../../geometry/Table'
 import { drawnPoints } from '../../geometry/Spline'
 import { boxFromPoints, type Box2 } from '../../geometry/Box2'
@@ -14,7 +15,7 @@ import { formatNumber, freehandPointsToPath, getLineMarkerAttrs, getShapeStrokeD
  * it as text, so both follow the same rules.
  */
 export interface SvgShape {
-  tag: 'rect' | 'ellipse' | 'circle' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern' | 'polyline'
+  tag: 'rect' | 'ellipse' | 'circle' | 'image' | 'polygon' | 'line' | 'path' | 'text' | 'g' | 'defs' | 'pattern' | 'polyline'
   /** Keyed by React prop name. Coordinates are local to the element. */
   attrs: Record<string, string | number | undefined>
   /** Text content, for `text` only. */
@@ -39,8 +40,8 @@ export const ARROW_MARKER = Object.freeze({
  * Returns null for elements that draw nothing themselves (groups, unknown types). A construction line is drawn across
  * `view`, in canvas units, or far out without one.
  */
-export function getSvgElementShape(element: EditorElement, view?: Box2): SvgShape | null {
-  const outline = isConstructionLine(element) ? getConstructionShape(element, view) : getPlainShape(element)
+export function getSvgElementShape(element: EditorElement, view?: Box2, images?: ImageUrls): SvgShape | null {
+  const outline = isConstructionLine(element) ? getConstructionShape(element, view) : getPlainShape(element, images)
   const closed =
     element.type === 'rectangle' || element.type === 'ellipse' ||
     ((element.type === 'polygon' || element.type === 'polyline') && element.closed)
@@ -92,7 +93,7 @@ export function toIdPart(value: string): string {
   return value.replace(/[^A-Za-z0-9-]/gu, (char) => `_${char.codePointAt(0)!.toString(16)}_`)
 }
 
-function getPlainShape(element: EditorElement): SvgShape | null {
+function getPlainShape(element: EditorElement, images?: ImageUrls): SvgShape | null {
   switch (element.type) {
     case 'rectangle':
       return {
@@ -171,7 +172,7 @@ function getPlainShape(element: EditorElement): SvgShape | null {
         },
       }
     case 'image':
-      return getImageShape(element)
+      return getImageShape(element, images)
     default:
       return null
   }
@@ -180,9 +181,11 @@ function getPlainShape(element: EditorElement): SvgShape | null {
 /** What a wipeout is filled with on screen: whatever is behind the drawing. A file is given a colour instead. */
 export const WIPEOUT_FILL = 'var(--flowmat-background, var(--surface, #ffffff))'
 
-/** An underlay whose file is not shown: its frame and the file's name. */
-function getImageShape(element: ImageElement): SvgShape {
+/** An underlay's picture; where it is not shown, its frame and the file's name. */
+function getImageShape(element: ImageElement, images?: ImageUrls): SvgShape {
   const { width, height, style, source } = element
+  const url = images?.(source)
+  if (url && allowedImageUrl(url)) return { tag: 'image', attrs: { href: url, x: 0, y: 0, width, height, preserveAspectRatio: 'none' } }
   const size = Math.min(width / Math.max(8, source.name.length * 0.7), height / 4)
   return {
     tag: 'g',

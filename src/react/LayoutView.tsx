@@ -1,3 +1,4 @@
+import type { ImageUrls } from '../renderer/svg/ImageUrls'
 import { useState, type ReactNode } from 'react'
 import type { EditorDocument } from '../model/EditorDocument'
 import { addLayout, LAYOUT_LIMITS, sameName, LAYOUT_PAPERS, paperSizeOf, removeLayout, type Layout } from '../model/Layout'
@@ -123,7 +124,9 @@ function PaperTextField({ label, value, onValue }: { label: string; value: strin
 }
 
 /** A layout as it will be printed, with what can be said about its sheet. */
-export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRedo, onUndo, onRedo, onChange, onPrint, onSave, drawing }: {
+export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRedo, onUndo, onRedo, onChange, onPrint, onSave, drawing, images }: {
+  /** Where underlays' pictures are, written out for the sheet. */
+  images?: ImageUrls
   document: EditorDocument
   layout: Layout
   labels: Record<LayoutLabel, string>
@@ -157,7 +160,7 @@ export function LayoutPaper({ document, layout, labels, readOnly, canUndo, canRe
   }
   return (
     <div className="flowmat-drafting-paper">
-      <LayoutSheet key={layout.id} document={document} layout={layout} labels={labels} readOnly={readOnly} onChange={changeSheet}
+      <LayoutSheet key={layout.id} images={images} document={document} layout={layout} labels={labels} readOnly={readOnly} onChange={changeSheet}
         tools={
           <>
             {!readOnly && (

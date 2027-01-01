@@ -1,3 +1,4 @@
+import type { ImageUrls } from './ImageUrls'
 import { getTableExtent } from '../../geometry/Table'
 import { drawnPoints } from '../../geometry/Spline'
 import { getElementBounds } from '../../geometry/Bounds'
@@ -38,6 +39,11 @@ export interface SvgFragmentOptions {
   scaledStrokes?: boolean
   /** The document's blocks, for its inserts. `toSvgDocument` takes them from the document. */
   blocks?: readonly BlockDefinition[]
+  /**
+   * Where underlays' pictures are. Only `blob:`, `data:image/` (not SVG) and the page's own addresses are written; one
+   * without, or with another, is its frame and file name. A file that is to stand on its own needs `data:` addresses.
+   */
+  images?: ImageUrls
 }
 
 export interface SvgFragment {
@@ -78,7 +84,7 @@ export function toSvgFragment(elements: readonly EditorElement[], options: SvgFr
   const across = lines && grown(lines, DEFAULT_PADDING)
 
   for (const { element, transform } of nodes) {
-    const shape = getSvgElementShape(element, across)
+    const shape = getSvgElementShape(element, across, options.images)
     if (!shape) continue
 
     // The screen colours arrowheads with `context-stroke`, which many SVG programs do not know. A file gets one marker

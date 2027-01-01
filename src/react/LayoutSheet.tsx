@@ -1,3 +1,4 @@
+import type { ImageUrls } from '../renderer/svg/ImageUrls'
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { EditorDocument } from '../model/EditorDocument'
 import { LAYOUT_LIMITS, paperSizeOf, type Layout, type Viewport } from '../model/Layout'
@@ -26,11 +27,11 @@ function kept(box: Box, paper: { width: number; height: number }): Box {
  * What a window would show with its view moved, three windows wide and high so that there is something to draw in from
  * each side. Made once, as a drag of the view starts.
  */
-function around(document: EditorDocument, layout: Layout, viewport: Viewport): string {
+function around(document: EditorDocument, layout: Layout, viewport: Viewport, images?: ImageUrls): string {
   const paper = { width: viewport.width * 3, height: viewport.height * 3 }
   const view = { ...viewport, x: 0, y: 0, ...paper }
   const sheet: Layout = { ...layout, paper, viewports: [view], elements: [] }
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSvgLayout({ ...document, layouts: [sheet] }, sheet.id)!.svg)}`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSvgLayout({ ...document, layouts: [sheet] }, sheet.id, { images })!.svg)}`
 }
 
 /** A number to be typed; taken on Enter or on leaving the field, and only if it can be read and is allowed. */
@@ -73,7 +74,8 @@ function NumberField({ label, value, disabled, read, onValue }: {
 }
 
 /** A sheet with its windows, which can be added, moved, sized, scaled, locked and told which layers not to show. */
-export function LayoutSheet({ document, layout, labels, readOnly, onChange, tools }: {
+export function LayoutSheet({ document, layout, labels, readOnly, onChange, tools, images }: {
+  images?: ImageUrls
   document: EditorDocument
   layout: Layout
   labels: Record<ViewportLabel, string>
@@ -84,7 +86,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange, tool
 }) {
   const size = paperSizeOf(layout)
   // An image: it scales to the space there is, and nothing in the drawing's words can run.
-  const source = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSvgLayout(document, layout.id)!.svg)}`, [document, layout.id])
+  const source = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSvgLayout(document, layout.id, { images })!.svg)}`, [document, layout.id, images])
   const [chosenId, setChosen] = useState<string | null>(null)
   const chosen = layout.viewports.find((viewport) => viewport.id === chosenId)
   // Decided as a window is chosen, so that its fields do not jump while it is moved: away from it, above or below.
@@ -151,7 +153,7 @@ export function LayoutSheet({ document, layout, labels, readOnly, onChange, tool
     if (readOnly) return
     if (viewport.id === panning && !resizing) {
       event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId)
-      setShift({ id: viewport.id, from: onPaper(event), by: { x: 0, y: 0 }, picture: around(document, layout, viewport) })
+      setShift({ id: viewport.id, from: onPaper(event), by: { x: 0, y: 0 }, picture: around(document, layout, viewport, images) })
       return
     }
     const { x, y, width, height } = viewport
