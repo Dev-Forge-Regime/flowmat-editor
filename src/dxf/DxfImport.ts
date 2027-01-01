@@ -7,6 +7,7 @@ import { createSplineElement } from '../elements/PolylineElement'
 import { toLocalPoint } from '../geometry/HitTest'
 import { createConstructionLine, createPointElement } from '../elements/ConstructionElements'
 import { createWipeoutElement } from '../elements/WipeoutElement'
+import { createImageElement } from '../elements/ImageElement'
 import { createEllipseElement } from '../elements/EllipseElement'
 import { createLeaderElement } from '../elements/LeaderElement'
 import { createLineElement } from '../elements/LineElement'
@@ -249,6 +250,56 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
   const wipeoutVariables = (sections.OBJECTS ?? []).find((entity) => entity.type === 'WIPEOUTVARIABLES')
   const wipeoutFrame = !wipeoutVariables || numberOf(wipeoutVariables, 70, 1) !== 0
 
+  /** The file definitions of pictures, by their handles. */
+  const imageDefinitions = new Map(
+    (sections.OBJECTS ?? []).filter((entity) => entity.type === 'IMAGEDEF').map((entity) => [(first(entity, 5) ?? '').trim().toUpperCase(), entity]),
+  )
+
+  /**
+   * IMAGE, as an underlay that is still without its file: a DXF holds only the name. Null where it says no picture. Its
+   * two sides need not stand square in the file; here the box takes the lower one's direction and length, and the other's
+   * length.
+   */
+  function readImageElement(entity: Entity, common: { order: number; layerId?: string; byLayer?: ByLayer }, style: LineStyle): ImageElement | null {
+    const definition = imageDefinitions.get((first(entity, 340) ?? '').trim().toUpperCase())
+    const size = (code: number) => {
+      const own = numberOf(entity, code, 0)
+      return own > 0 ? own : definition ? numberOf(definition, code - 3, 0) : 0
+    }
+    const pixels = { width: size(13), height: size(23) }
+    const right = { x: numberOf(entity, 11, 0) * pixels.width, y: numberOf(entity, 21, 0) * pixels.width }
+    const up = { x: numberOf(entity, 12, 0) * pixels.height, y: numberOf(entity, 22, 0) * pixels.height }
+    const width = Math.hypot(right.x, right.y)
+    const height = Math.hypot(up.x, up.y)
+    if (!(pixels.width > 0 && pixels.height > 0 && width > 0 && height > 0)) return null
+    const turn = (right.x * up.x + right.y * up.y) / (width * height)
+    if (Math.abs(turn) > 1e-6) approximate('IMAGE (skewed)')
+    if (right.x * up.y - right.y * up.x < 0) approximate('IMAGE (mirrored)')
+    // Cut to less than the whole picture.
+    const cut = all(entity, 14).map((value, index) => ({ x: toNumber(value), y: toNumber(all(entity, 24)[index] ?? '0') }))
+    const whole = cut.length === 2 && cut[0].x <= -0.5 && cut[0].y <= -0.5 && cut[1].x >= pixels.width - 0.5 && cut[1].y >= pixels.height - 0.5
+    if (numberOf(entity, 280, 0) !== 0 && cut.length > 0 && !whole) approximate('IMAGE (clipped)')
+    const center = { x: numberOf(entity, 10, 0) + (right.x + up.x) / 2, y: -(numberOf(entity, 20, 0) + (right.y + up.y) / 2) }
+    const rotation = (-Math.atan2(right.y, right.x) * 180) / Math.PI + 0
+    // The name alone: a folder of the machine that wrote the file means nothing here.
+    const name = plainText((definition ? (first(definition, 1) ?? '') : '').split(/[\\/]/).pop() ?? '').trim() || 'image'
+    const fade = Math.min(100, Math.max(0, numberOf(entity, 283, 0)))
+    approximate('IMAGE (file not included)')
+    const made = createImageElement({
+      ...common,
+      id: nextId(),
+      source: { id: `dxf:${name}`, name },
+      pixels,
+      x: center.x - width / 2,
+      y: center.y - height / 2,
+      width,
+      rotation,
+      opacity: 1 - fade / 100,
+      style,
+    })
+    return { ...made, y: center.y - height / 2, height }
+  }
+
   const convert = (entities: readonly Entity[], depth: number): EditorElement[] => {
     const elements: EditorElement[] = []
     /** Elements by their handle, and the hatches that fill one of them. */
@@ -465,6 +516,10 @@ export function fromDxf(source: string, limits: DxfImportLimits = {}): DxfImport
             style: { ...stroke, fill: 'none' },
           }),
         ]
+      }
+      case 'IMAGE': {
+        const made = readImageElement(entity, common, stroke)
+        return made ? [made] : (skip(type), [])
       }
       case 'WIPEOUT': {
         // Hiding all but the outline is not kept.

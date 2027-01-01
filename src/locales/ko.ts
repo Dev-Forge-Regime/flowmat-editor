@@ -53,6 +53,7 @@ const labels: DraftingLabels = {
   'save-svg': 'SVG 저장', 'scale-field': '축척', 'units-field': '단위', 'date-field': '날짜',
   'cut-off': '이 축척으로는 도면이 용지에 다 들어가지 않습니다.', 'not-read': '읽지 못한 항목', approximated: '근사한 항목',
   'dxf-note-broken': '깨짐', 'dxf-note-empty': '내용 없음', 'dxf-note-partial': '일부', 'dxf-note-mesh': '3D 또는 메시',
+  'dxf-note-skewed': '비스듬한 변', 'dxf-note-mirrored': '뒤집힌 것', 'dxf-note-file-separate': '파일 없음(다시 골라야 함)',
   'dxf-note-uneven-scale': '가로세로 배율 다름', 'dxf-note-no-block': '읽을 블록 없음', 'dxf-note-boundaries': '경계 일부 빠짐',
   'dxf-note-curves': '곡선을 직선 조각으로', 'dxf-note-holes': '구멍을 채움', 'dxf-note-text': '파일의 글과 다름', 'dxf-note-arrowhead': '화살표 모양을 보통 화살표로', 'dxf-note-paper': '종이 공간', 'dxf-note-rotated': '돌린 것', 'dxf-note-clipped': '다각형으로 자른 것', 'dxf-note-3d': '3D 시점', 'dxf-note-off': '꺼진 것', 'dxf-note-too-many': '너무 많음', 'dxf-note-inch': '인치 용지', 'dxf-note-plot-scale': '출력 축척', 'dxf-note-plot-origin': '출력 원점',
   'open-failed': '파일을 열지 못했습니다',
@@ -115,7 +116,7 @@ const symbolNames: Record<SymbolName, string> = {
 /** What `toDxf` counts in `skipped`; the editor saves no DXF itself, so a host shows these. */
 const dxfExportReasons: Record<DxfExportResult['notes'][number]['reason'] | 'drawing-scale' | 'layouts', string> = {
   'left-out': '빠짐', 'hidden-left-out': '숨긴 요소 빠짐', 'group-left-out': '그룹 빠짐', 'arrowhead-left-out': '화살촉 빠짐',
-  'opacity-left-out': '투명도 빠짐', 'attribute-name-changed': '속성 이름 바뀜', 'layer-renamed': '도면층 이름 바뀜', 'table-as-block': '표는 선과 글자의 블록으로 씀', 'table-fill-left-out': '표 바탕색 빠짐',
+  'opacity-left-out': '투명도 빠짐', 'attribute-name-changed': '속성 이름 바뀜', 'layer-renamed': '도면층 이름 바뀜', 'table-as-block': '표는 선과 글자의 블록으로 씀', 'table-fill-left-out': '표 바탕색 빠짐', 'image-file-separate': '밑그림 파일은 DXF에 없음(함께 전달)',
   'ellipse-as-polyline': '타원을 폴리라인으로', 'hatch-left-out': '해치 빠짐', 'block-exploded': '블록을 분해',
   'drawing-scale': '도면 축척 빠짐', layouts: '배치 빠짐',
 }

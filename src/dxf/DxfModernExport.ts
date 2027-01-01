@@ -34,6 +34,8 @@ export type DxfNoteReason =
   | 'table-as-block'
   /** The colour behind a table is not drawn. */
   | 'table-fill-left-out'
+  /** An underlay's file is not in the DXF, only its name: it has to be handed over beside it. */
+  | 'image-file-separate'
 
 export interface DxfNote {
   id: string
@@ -619,6 +621,43 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
     out.pair(290, 0)
   }
 
+  /** The file definitions of the pictures written, one for each file, and each picture's tie to its own. */
+  const imageDefinitions = new Map<string, ImageDefinition>()
+
+  /** IMAGE: its lower left corner and the two sides of one pixel, over the file's definition. */
+  function writeImage(target: Target, element: Extract<EditorElement, { type: 'image' }>) {
+    const { source, pixels, width, height } = element
+    // A page of a PDF is another entity, which is not written.
+    if (source.page !== undefined) return note(element.id, 'left-out')
+    const place = toCanvasPoint(element)
+    const up = (point: Vec2) => ({ x: point.x, y: -point.y })
+    const [corner, right, top] = [{ x: 0, y: height }, { x: width, y: height }, { x: 0, y: 0 }].map((point) => up(place(point)))
+    const key = JSON.stringify([source.id, pixels.width, pixels.height])
+    let definition = imageDefinitions.get(key)
+    if (!definition) {
+      // The name alone, without a folder: the file is looked for beside the drawing.
+      const file = text(source.name.split(/[\\/]/).pop() || 'image')
+      const taken = new Set([...imageDefinitions.values()].map((entry) => entry.name.toUpperCase()))
+      definition = { id: handle(), name: uniqueName(file.replace(/\.[^.]*$/, ''), taken, 'IMAGE'), file, pixels, uses: [] }
+      imageDefinitions.set(key, definition)
+    }
+    const use = { image: handle(), reactor: handle() }
+    definition.uses.push(use)
+    const { style } = element
+    const look = lookOf(element, style.stroke, 'CONTINUOUS', millimetresOf(style))
+    const out = head(target, 'IMAGE', look, 'AcDbRasterImage', use.image)
+    out.pair(90, 0)
+    out.pair(10, corner.x).pair(20, corner.y).pair(30, 0)
+    out.pair(11, (right.x - corner.x) / pixels.width).pair(21, (right.y - corner.y) / pixels.width).pair(31, 0)
+    out.pair(12, (top.x - corner.x) / pixels.height).pair(22, (top.y - corner.y) / pixels.height).pair(32, 0)
+    out.pair(13, pixels.width).pair(23, pixels.height).pair(340, definition.id)
+    const fade = Math.round((1 - Math.min(1, Math.max(0, element.opacity * style.opacity))) * 100)
+    // Shown, also when turned; the whole picture.
+    out.pair(70, 3).pair(280, 0).pair(281, 50).pair(282, 50).pair(283, fade).pair(360, use.reactor)
+    out.pair(71, 1).pair(91, 2).pair(14, -0.5).pair(24, -0.5).pair(14, pixels.width - 0.5).pair(24, pixels.height - 0.5)
+    note(element.id, 'image-file-separate')
+  }
+
   function writeElements(target: Target, elements: readonly EditorElement[]) {
     for (const element of [...elements].sort((a, b) => a.order - b.order)) {
       if (element.type === 'group') {
@@ -629,12 +668,9 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
         note(element.id, 'hidden-left-out')
         continue
       }
-      if (element.type !== 'insert' && element.opacity * element.style.opacity < 1) note(element.id, 'opacity-left-out')
+      // A picture says how strongly it shows.
+      if (element.type !== 'insert' && element.type !== 'image' && element.opacity * element.style.opacity < 1) note(element.id, 'opacity-left-out')
       // Written from the releases that bring their tools; until then they are said to be left out.
-      if (element.type === 'image') {
-        note(element.id, 'left-out')
-        continue
-      }
       switch (element.type) {
         case 'text': {
           if (element.text.trim() === '') break
@@ -657,6 +693,9 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
           break
         case 'wipeout':
           writeWipeout(target, element)
+          break
+        case 'image':
+          writeImage(target, element)
           break
         case 'point': {
           const look = lookOf(element, element.style.stroke, 'CONTINUOUS', millimetresOf(element.style))
@@ -809,7 +848,8 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
 
   const objects = new Writer()
   const wipeoutVariables = wipeoutFrames.length > 0 ? { id: handle(), frame: wipeoutFrames.includes(true) } : null
-  writeObjects(objects, modelRecord, paperRecord, papers, wipeoutVariables)
+  const images = imageDefinitions.size > 0 ? { variables: handle(), dictionary: handle(), definitions: [...imageDefinitions.values()] } : null
+  writeObjects(objects, modelRecord, paperRecord, papers, wipeoutVariables, images)
 
   const out = new Writer()
   out.section('HEADER', () => {
@@ -822,6 +862,12 @@ export function writeModernDxf(document: EditorDocument): { dxf: string; notes: 
   })
   out.section('CLASSES', () => {
     out.pair(0, 'CLASS').pair(1, 'LAYOUT').pair(2, 'AcDbLayout').pair(3, 'ObjectDBXClasses').pair(90, 0).pair(280, 0).pair(281, 0)
+    if (images) {
+      out.pair(0, 'CLASS').pair(1, 'RASTERVARIABLES').pair(2, 'AcDbRasterVariables').pair(3, 'ISM').pair(90, 0).pair(280, 0).pair(281, 0)
+      out.pair(0, 'CLASS').pair(1, 'IMAGE').pair(2, 'AcDbRasterImage').pair(3, 'ISM').pair(90, 2175).pair(280, 0).pair(281, 1)
+      out.pair(0, 'CLASS').pair(1, 'IMAGEDEF').pair(2, 'AcDbRasterImageDef').pair(3, 'ISM').pair(90, 0).pair(280, 0).pair(281, 0)
+      out.pair(0, 'CLASS').pair(1, 'IMAGEDEF_REACTOR').pair(2, 'AcDbRasterImageDefReactor').pair(3, 'ISM').pair(90, 1).pair(280, 0).pair(281, 0)
+    }
     if (!wipeoutVariables) return
     out.pair(0, 'CLASS').pair(1, 'WIPEOUT').pair(2, 'AcDbWipeout').pair(3, 'WipeOut').pair(90, 127).pair(280, 0).pair(281, 1)
     out.pair(0, 'CLASS').pair(1, 'WIPEOUTVARIABLES').pair(2, 'AcDbWipeoutVariables').pair(3, 'WipeOut').pair(90, 0).pair(280, 0).pair(281, 0)
@@ -984,6 +1030,14 @@ function writeTables(
   })
 }
 
+interface ImageDefinition {
+  id: string
+  name: string
+  file: string
+  pixels: { width: number; height: number }
+  uses: { image: string; reactor: string }[]
+}
+
 /** The named object dictionary, its groups and the two layouts AutoCAD expects. */
 function writeObjects(
   out: Writer,
@@ -991,6 +1045,7 @@ function writeObjects(
   paperRecord: string,
   papers: readonly { id: string; name: string; record: string; width: number; height: number }[],
   wipeouts: { id: string; frame: boolean } | null,
+  images: { variables: string; dictionary: string; definitions: readonly ImageDefinition[] } | null,
 ): void {
   // A drawing without layouts still has the one paper space.
   const sheets = papers.length > 0 ? papers : [{ id: FIXED.paperLayout, name: 'Layout1', record: paperRecord, width: 420, height: 297 }]
@@ -998,8 +1053,21 @@ function writeObjects(
     out.pair(0, 'DICTIONARY').pair(5, id).pair(330, owner).pair(100, 'AcDbDictionary').pair(281, 1)
     for (const [name, value] of entries) out.pair(3, name).pair(350, value)
   }
-  dictionary(FIXED.root, '0', [['ACAD_GROUP', FIXED.groups], ['ACAD_LAYOUT', FIXED.layouts], ...(wipeouts ? [['ACAD_WIPEOUT_VARS', wipeouts.id] as [string, string]] : [])])
+  dictionary(FIXED.root, '0', [['ACAD_GROUP', FIXED.groups], ['ACAD_LAYOUT', FIXED.layouts], ...(wipeouts ? [['ACAD_WIPEOUT_VARS', wipeouts.id] as [string, string]] : []),
+    ...(images ? ([['ACAD_IMAGE_VARS', images.variables], ['ACAD_IMAGE_DICT', images.dictionary]] as [string, string][]) : [])])
   dictionary(FIXED.groups, FIXED.root, [])
+  if (images) {
+    // No frames, good quality, no unit said for the pictures.
+    out.pair(0, 'RASTERVARIABLES').pair(5, images.variables).pair(330, FIXED.root).pair(100, 'AcDbRasterVariables').pair(90, 0).pair(70, 0).pair(71, 1).pair(72, 0)
+    dictionary(images.dictionary, FIXED.root, images.definitions.map((entry): [string, string] => [entry.name, entry.id]))
+    for (const { id, file, pixels, uses } of images.definitions) {
+      out.pair(0, 'IMAGEDEF').pair(5, id).pair(102, '{ACAD_REACTORS').pair(330, images.dictionary)
+      for (const use of uses) out.pair(330, use.reactor)
+      out.pair(102, '}').pair(330, images.dictionary).pair(100, 'AcDbRasterImageDef').pair(90, 0).pair(1, file)
+      out.pair(10, pixels.width).pair(20, pixels.height).pair(11, 0.01).pair(21, 0.01).pair(280, 1).pair(281, 0)
+      for (const use of uses) out.pair(0, 'IMAGEDEF_REACTOR').pair(5, use.reactor).pair(330, use.image).pair(100, 'AcDbRasterImageDefReactor').pair(90, 2).pair(330, use.image)
+    }
+  }
   if (wipeouts) out.pair(0, 'WIPEOUTVARIABLES').pair(5, wipeouts.id).pair(330, FIXED.root).pair(100, 'AcDbWipeoutVariables').pair(70, wipeouts.frame ? 1 : 0)
   dictionary(FIXED.layouts, FIXED.root, [['Model', FIXED.modelLayout], ...sheets.map((sheet): [string, string] => [sheet.name, sheet.id])])
 

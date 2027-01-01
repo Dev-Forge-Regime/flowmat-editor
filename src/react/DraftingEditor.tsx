@@ -501,6 +501,9 @@ const DEFAULT_LABELS = {
   'dxf-note-inch': 'inch paper',
   'dxf-note-plot-scale': 'plot scale',
   'dxf-note-plot-origin': 'plot origin',
+  'dxf-note-skewed': 'skewed',
+  'dxf-note-mirrored': 'mirrored',
+  'dxf-note-file-separate': 'file not included',
   'open-failed': 'Could not open the file',
   ...(Object.fromEntries(Object.entries(DXF_ERRORS).map(([code, message]) => [`dxf-${code}`, message])) as Record<
     `dxf-${DxfErrorCode}`,
@@ -745,7 +748,7 @@ export type DraftingPromptStep = keyof typeof PROMPTS
 
 /** The label for each of the reasons `fromDxf` gives in brackets after a type. */
 const DXF_NOTES = [
-  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text', 'arrowhead', 'paper', 'rotated', 'clipped', '3d', 'off', 'too-many', 'inch', 'plot-scale', 'plot-origin',
+  'broken', 'empty', 'partial', 'mesh', 'uneven-scale', 'no-block', 'boundaries', 'curves', 'holes', 'text', 'arrowhead', 'paper', 'rotated', 'clipped', '3d', 'off', 'too-many', 'inch', 'plot-scale', 'plot-origin', 'skewed', 'mirrored', 'file-separate',
 ] as const
 
 /** The editor's undo history, for the host. */
